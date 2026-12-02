@@ -658,7 +658,7 @@ const blankItem = () => {
 };
 // the full address in one line, built from its parts: area, block, street, avenue, house
 const addrText = p => p.addrBlock || p.addrStreet || p.addrHouse ? [p.addrArea, p.addrBlock && 'ق ' + p.addrBlock, p.addrStreet && 'ش ' + p.addrStreet, p.addrAve && 'ج ' + p.addrAve, p.addrHouse && 'م ' + p.addrHouse].filter(Boolean).join('، ') : (p.addrArea || p.address || '');
-const newProject = () => ({ owner: ME ? ME.id : '', ownerName: ME ? ME.name : '', id: 'p' + Date.now(), number: String(Date.now()).slice(-8), status: 'طلب تسعير', stT: { 'طلب تسعير': Date.now() }, name: '', phone: '', address: '', date: new Date().toISOString().slice(0, 10), oh: (o => ({ name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }))(L.overheads.find(o => o.def) || L.overheads[0]), discount: 0, items: [blankItem()] });
+const newProject = () => ({ owner: ME ? ME.id : '', ownerName: ME ? ME.name : '', id: 'p' + Date.now(), number: String(Date.now()).slice(-8), status: 'طلب تسعير', stT: { 'طلب تسعير': Date.now() }, name: '', phone: '', address: '', date: localDay(Date.now()), oh: (o => ({ name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }))(L.overheads.find(o => o.def) || L.overheads[0]), discount: 0, items: [blankItem()] });
 const sysOk = id => !!lib.sys[id];
 const sysList = () => L.systems.filter(s => !s.hidden).sort((a, b) => a.sort - b.sort);
 const calc = it => Eng.compute(lib, it, { saved: P.saved });
@@ -3268,7 +3268,7 @@ async function pdSave(next) {
   PD_REQ.concat([['steel']]).forEach(([k]) => { y[k] = v('#pd_' + k); }); if (!GL) y.glass = y.glass || '';
   const f = $('#pdPdf').files[0]; if (f) { if (f.size > 3e6) return amkToast('ملف الـPDF أكبر من 3 ميغا'); y.pdf = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result); rd.readAsDataURL(f); }); y.pdfName = f.name; }
   if (rec) { if (rec.signed && pdHash(y) !== rec.signed.hash) { y.history = (rec.history || []).concat([Object.assign({ undone: new Date().toISOString(), undoneBy: ME ? ME.name || ME.username : '' }, rec.signed)]); y.signed = null; } L2[L2.indexOf(rec)] = y; }
-  else { y.id = 'pd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); y.no = pdNewNo(L2); y.by = ME ? ME.name || ME.username : ''; y.date = new Date().toISOString().slice(0, 10); L2.push(y); }
+  else { y.id = 'pd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); y.no = pdNewNo(L2); y.by = ME ? ME.name || ME.username : ''; y.date = localDay(Date.now()); L2.push(y); }
   save(); W.dirty = false; amkToast(`انحفظ PD-${y.no}`, 'ok');
   if (next) { pdOpen(null, y); render(); setTimeout(() => $('#pdNum') && $('#pdNum').focus(), 30); } else { pdOpen(y.id); render(); }
 }
@@ -3581,7 +3581,9 @@ let TPLS = null, tplLoading = null;
 function loadTpls() { if (TPLS) return Promise.resolve(TPLS); return tplLoading || (tplLoading = fetch('templates.json').then(r => r.json()).then(j => (TPLS = j)).catch(() => (TPLS = []))); }
 const CO_AR = 'شركة امكان العالمية لأعمال الألمنيوم', CO_EN2 = 'AMKAN International Aluminum Works', CO_TEL = '22008899';
 const CO_PARTY = ['شركة امكان العالمية لأعمال الألمنيوم (ذ.م.م)', 'ذات مسؤولية محدودة - رأس مال (250000 دينار كويتي)', 'المعرض: منطقة الري - شارع سعد الشيتان بعد البنك التجاري الكويتي', 'البريد الإلكتروني: amkan_int@hotmail.com — هاتف: 22008899'];
-const isoDay = d => new Date(d).toISOString().slice(0, 10);
+// YYYY-MM-DD in the user's own time zone (toISOString is UTC: between midnight and 3am in Kuwait it gave yesterday's date)
+function localDay(d) { const x = new Date(d); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+const isoDay = localDay;
 const addDays = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + n); return isoDay(d); };
 const kdw = v => (Math.round(v * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const docNo = (pre, day) => pre + '-' + String(day || isoDay(Date.now())).replace(/-/g, '') + '-' + String(P.number || '').slice(-3);
@@ -3644,13 +3646,25 @@ const DQ_CSS = `<style>
 .dqtot .va{background:#fff8eb;border:1px solid #f0d9a8;border-radius:8px;color:#8a6a2a;padding:10px;text-align:center;display:flex;flex-direction:column;justify-content:center}.dqtot .va b{font-size:18px;white-space:pre-line}
 .dqend{break-inside:avoid}.dqsig{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:16px}.dqsig>div{text-align:center;display:flex;flex-direction:column;align-items:center}.dqsig i{font-style:normal;color:#777;font-size:12px;min-height:18px}.dqsig b{color:var(--c1);font-size:15px;min-height:24px}.dqsig .ln{display:block;width:80%;border-bottom:1px dashed #999;height:44px}
 .dqft{margin-top:20px;text-align:center;color:#999;font-size:11px}
+.dq[dir=ltr]{direction:ltr}.dq[dir=ltr] :is(th,td,.dqbox h3){text-align:left}
 @page dq{size:A4;margin:12mm 10mm 14mm;@bottom-center{content:"${CO_AR} | TEL: ${CO_TEL} | صفحة " counter(page) " من " counter(pages);font:10px Tahoma,Arial;color:#999}}
 @media print{.dq{box-shadow:none;margin:0;width:auto;padding:0}.dqft{display:none}}
 </style>`;
 const head = (title, sub, cards) => `<div class="dqh"><img src="logo.jpg" alt="امكان"><div class="tt"><h1>${esc(title)}</h1>${sub ? `<span>${esc(sub)}</span>` : ''}</div><div class="co"><b>${CO_AR}</b><small>${CO_EN2}</small><small>TEL: ${CO_TEL}</small></div></div>
   <div class="dqc3">${cards.map(([t, v], k) => `<div class="${k ? '' : 'on'}"><i>${t}</i><b>${esc(v || '')}</b></div>`).join('')}</div>`;
 // amount in Arabic words (Kuwaiti dinar + fils) for contracts
+// the same amount in English words (Kuwaiti dinars and fils), used when the program is in English
+function tafqeetEN(v) {
+  const O = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const T = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const u1000 = n => { const h = Math.floor(n / 100), r = n % 100, a = []; if (h) a.push(O[h] + ' hundred'); if (r) a.push(r < 20 ? O[r] : T[Math.floor(r / 10)] + (r % 10 ? '-' + O[r % 10] : '')); return a.join(' and '); };
+  const words = n => { if (!n) return 'zero'; const m = Math.floor(n / 1e6), k = Math.floor(n / 1000) % 1000, r = n % 1000, a = []; if (m) a.push(u1000(m) + ' million'); if (k) a.push(u1000(k) + ' thousand'); if (r) a.push(u1000(r)); return a.join(' '); };
+  const fils = Math.round(v * 1000), d = Math.floor(fils / 1000), f = fils % 1000;
+  const s = words(d) + ' Kuwaiti dinar' + (d === 1 ? '' : 's') + (f ? ' and ' + words(f) + ' fils' : '') + ' only';
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 function tafqeet(v) {
+  if (isEN()) return tafqeetEN(v);
   const O = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
   const T = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'], H = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
   const u1000 = n => { const h = Math.floor(n / 100), r = n % 100, a = []; if (h) a.push(H[h]); if (r) a.push(r < 20 ? O[r] : (r % 10 ? O[r % 10] + ' و' + T[Math.floor(r / 10)] : T[Math.floor(r / 10)])); return a.join(' و'); };
@@ -3733,9 +3747,9 @@ function renderQuoteDoc() {
   const n2 = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); // KD: 3 decimals
   $('#main').innerHTML = DQ_CSS + `<div class="tools noprint" style="width:min(100%,794px);margin:0 auto 8px">${moneyTools('q')}<span class="hint">للطباعة أو PDF: زر «طباعة / PDF» فوق</span></div>
   ${docEditor('q', tpl, st)}
-  <div class="dq">${head('عرض سعر', 'QUOTATION', [['رقم عرض السعر', docNo('Q', day)], ['تاريخ الإصدار', day], ['صلاحية العرض حتى', addDays(day, st.valid || 7)]])}
+  <div class="dq" dir="${isEN() ? 'ltr' : 'rtl'}">${head('عرض سعر', 'QUOTATION', [['رقم عرض السعر', docNo('Q', day)], ['تاريخ الإصدار', day], ['صلاحية العرض حتى', addDays(day, st.valid || 7)]])}
     ${st.bank ? `<div class="dqpre" style="margin-top:0"><b>السادة / ${esc(st.bankName || 'البنك')} المحترمين</b><br>تحية طيبة وبعد،<br>نفيدكم بأن السيد/ <b>${esc(P.client || '')}</b>${P.civil ? '، حامل البطاقة المدنية رقم <b>' + esc(P.civil) + '</b>' : ''}، قد تقدم إلينا بطلب عرض سعر لتوريد وتركيب أعمال الألمنيوم لمشروعه الكائن في ${esc(P.address || '')}${P.paci ? ' (الرقم الآلي ' + esc(P.paci) + ')' : ''}، وعليه نرفق لكم عرض السعر التالي بقيمة إجمالية <b>${kdw(net)} د.ك</b> (${tafqeet(net)}).</div>` : ''}
-    <div class="dqc2"><div class="dqbox"><h3>بيانات العميل</h3><table><tr><th>الاسم</th><td>${esc(P.client || P.name || '')} المحترم</td></tr>${st.bank && P.civil ? `<tr><th>الرقم المدني</th><td>${esc(P.civil)}</td></tr>` : ''}${st.bank && P.homeSame === false && P.homeAddr ? `<tr><th>عنوان السكن</th><td>${esc(P.homeAddr)}</td></tr>` : ''}${P.mobile || P.phone ? `<tr><th>رقم الهاتف</th><td dir="ltr" style="text-align:right">${esc([P.mobile, P.phone].filter(Boolean).join(' / '))}</td></tr>` : ''}${P.nameEn ? `<tr><th>Name</th><td dir="ltr" style="text-align:right">${esc(P.nameEn)}</td></tr>` : ''}</table></div>
+    <div class="dqc2"><div class="dqbox"><h3>بيانات العميل</h3><table><tr><th>الاسم</th><td>${esc(P.client || P.name || '')}${isEN() ? '' : ' المحترم'}</td></tr>${st.bank && P.civil ? `<tr><th>الرقم المدني</th><td>${esc(P.civil)}</td></tr>` : ''}${st.bank && P.homeSame === false && P.homeAddr ? `<tr><th>عنوان السكن</th><td>${esc(P.homeAddr)}</td></tr>` : ''}${P.mobile || P.phone ? `<tr><th>رقم الهاتف</th><td dir="ltr" style="text-align:right">${esc([P.mobile, P.phone].filter(Boolean).join(' / '))}</td></tr>` : ''}${P.nameEn ? `<tr><th>Name</th><td dir="ltr" style="text-align:right">${esc(P.nameEn)}</td></tr>` : ''}</table></div>
       <div class="dqbox"><h3>بيانات المشروع</h3><table><tr><th>اسم المشروع</th><td>${esc(P.name || '')}</td></tr><tr><th>عنوان المشروع</th><td>${esc(P.address || '')}</td></tr>${P.paci ? `<tr><th>الرقم الآلي</th><td>${esc(P.paci)}</td></tr>` : ''}</table></div></div>
     ${secsHtml(tpl, st)}
     <h2 class="dqbar">الأعمال المشمولة في عرض السعر</h2>
@@ -3760,7 +3774,7 @@ function renderContract() {
   $('#main').innerHTML = DQ_CSS + `${docEditor('c', tpl, st)}
   <div class="dq green">${head(title, sub, [['رقم العقد', docNo('C', day)], ['التاريخ', day], ['استشاري المبيعات', P.ownerName || (ME && ME.name) || '']])}
     <div class="dqc2"><div class="dqbox"><h3>الطرف الأول</h3><p>${CO_PARTY.map(esc).join('<br>')}</p></div>
-      <div class="dqbox"><h3>الطرف الثاني</h3><p>السيد/ ${esc(P.client || P.name || '')} المحترم${P.civil ? '<br>الرقم المدني: ' + esc(P.civil) : ''}${P.mobile || P.phone ? '<br>رقم الهاتف: ' + esc([P.mobile, P.phone].filter(Boolean).join(' / ')) : ''}<br>عنوان السكن: ${esc(P.homeSame === false ? P.homeAddr || '' : P.address || '')}<br>عنوان المشروع: ${esc(P.address || '')}</p></div></div>
+      <div class="dqbox"><h3>الطرف الثاني</h3><p>السيد/ ${esc(P.client || P.name || '')}${isEN() ? '' : ' المحترم'}${P.civil ? '<br>الرقم المدني: ' + esc(P.civil) : ''}${P.mobile || P.phone ? '<br>رقم الهاتف: ' + esc([P.mobile, P.phone].filter(Boolean).join(' / ')) : ''}<br>عنوان السكن: ${esc(P.homeSame === false ? P.homeAddr || '' : P.address || '')}<br>عنوان المشروع: ${esc(P.address || '')}</p></div></div>
     ${blk('preamble', 1) ? `<div class="dqpre">${B.preamble && B.preamble.mode === 'custom' ? esc(blk('preamble', '')) : pre}</div>` : ''}
     <h2 class="dqbar">${esc(blk('items_title', 'القطع والأعمال المتفق عليها'))}</h2>
     ${st.mode !== 'items' ? catTable(st) + (extraL.length ? `<table class="dqt" style="margin-top:6px"><tbody>${extraL.map((x, k) => `<tr><td class="n" style="width:30px"><b>+</b></td><td>${x}</td></tr>`).join('')}</tbody></table>` : '') : `<table class="dqt"><thead><tr><th class="n" style="width:30px">#</th><th>البند</th></tr></thead><tbody>${lines.map((x, k) => `<tr><td class="n"><b>${k + 1}</b></td><td>${x}</td></tr>`).join('')}</tbody></table>`}
@@ -3789,7 +3803,7 @@ function renderCompare() {
   $('#main').innerHTML = DQ_CSS + `<style>.cmpf th,.cmpf td{background:#eef3fb !important;color:#1f3a78 !important;border-top:1px solid #c9d6ee;font-weight:700;padding:6px 8px}</style><div class="tools noprint" style="width:min(100%,794px);margin:0 auto 8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><b>الأنظمة:</b>
       ${op.map(x => `<label style="margin:0;display:flex;gap:4px;align-items:center;font-weight:400"><input type="checkbox" data-cmp="${x.id}" ${sel.includes(x.id) ? 'checked' : ''}>${esc(x.name)}</label>`).join('')}
       <span class="hint">اختار من 2 لين 4. الشبابيك والأبواب تتسعّر على كل نظام بنفس المقاسات والتصميم، والسحاب والكيرتن والفولدنق يبقون بسعرهم.</span></div>
-    <div class="dq">${head('عرض سعر — مقارنة أنظمة', 'SYSTEM COMPARISON', [['رقم العرض', docNo('Q', day)], ['التاريخ', day], ['العميل', P.client || P.name || '']])}
+    <div class="dq" dir="${isEN() ? 'ltr' : 'rtl'}">${head('عرض سعر — مقارنة أنظمة', 'SYSTEM COMPARISON', [['رقم العرض', docNo('Q', day)], ['التاريخ', day], ['العميل', P.client || P.name || '']])}
       <h2 class="dqbar">سعر المشروع على كل نظام</h2>
       <table class="dqt"><thead><tr><th class="n" style="width:30px">#</th><th>البند</th><th class="n">العدد</th>${C.map(c => `<th class="n">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>
         ${activeItems().map((it, k) => `<tr><td class="n"><b>${k + 1}</b></td><td><span class="mi">${mini(it).replace(/fill:url\(#gl[^)]*\)/g, 'fill:#fff')}</span><b>${esc(it.name || 'مادة ' + (it.num || k + 1))}</b> <small class="hint">${it.W} × ${it.H} ملم</small></td><td class="n">${it.qty}</td>${C.map(c => `<td class="n">${isFinite(c.lines[k].u) ? kdw(c.lines[k].line) : '—'}</td>`).join('')}</tr>`).join('')}
@@ -4471,7 +4485,7 @@ function bindActs() {
     if (a === 'close') { tab = 'project'; return openList(); }
     if (a === 'imp') return $('#fIwd').click();
     if (a === 'exp') return download(`امكان-${P.number || ''}-${(P.name || 'مشروع').replace(/[\\/:*?"<>|]/g, '')}.json`, JSON.stringify({ amkan: 1, project: P }, null, 1));
-    if (a === 'backup') return download(`امكان-نسخة-احتياطية-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ amkan: 1, backup: store.get('amkan.projects', {}), overrides }, null, 1));
+    if (a === 'backup') return download(`امكان-نسخة-احتياطية-${localDay(Date.now())}.json`, JSON.stringify({ amkan: 1, backup: store.get('amkan.projects', {}), overrides }, null, 1));
     if (a === 'restore') { jsonMode = 'restore'; return $('#fJson').click(); }
     if (a === 'jimp') { jsonMode = 'project'; return $('#fJson').click(); }
     if (a === 'logout') return USERS.logout();
@@ -4591,7 +4605,7 @@ function payDialog() {
   const t = projTotals(), total = quoteCalc().net, paid = P.payments.reduce((a, x) => a + (+x.amount || 0), 0);
   winDlg('المدفوعات', `<table><thead><tr><th>التاريخ</th><th class="n">المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${P.payments.map((x, k) => `<tr><td>${esc(x.date)}</td><td class="n">${kd(+x.amount)}</td><td>${esc(x.note || '')}</td><td><button data-pd="${k}" style="padding:0 6px">×</button></td></tr>`).join('') || '<tr><td colspan="4" class="hint">ما في دفعات مسجلة</td></tr>'}</tbody></table>
     <div class="kpi"><div><span class="hint">قيمة المشروع</span><b>${kd(total)}</b></div><div><span class="hint">المدفوع</span><b>${kd(paid)}</b></div><div class="big"><span class="hint">الباقي</span><b>${kd(total - paid)}</b></div></div><hr>
-    ${fr('التاريخ', `<input id="pyD" class="s" type="date" value="${new Date().toISOString().slice(0, 10)}">`)}${fr('المبلغ د.ك', '<input id="pyA" class="s" type="number" step="0.001">')}${fr('ملاحظة', '<input id="pyN" placeholder="عربون، دفعة ثانية…">')}`,
+    ${fr('التاريخ', `<input id="pyD" class="s" type="date" value="${localDay(Date.now())}">`)}${fr('المبلغ د.ك', '<input id="pyA" class="s" type="number" step="0.001">')}${fr('ملاحظة', '<input id="pyN" placeholder="عربون، دفعة ثانية…">')}`,
     () => { const a = +$('#pyA').value; if (!(a > 0)) return false; P.payments.push({ date: $('#pyD').value, amount: a, note: $('#pyN').value }); save(); setTimeout(payDialog); }, { ok: 'إضافة دفعة', wide: 1 });
   document.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { P.payments.splice(+b.dataset.pd, 1); save(); payDialog(); });
 }
@@ -5181,7 +5195,7 @@ let erpQ = '', erpC = '', erpN = 300;
 function renderErp() {
   if (!ERP) { $('#main').innerHTML = '<p class="hint" style="padding:20px">جاري تحميل أصناف ERP…</p>'; loadErp().then(() => { if (setView === 'erp') render(); }); return; }
   const imp = `<label class="btn gr" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;border-radius:6px;background:#1f7a43;color:#fff">⬆ استيراد ITEMS.xlsx<input id="erF" type="file" accept=".xlsx" style="display:none"></label>`;
-  const bindImp = () => { $('#erF').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = erpFromRows(await readXlsx(await f.arrayBuffer())); j.src = f.name; j.date = new Date().toISOString().slice(0, 10); await saveErp(j); render(); } catch (er) { winDlg('استيراد أصناف ERP', `<p>${esc(er.message)}</p>`); } }; };
+  const bindImp = () => { $('#erF').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = erpFromRows(await readXlsx(await f.arrayBuffer())); j.src = f.name; j.date = localDay(Date.now()); await saveErp(j); render(); } catch (er) { winDlg('استيراد أصناف ERP', `<p>${esc(er.message)}</p>`); } }; };
   if (!ERP.length) { $('#main').innerHTML = `<section class="card"><h2>أصناف ERP</h2><p>ارفع ملف <b>ITEMS.xlsx</b> (تقرير الأصناف من ERP). البرنامج ياخذ منه الكود والاسم والوحدة والمورد ومتوسط التكلفة وآخر سعر شراء.</p><p class="hint">${SRV.on ? 'ينحفظ على سيرفر الشركة ويشوفه اللي عنده صلاحية.' : 'بالنسخة التجريبية ينحفظ بهالمتصفح بس، وما ينرفع مع الصفحة.'}</p>${imp}</section>`; bindImp(); return; }
   const parts = {}; for (const p of L.parts) { const k = erpKey(p.code); if (!k) continue; (parts[k] = parts[k] || []).push(p); }
   const pp = p => { const o = overrides['part:' + p.id]; return (o != null ? +o : +p.price || 0) * (+p.bar || 0) / 1000; };

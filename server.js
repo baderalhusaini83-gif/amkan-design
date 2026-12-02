@@ -70,7 +70,8 @@ function ssoUser(d) { // find or create the local user that mirrors a Django acc
 }
 const fails = {}; // failed logins per address and per user name (a 4-digit PIN needs this lock)
 const pinOk = v => /^\d{4}$/.test(String(v || ''));
-function tooMany(ip) { const f = fails[ip]; return f && f.n >= 5 && Date.now() - f.t < 10 * 60 * 1000; }
+// 5 wrong PINs lock that user name; an address needs 30 (a whole office shares one internet address, so one person's typos must not lock everyone out)
+function tooMany(k) { const f = fails[k]; return f && f.n >= (k.startsWith('u:') ? 5 : 30) && Date.now() - f.t < 10 * 60 * 1000; }
 function failed(ip) { const f = fails[ip] = fails[ip] && Date.now() - fails[ip].t < 10 * 60 * 1000 ? fails[ip] : { n: 0, t: Date.now() }; f.n++; }
 
 // attachment folder operations, the same on this browser and on the company server: new folder, rename, move, delete folder
@@ -95,7 +96,7 @@ const owns = (u, p) => !p.owner || p.owner === u.id;
 const shareOf = (u, p) => (Array.isArray(p.shared) ? p.shared : []).find(x => x.id === u.id); // colleagues the owner shared the project with
 const sees = (u, p) => owns(u, p) || can(u, 'seeAll') || !!shareOf(u, p);
 const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit';
-const MONEY = ['saved', 'payments', 'discount'];
+const MONEY = ['saved', 'payments', 'discount', 'winDisc'];
 const ACTIVE = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
 // price settings: who has neither «prices» nor «cost» gets the settings without any cost or selling price in them
 const seesMoney = u => can(u, 'prices') || can(u, 'cost');
@@ -113,7 +114,8 @@ function keepMoney(b, old) { b = Object.assign({}, b || {}); for (const k in old
   if (b.pe && old.pe) for (const k in b.pe) if (old.pe[k] && 'price' in old.pe[k]) b.pe[k] = Object.assign({}, b.pe[k], { price: old.pe[k].price });
   if (b.khf && old.khf && old.khf.prices) b.khf = Object.assign({}, b.khf, { prices: old.khf.prices });
   return b; }
-function forUser(u, p) { if (can(u, 'prices')) return p; const c = Object.assign({}, p); for (const k of MONEY) delete c[k]; if (c.contract) c.contract = Object.assign({}, c.contract, { net: null }); if (c.contractChg) c.contractChg = Object.assign({}, c.contractChg, { net: null }); return c; }
+// non-price users get no money: the signed contract's sale rules and price terms are stripped (the server keeps its own copy on save)
+function forUser(u, p) { if (can(u, 'prices')) return p; const c = Object.assign({}, p); for (const k of MONEY) delete c[k]; if (c.contract) { c.contract = Object.assign({}, c.contract, { net: null }); delete c.contract.saleRules; delete c.contract.money; } if (c.contractChg) c.contractChg = Object.assign({}, c.contractChg, { net: null }); return c; }
 
 // ---------- http helpers ----------
 function send(res, code, obj) { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(b); }
@@ -140,7 +142,7 @@ function issMerge(me, p, old, nw) {
   return out;
 }
 function body(req) {
-  return new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', d => { n += d.length; if (n > 100 * 1024 * 1024) { bad(new Error('too large')); req.destroy(); } else ch.push(d); }); req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('bad json')); } }); });
+  return new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', d => { n += d.length; if (n > 100 * 1024 * 1024) { const e = new Error('الملف كبير — الحد 100 ميغا'); e.code = 413; bad(e); req.removeAllListeners('data'); req.on('data', () => {}); } else ch.push(d); }); req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('bad json')); } }); });
 }
 const TYPES = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css' };
 function serveStatic(req, res) {
@@ -356,6 +358,6 @@ async function apiRoute(req, res, route) {
 http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   const m = /^\/(?:.*\/)?api\/(.+)$/.exec(p);
-  if (m) return apiRoute(req, res, m[1]).catch(e => send(res, 500, { error: e.message }));
+  if (m) return apiRoute(req, res, m[1]).catch(e => { if (!res.headersSent) send(res, e.code === 413 ? 413 : 500, { error: e.message }); });
   serveStatic(req, res);
 }).listen(PORT, HOST, () => console.log(`Amkan server on http://${HOST}:${PORT}`));
