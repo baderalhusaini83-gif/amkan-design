@@ -26,6 +26,7 @@ git -C "$SRC" remote set-url origin https://github.com/baderalhusaini83-gif/amka
 
 step "2/7 كود نظام المبيعات"
 id sales >/dev/null 2>&1 || useradd --system --home "$SALES" --shell /usr/sbin/nologin sales
+git config --global --get-all safe.directory | grep -qx /opt/sales || git config --global --add safe.directory /opt/sales
 if [ -d "$SALES/.git" ]; then git -C "$SALES" fetch -q origin "$BRANCH" && git -C "$SALES" checkout -q "$BRANCH" && git -C "$SALES" reset -q --hard "origin/$BRANCH"
 else git clone -q -b "$BRANCH" "https://$REPO" "$SALES"; fi
 

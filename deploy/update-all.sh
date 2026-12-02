@@ -7,6 +7,7 @@ sudo -u postgres pg_dumpall | gzip > /var/backups/amkan/sales-$(date +%F-%H%M).s
 git -C /opt/amkan-src pull -q --ff-only
 node --check /opt/amkan-src/server.js
 rsync -a --delete --exclude data --exclude deploy --exclude .git /opt/amkan-src/ /opt/amkan/ && chown -R amkan:amkan /opt/amkan
+git config --global --get-all safe.directory | grep -qx /opt/sales || git config --global --add safe.directory /opt/sales
 git -C /opt/sales pull -q --ff-only
 cd /opt/sales && chown -R sales:sales /opt/sales
 sudo -u sales venv/bin/python manage.py migrate --noinput && sudo -u sales venv/bin/python manage.py collectstatic --noinput -v 0
