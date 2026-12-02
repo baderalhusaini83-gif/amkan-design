@@ -1,0 +1,13 @@
+[Unit]
+Description=Amkan design and pricing server
+After=network.target
+
+[Service]
+User=amkan
+WorkingDirectory=/opt/amkan
+Environment=PORT=8080
+ExecStart=/usr/bin/node /opt/amkan/server.js
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,361 @@
+// Amkan design & pricing — company server.
+// No outside packages: needs Node.js 18 or newer. Serves the program from ./public and keeps
+// users, projects and settings in ./data. Every permission is checked here, not only in the page.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = +process.env.PORT || 8080;
+const HOST = process.env.HOST || '127.0.0.1'; // put Caddy/nginx with HTTPS in front; set HOST=0.0.0.0 only on a private network
+const ROOT = __dirname;
+const PUB = path.join(ROOT, 'public');
+const DATA = path.join(ROOT, 'data');
+const PROJ = path.join(DATA, 'projects');
+const FILES = path.join(DATA, 'files'); // project attachments: data/files/<project>/<id> + index.json
+fs.mkdirSync(PROJ, { recursive: true }); fs.mkdirSync(FILES, { recursive: true });
+
+// ---------- tiny JSON store (atomic writes) ----------
+const fileOf = n => path.join(DATA, n);
+function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } }
+function writeJSON(f, v) { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(v)); fs.renameSync(t, f); }
+const safeId = id => /^[A-Za-z0-9_.-]{1,80}$/.test(id) ? id : null;
+const users = () => readJSON(fileOf('users.json'), []);
+const saveUsers = u => writeJSON(fileOf('users.json'), u);
+
+// ---------- roles (same table as the page) ----------
+const ALL_P = Object.fromEntries(['editContract', 'newProject', 'deleteProject', 'seeAll', 'setStatus', 'finalDesign', 'fileNo', 'history', 'importExport', 'attach', 'design', 'editAll', 'convert', 'printShapes', 'prices', 'cost', 'quote', 'discount', 'm2Low', 'payments', 'store', 'po', 'poCost', 'poApprove', 'vendors', 'settings', 'rules', 'backup', 'users'].map(k => [k, 1]));
+const ROLE_P = {
+  admin: ALL_P,
+  design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, convert: 1, printShapes: 1, store: 1 },
+  sales: { newProject: 1, setStatus: 1, history: 1, attach: 1, design: 1, printShapes: 1, prices: 1, quote: 1, discount: 1, payments: 1, importExport: 1 },
+  store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, prices: 1, cost: 1 }
+};
+const permsOf = u => Object.assign({}, ROLE_P[u.role] || ROLE_P.sales, u.perms || {});
+const can = (u, p) => u.role === 'admin' || !!permsOf(u)[p];
+const pub = u => ({ id: u.id, name: u.name, username: u.username, role: u.role, perms: u.perms || {} });
+
+// ---------- passwords & sessions ----------
+function hashPw(pw, salt) { return crypto.scryptSync(String(pw), salt, 64).toString('base64'); }
+function checkPw(u, pw) { const h = Buffer.from(hashPw(pw, u.salt), 'base64'), s = Buffer.from(u.hash || '', 'base64'); return h.length === s.length && crypto.timingSafeEqual(h, s); }
+const SESS_F = fileOf('sessions.json');
+const sessions = readJSON(SESS_F, {});
+const TTL = 12 * 3600 * 1000;
+function newSession(uid) { const t = crypto.randomBytes(32).toString('hex'); sessions[t] = { uid, exp: Date.now() + TTL }; writeJSON(SESS_F, sessions); return t; }
+function userOf(req) {
+  const m = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || ''); if (!m) return null;
+  const s = sessions[m[1]]; if (!s || s.exp < Date.now()) { if (s) { delete sessions[m[1]]; writeJSON(SESS_F, sessions); } return null; }
+  return users().find(u => u.id === s.uid) || null;
+}
+const locks = {}; const LOCK_MS = 2 * 60 * 1000; // a lock lives 2 minutes after the last heartbeat (closed tab, sleeping laptop)
+const lockOf = id => { const l = locks[id]; if (l && Date.now() - l.t > LOCK_MS) { delete locks[id]; return null; } return l || null; };
+// ---------- single sign-on with the company sales system (Django on the same domain) ----------
+// Set DJANGO_SSO=http://127.0.0.1:8000/amkan/ and AMKAN_KEY=<shared secret>. The browser's Django cookie reaches
+// /design/ because both sit on the same host; we pass it to Django, which says who is signed in.
+const DJ = (process.env.DJANGO_SSO || '').replace(/\/?$/, '/'), DJ_ON = DJ.length > 1, DJ_KEY = process.env.AMKAN_KEY || '';
+const SSO_ONLY = process.env.SSO_ONLY === '1'; // no local PIN logins (except the first-time setup)
+const DJ_ROLE = { admin: 'admin', manager: 'admin', design: 'design', designer: 'design', sales: 'sales', store: 'store', purchasing: 'store' };
+async function djCall(req, p, o = {}) {
+  if (!DJ_ON) return null;
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+  try { const r = await fetch(DJ + p, { method: o.method || 'GET', signal: c.signal, headers: Object.assign({ Cookie: req.headers.cookie || '', 'X-Amkan-Key': DJ_KEY, Accept: 'application/json' }, o.body ? { 'Content-Type': 'application/json' } : {}), body: o.body ? JSON.stringify(o.body) : undefined });
+    return { status: r.status, json: r.status < 500 ? await r.json().catch(() => null) : null }; } catch (e) { return { status: 502, json: null }; } finally { clearTimeout(t); }
+}
+function ssoUser(d) { // find or create the local user that mirrors a Django account; role follows Django, extra perms stay local
+  const all = users(), ext = 'dj:' + d.id; let u = all.find(x => x.ext === ext) || all.find(x => !x.ext && x.username === String(d.username));
+  const role = DJ_ROLE[String(d.role || '').toLowerCase()] || (d.is_superuser ? 'admin' : 'sales');
+  if (!u) { u = { id: 'u' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), perms: {} }; all.push(u); }
+  Object.assign(u, { ext, username: String(d.username), name: d.name || d.username, role, sso: 1 }); saveUsers(all); return u;
+}
+const fails = {}; // failed logins per address and per user name (a 4-digit PIN needs this lock)
+const pinOk = v => /^\d{4}$/.test(String(v || ''));
+function tooMany(ip) { const f = fails[ip]; return f && f.n >= 5 && Date.now() - f.t < 10 * 60 * 1000; }
+function failed(ip) { const f = fails[ip] = fails[ip] && Date.now() - fails[ip].t < 10 * 60 * 1000 ? fails[ip] : { n: 0, t: Date.now() }; f.n++; }
+
+// attachment folder operations, the same on this browser and on the company server: new folder, rename, move, delete folder
+function attApply(list, op, who) {
+  const clean = s => String(s || '').split('/').map(x => x.trim().replace(/[\\:*?"<>|]/g, '')).filter(x => x && x !== '.' && x !== '..').join('/').slice(0, 200);
+  const under = (f, p) => (f.folder || '') === p || (f.folder || '').startsWith(p + '/');
+  let gone = [];
+  if (op.op === 'mkdir') { const p = clean(op.path); if (p && !list.some(f => under(f, p))) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), dir: 1, name: '', folder: p, size: 0, type: '', by: who || '', t: Date.now() }); }
+  else if (op.op === 'rename') { const f = list.find(x => x.id === op.id && !x.dir), n = String(op.name || '').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 200); if (f && n) f.name = n; }
+  else if (op.op === 'move') { const p = clean(op.folder); list.forEach(f => { if ((op.ids || []).includes(f.id) && !f.dir) f.folder = p; }); }
+  else if (op.op === 'renameDir') { const a = clean(op.from), b = clean(op.to); if (a && b && a !== b && !b.startsWith(a + '/')) list.forEach(f => { if (under(f, a)) f.folder = b + (f.folder || '').slice(a.length); }); }
+  else if (op.op === 'rmdir') { const p = clean(op.path); if (p) { gone = list.filter(f => under(f, p)).map(f => f.id); list = list.filter(f => !under(f, p)); } }
+  // drop a folder marker once real files sit in that folder
+  list = list.filter(m => !m.dir || !list.some(f => !f.dir && under(f, m.folder)) || (gone.push(m.id), false));
+  return { list, gone };
+}
+
+// ---------- projects ----------
+const projFile = id => path.join(PROJ, id + '.json');
+function allProjects() { return fs.readdirSync(PROJ).filter(f => f.endsWith('.json')).map(f => readJSON(path.join(PROJ, f), null)).filter(Boolean); }
+const owns = (u, p) => !p.owner || p.owner === u.id;
+const shareOf = (u, p) => (Array.isArray(p.shared) ? p.shared : []).find(x => x.id === u.id); // colleagues the owner shared the project with
+const sees = (u, p) => owns(u, p) || can(u, 'seeAll') || !!shareOf(u, p);
+const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit';
+const MONEY = ['saved', 'payments', 'discount'];
+const ACTIVE = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
+// price settings: who has neither «prices» nor «cost» gets the settings without any cost or selling price in them
+const seesMoney = u => can(u, 'prices') || can(u, 'cost');
+const MONEY_KEYS = ['sale', 'pushAcc', 'priceTables', 'skyPr', 'decoRate', 'areaSale', 'erpBasis', 'erpLink'], MONEY_PFX = /^(acc|cwp|glass|jumbo|khfp|part|pc|erpn):/;
+const isMoneyKey = k => MONEY_KEYS.includes(k) || MONEY_PFX.test(k);
+function noMoney(o) { const c = {}; for (const k in o) if (!isMoneyKey(k)) c[k] = o[k];
+  const zero = a => Array.isArray(a) ? a.map(x => x && typeof x === 'object' ? Object.assign({}, x, { price: 0 }) : x) : a;
+  if (c.extras) c.extras = zero(c.extras); if (c.customGlasses) c.customGlasses = zero(c.customGlasses); if (c.customProfiles) c.customProfiles = zero(c.customProfiles);
+  if (c.pe) { c.pe = JSON.parse(JSON.stringify(c.pe)); for (const k in c.pe) if (c.pe[k]) delete c.pe[k].price; }
+  if (c.khf) { c.khf = Object.assign({}, c.khf); delete c.khf.prices; }
+  return c; }
+function keepMoney(b, old) { b = Object.assign({}, b || {}); for (const k in old) if (isMoneyKey(k)) b[k] = old[k];
+  const byId = (a, o) => Array.isArray(a) ? a.map(x => { const y = (o || []).find(z => z && x && (z.id || z.name) === (x.id || x.name)); return y && x && typeof x === 'object' ? Object.assign({}, x, { price: y.price }) : x; }) : a;
+  for (const k of ['extras', 'customGlasses', 'customProfiles']) if (b[k]) b[k] = byId(b[k], old[k]);
+  if (b.pe && old.pe) for (const k in b.pe) if (old.pe[k] && 'price' in old.pe[k]) b.pe[k] = Object.assign({}, b.pe[k], { price: old.pe[k].price });
+  if (b.khf && old.khf && old.khf.prices) b.khf = Object.assign({}, b.khf, { prices: old.khf.prices });
+  return b; }
+function forUser(u, p) { if (can(u, 'prices')) return p; const c = Object.assign({}, p); for (const k of MONEY) delete c[k]; if (c.contract) c.contract = Object.assign({}, c.contract, { net: null }); if (c.contractChg) c.contractChg = Object.assign({}, c.contractChg, { net: null }); return c; }
+
+// ---------- http helpers ----------
+function send(res, code, obj) { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(b); }
+// issued purchase orders are an append-only log: nobody can delete or change one; a new order for goods already ordered is a re-order / extra order,
+// it needs a reason and stays "pending" until someone with poApprove approves it. Names and times are set here, not by the page.
+function issMerge(me, p, old, nw) {
+  const approver = can(me, 'poApprove'), who = me.name || me.username, ids = new Set(old.map(r => r.id));
+  const out = old.map(o => { const n = nw.find(x => x && x.id === o.id);
+    if (n && o.st === 'pend' && approver && (n.st === 'ok' || n.st === 'rej')) { const note = String((n.ap && n.ap.note) || '').slice(0, 500); if (n.st === 'rej' && note.trim().length < 3) return o; return Object.assign({}, o, { st: n.st, ap: { by: who, t: Date.now(), note } }); }
+    return o; });
+  // the same part is matched by its item code + colour (not by the screen's line key, which a crafted request could rename to dodge the duplicate check)
+  const idOf = l => (String(l.code || '').trim() || String(l.k)) + '|' + String(l.col || '').trim();
+  const prev = l => out.filter(r => r.st !== 'rej').reduce((a, r) => a + (r.lines || []).filter(x => idOf(x) === idOf(l)).reduce((b, x) => b + (+x.q || 0), 0), 0);
+  for (const n of nw) {
+    if (!n || !n.id || ids.has(n.id)) continue; ids.add(n.id);
+    const lines = (Array.isArray(n.lines) ? n.lines : []).filter(l => l && l.k && +l.q > 0).map(l => ({ k: String(l.k), code: String(l.code || ''), name: String(l.name || ''), unit: String(l.unit || ''), col: String(l.col || ''), q: +l.q, need: l.need != null && isFinite(+l.need) ? +l.need : undefined, price: +l.price || 0, khf: l.khf ? 1 : 0, wt: +l.wt || 0, area: +l.area || 0 }));
+    if (!lines.length) continue;
+    const kind = n.kind === 're' ? 're' : lines.some(l => prev(l) > 0 || l.need === undefined || l.q > Math.max(0, l.need - prev(l)) + 1e-6) ? 'add' : 'first' /* a first order must carry the drawing's need and stay within it */, reason = String(n.reason || '').trim().slice(0, 1000);
+    if (kind !== 'first' && reason.length < 8) return { error: 'طلب مكرر: لازم تكتب السبب' };
+    const t = Date.now(), rec = { id: String(n.id).slice(0, 40), no: `${String(p.number || '').slice(-4)}-${out.length + 1}`, t, by: who, byId: me.id, sup: String(n.sup || ''), col: String(n.col || ''), mode: String(n.mode || ''), kind, st: kind === 'first' || approver ? 'ok' : 'pend', lines };
+    if (kind !== 'first') { rec.rtype = String(n.rtype || '').slice(0, 100); rec.reason = reason; if (approver) rec.ap = { by: who, t, self: 1 }; }
+    out.push(rec);
+  }
+  return out;
+}
+function body(req) {
+  return new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', d => { n += d.length; if (n > 100 * 1024 * 1024) { bad(new Error('too large')); req.destroy(); } else ch.push(d); }); req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('bad json')); } }); });
+}
+const TYPES = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css' };
+function serveStatic(req, res) {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p === '/') p = '/index.html';
+  const f = path.join(PUB, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
+  if (!f.startsWith(PUB)) { res.writeHead(403); return res.end(); }
+  fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end('not found'); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' }); res.end(d); });
+}
+
+// ---------- API ----------
+async function apiRoute(req, res, route) {
+  let m0;
+  const ip = req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress;
+  if (route === 'ping') return send(res, 200, { amkan: 1, setup: users().length === 0, sso: DJ_ON ? 1 : 0, ssoOnly: SSO_ONLY ? 1 : 0 });
+
+  if (route === 'setup' && req.method === 'POST') {
+    if (users().length) return send(res, 403, { error: 'الإعداد الأول خلص' });
+    const b = await body(req); if (!b.username || !pinOk(b.password)) return send(res, 400, { error: 'اكتب اسم مستخدم وكلمة سر 4 أرقام' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    saveUsers([{ id: 'u' + Date.now().toString(36), name: b.name || b.username, username: String(b.username), role: 'admin', perms: {}, salt, hash: hashPw(b.password, salt) }]);
+    return send(res, 200, { ok: 1 });
+  }
+  if (route === 'sso') { // the page asks: am I already signed in to the sales system?
+    if (!DJ_ON) return send(res, 404, { error: 'sso off' });
+    const r = await djCall(req, 'me/'); if (!r || r.status !== 200 || !r.json || !r.json.id || r.json.is_active === false) return send(res, 401, { error: 'سجل دخول بنظام المبيعات', login: process.env.DJANGO_LOGIN || '/accounts/login/?next=/design/' });
+    const u = ssoUser(r.json), t = newSession(u.id); sessions[t].sso = 1; sessions[t].chk = Date.now(); writeJSON(SESS_F, sessions); return send(res, 200, { token: t, user: pub(u), sso: 1 });
+  }
+  if (route === 'login' && req.method === 'POST' && SSO_ONLY) return send(res, 403, { error: 'الدخول من نظام المبيعات', login: process.env.DJANGO_LOGIN || '/accounts/login/?next=/design/' });
+  if (route === 'login' && req.method === 'POST') {
+    const b = await body(req), uk = 'u:' + String(b.username || '').toLowerCase();
+    if (tooMany(ip) || tooMany(uk)) return send(res, 429, { error: 'محاولات كثيرة، جرب بعد 10 دقايق' }); const u = users().find(x => x.username === b.username);
+    if (!u || !checkPw(u, b.password)) { failed(ip); failed(uk); return send(res, 401, { error: 'اسم المستخدم أو كلمة السر غلط' }); }
+    delete fails[ip]; delete fails[uk]; return send(res, 200, { token: newSession(u.id), user: pub(u) });
+  }
+
+  const me = userOf(req);
+  if (!me) return send(res, 401, { error: 'سجل دخول من جديد' });
+  { const tk = (req.headers.authorization || '').slice(7), ss = sessions[tk]; // signed out of / disabled in the sales system → out here too (checked every 5 minutes)
+    if (ss && ss.sso && Date.now() - (ss.chk || 0) > 5 * 60 * 1000) { const r = await djCall(req, 'me/');
+      if (r && r.status !== 502 && (r.status !== 200 || !r.json || r.json.is_active === false || 'dj:' + r.json.id !== me.ext)) { delete sessions[tk]; writeJSON(SESS_F, sessions); return send(res, 401, { error: 'سجل دخول من جديد' }); }
+      ss.chk = Date.now(); } }
+  // customers and contracts from the sales system — Django applies its own permissions to the forwarded cookie
+  if (route === 'dj/customers' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams.get('q') || ''; const r = await djCall(req, 'customers/?q=' + encodeURIComponent(q)); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
+  m0 = /^dj\/customers\/([^/]+)$/.exec(route);
+  if (m0 && req.method === 'GET') { const r = await djCall(req, 'customers/' + encodeURIComponent(m0[1]) + '/'); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
+
+  if (route === 'logout') { const t = (req.headers.authorization || '').slice(7); delete sessions[t]; writeJSON(SESS_F, sessions); return send(res, 200, { ok: 1 }); }
+  if (route === 'dj/link' && req.method === 'POST') { // tell the sales system that a design project belongs to its customer/contract (shows a link back on the customer record)
+    const b = await body(req), p = readJSON(path.join(PROJ, String(b.project || '').replace(/[^\w-]/g, '') + '.json'), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
+    const r = await djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || p.title || '', customer_id: b.customer_id || null, contract_id: b.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') ? (b.total || null) : null } });
+    return send(res, r ? r.status : 404, r ? r.json || {} : { error: 'sso off' }); }
+  if (route === 'me') return send(res, 200, { user: pub(me) });
+  if (route === 'me/password' && req.method === 'POST') { // a user changes their own PIN: old one + new one
+    const b = await body(req), uk = 'u:' + String(me.username).toLowerCase();
+    if (tooMany(uk)) return send(res, 429, { error: 'محاولات كثيرة، جرب بعد 10 دقايق' });
+    const all = users(), rec = all.find(u => u.id === me.id);
+    if (!rec || !checkPw(rec, String(b.old || ''))) { failed(uk); return send(res, 400, { error: 'كلمة السر القديمة غلط' }); }
+    if (!pinOk(b.password)) return send(res, 400, { error: 'كلمة السر لازم 4 أرقام' });
+    rec.salt = crypto.randomBytes(16).toString('hex'); rec.hash = hashPw(b.password, rec.salt); saveUsers(all); delete fails[uk];
+    const cur = (req.headers.authorization || '').slice(7); for (const t in sessions) if (sessions[t].uid === me.id && t !== cur) delete sessions[t]; writeJSON(SESS_F, sessions); // sign out the other devices
+    return send(res, 200, { ok: 1 });
+  }
+
+  if (route === 'erp') { // the company ERP item list (costs) — behind login, never in public/, and only for who may see costs or prices
+    if (req.method === 'GET') return send(res, 200, can(me, 'cost') || can(me, 'settings') ? readJSON(fileOf('erp.json'), { items: [] }) : { items: [] }); // sales see prices but never need the purchase costs
+    if (req.method === 'PUT') { if (!can(me, 'settings')) return send(res, 403, { error: 'ما عندك صلاحية تعديل الأسعار' }); const b = await body(req); if (!b || !Array.isArray(b.items)) return send(res, 400, { error: 'ملف غير صالح' }); writeJSON(fileOf('erp.json'), b); return send(res, 200, { ok: 1 }); }
+  }
+  if (route === 'overrides') {
+    if (req.method === 'GET') { const o = readJSON(fileOf('overrides.json'), {}); return send(res, 200, { overrides: seesMoney(me) ? o : noMoney(o) }); }
+    if (req.method === 'PUT') { if (!can(me, 'settings')) return send(res, 403, { error: 'ما عندك صلاحية تعديل الأسعار' }); let b = await body(req);
+      if (!seesMoney(me)) { const old = readJSON(fileOf('overrides.json'), {}); b = keepMoney(b, old); } // someone who never got the prices must not wipe them when saving other settings
+      writeJSON(fileOf('overrides.json'), b); return send(res, 200, { ok: 1 }); }
+  }
+
+  // ---------- purchase-order approvals: whoever has poApprove sees every pending re-order / extra order, in any project, and decides here ----------
+  if (route === 'po/pending' && req.method === 'GET') {
+    if (!can(me, 'poApprove')) return send(res, 200, { list: [] });
+    const list = []; for (const p of allProjects()) for (const r of ((p.po || {}).iss || [])) if (r.st === 'pend') list.push({ pid: p.id, number: p.number || '', client: p.client || p.name || '', fileNo: p.fileNo || '', owner: p.ownerName || '', rec: r });
+    return send(res, 200, { list: list.sort((a, b) => a.rec.t - b.rec.t) });
+  }
+  if (route === 'po/decide' && req.method === 'POST') {
+    if (!can(me, 'poApprove')) return send(res, 403, { error: 'ما عندك صلاحية اعتماد طلبات الشراء' });
+    const b = await body(req), p = readJSON(projFile(String(b.pid || '').replace(/[^\w.-]/g, '')), null), r = p && ((p.po || {}).iss || []).find(x => x.id === b.id);
+    if (!r) return send(res, 404, { error: 'الطلب مو موجود' });
+    if (r.st !== 'pend') return send(res, 409, { error: 'هالطلب انقرر قبل: ' + (r.st === 'ok' ? 'معتمد' : 'مرفوض') + (r.ap ? ' من ' + r.ap.by : '') });
+    const note = String(b.note || '').trim().slice(0, 500); if (!b.yes && note.length < 3) return send(res, 400, { error: 'اكتب سبب الرفض' });
+    r.st = b.yes ? 'ok' : 'rej'; r.ap = { by: me.name || me.username, t: Date.now(), note }; writeJSON(projFile(p.id), p); return send(res, 200, { ok: 1, rec: r });
+  }
+  if (route === 'projects' && req.method === 'GET') {
+    const list = allProjects().filter(p => sees(me, p)).map(p => { const c = Object.assign({}, forUser(me, p)), l = lockOf(p.id); if (l && l.uid !== me.id) c._lock = l.name; return c; });
+    return send(res, 200, { projects: list });
+  }
+  // ---------- project locks: one person works on a project at a time ----------
+  let lk = /^projects\/([^/]+)\/(lock|po|fu)$/.exec(route);
+  if (lk) {
+    const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
+    const p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
+    if (!sees(me, p)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
+    if (lk[2] === 'fu') { // follow-up contact log: saved on its own, no project lock needed, nothing else in the project changes
+      if (req.method !== 'POST' || !edits(me, p)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
+      const b = await body(req), by = me.name || me.username, KINDS = ['call', 'wa', 'visit', 'show', 'mail'], RES = ['nr', 'think', 'disc', 'chg', 'cmp', 'later', 'hot', 'won', 'lost'];
+      if (b.entry) { const e = b.entry; if (!KINDS.includes(e.kind) || !RES.includes(e.res)) return send(res, 400, { error: 'بيانات التواصل ناقصة' });
+        p.fu = (p.fu || []).concat([{ id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), t: Date.now(), by, kind: e.kind, res: e.res, note: String(e.note || '').slice(0, 1000) }]).slice(-300); p.fuT = Date.now(); }
+      if ('next' in b) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(b.next || ''))) p.followUp = b.next; else delete p.followUp; }
+      if (['hot', 'warm', 'cold'].includes(b.temp)) p.temp = b.temp; else if (b.temp === '') delete p.temp;
+      if (b.lost && p.status === 'طلب تسعير') { p.status = 'خسرنا العميل'; p.stT = Object.assign({}, p.stT, { 'خسرنا العميل': Date.now() }); p.lost = { why: String(b.lost.why || '').slice(0, 100), note: String(b.lost.note || '').slice(0, 1000), t: Date.now(), by }; delete p.followUp; }
+      writeJSON(projFile(id), p); return send(res, 200, { ok: 1, project: forUser(me, p) });
+    }
+    if (lk[2] === 'po') { // purchase orders are saved on their own, so the store can save them without editing the drawing
+      if (req.method !== 'PUT' || !can(me, 'po')) return send(res, 403, { error: 'ما عندك صلاحية طلبات الشراء' });
+      const b = await body(req), iss = issMerge(me, p, (p.po && p.po.iss) || [], (b.po && Array.isArray(b.po.iss)) ? b.po.iss : []);
+      if (iss.error) return send(res, 400, { error: iss.error });
+      if (b.po) p.po = Object.assign({}, b.po, { iss }); else if (iss.length) p.po = { iss }; else delete p.po;
+      writeJSON(projFile(id), p); return send(res, 200, { ok: 1, iss });
+    }
+    const l = lockOf(id);
+    if (req.method === 'DELETE') { if (l && l.uid === me.id) delete locks[id]; return send(res, 200, { ok: 1 }); }
+    if (req.method === 'POST') {
+      const b = await body(req);
+      if (!edits(me, p)) return send(res, 200, { ok: 1, ro: 1, by: l ? l.name : '', project: forUser(me, p) }); // view only: no lock needed
+      if (l && l.uid !== me.id && !(b.force && me.role === 'admin')) return send(res, 423, { error: 'locked', by: l.name, since: l.since });
+      locks[id] = { uid: me.id, name: me.name || me.username, since: l && l.uid === me.id ? l.since : Date.now(), t: Date.now() };
+      return send(res, 200, { ok: 1, project: b.beat ? undefined : forUser(me, p) });
+    }
+  }
+  let m = /^projects\/(.+)$/.exec(route);
+  if (m) {
+    const id = safeId(decodeURIComponent(m[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
+    const old = readJSON(projFile(id), null);
+    if (req.method === 'PUT') {
+      if (old && !edits(me, old)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
+      const l = lockOf(id); if (l && l.uid !== me.id) return send(res, 423, { error: 'locked', by: l.name, since: l.since });
+      locks[id] = { uid: me.id, name: me.name || me.username, since: l ? l.since : Date.now(), t: Date.now() };
+      const p = await body(req); p.id = id; delete p._lock;
+      if (old && old.fu) { const seen = new Set((p.fu || []).map(x => x.id)); p.fu = (p.fu || []).concat(old.fu.filter(x => !seen.has(x.id))).sort((a, b) => a.t - b.t).slice(-300);
+        if ((old.fuT || 0) > (p.fuT || 0)) { for (const k of ['followUp', 'temp', 'fuT']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.status === 'خسرنا العميل' && p.status === 'طلب تسعير') { p.status = old.status; p.lost = old.lost; p.stT = old.stT; } } }
+      // after the contract: the signed snapshot can't be touched, the drawing stays as signed and the status can't go back — unless «editContract»
+      if (old && old.contract) { if (me.role !== 'admin') p.contract = old.contract;
+        if (ACTIVE.includes(old.status) && !can(me, 'editContract')) { p.items = old.items; for (const k of ['oh', 'winDisc', 'discount', 'tax']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.contractChg) p.contractChg = old.contractChg; else delete p.contractChg; if (!ACTIVE.includes(p.status)) p.status = old.status; } }
+      if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin')) p.shared = old.shared; /* only the owner shares */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ }
+      else { p.owner = me.id; p.ownerName = me.name; }
+      writeJSON(projFile(id), p); return send(res, 200, { ok: 1 });
+    }
+    if (req.method === 'DELETE') {
+      if (!old) return send(res, 200, { ok: 1 });
+      if (!(owns(me, old) || me.role === 'admin')) return send(res, 403, { error: 'ما تقدر تحذف مشروع موظف ثاني' });
+      fs.unlinkSync(projFile(id)); return send(res, 200, { ok: 1 });
+    }
+  }
+
+  // ---------- attachments ----------
+  m = /^files\/([^/]+)(?:\/([^/]+))?$/.exec(route);
+  if (m) {
+    const pid = safeId(decodeURIComponent(m[1])), fid = m[2] && safeId(decodeURIComponent(m[2])); if (!pid || (m[2] && !fid)) return send(res, 400, { error: 'رقم غلط' });
+    const proj = readJSON(projFile(pid), null);
+    if (proj && !sees(me, proj)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
+    const dir = path.join(FILES, pid), idxF = path.join(dir, 'index.json'), idx = readJSON(idxF, []);
+    if (req.method === 'GET' && !fid) return send(res, 200, { files: idx });
+    if (req.method === 'GET' && fid) {
+      const f = idx.find(x => x.id === fid); if (!f) return send(res, 404, { error: 'not found' });
+      res.writeHead(200, { 'Content-Type': f.type || 'application/octet-stream', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'", 'Cache-Control': 'private, max-age=86400' });
+      return fs.createReadStream(path.join(dir, fid)).pipe(res);
+    }
+    if (!can(me, 'attach')) return send(res, 403, { error: 'ما عندك صلاحية المرفقات' });
+    if (req.method === 'POST' && !fid) {
+      const MAX = 500 * 1024 * 1024; let n = 0; fs.mkdirSync(dir, { recursive: true });
+      const id = Date.now().toString(36) + crypto.randomBytes(4).toString('hex'), tmp = path.join(dir, id + '.part'), out = fs.createWriteStream(tmp);
+      await new Promise((ok, bad) => { req.on('data', d => { n += d.length; if (n > MAX) { bad(new Error('الملف أكبر من 500 ميغا')); req.destroy(); } }); req.pipe(out); out.on('finish', ok); req.on('error', bad); out.on('error', bad); })
+        .catch(e => { try { fs.unlinkSync(tmp); } catch (x) {} throw e; });
+      fs.renameSync(tmp, path.join(dir, id));
+      const rec = { id, name: decodeURIComponent(String(req.headers['x-name'] || 'file')).slice(0, 200), type: String(req.headers['content-type'] || 'application/octet-stream').slice(0, 100), size: n, folder: decodeURIComponent(String(req.headers['x-folder'] || '')).slice(0, 200), by: me.name || me.username, t: Date.now() };
+      idx.push(rec); writeJSON(idxF, idx); return send(res, 200, { file: rec });
+    }
+    if (req.method === 'PATCH' && !fid) { // new folder, rename, move, delete folder
+      const r = attApply(idx, await body(req), me.name || me.username); for (const id of r.gone) try { fs.unlinkSync(path.join(dir, safeId(id) || 'x')); } catch (e) {}
+      fs.mkdirSync(dir, { recursive: true }); writeJSON(idxF, r.list); return send(res, 200, { ok: 1 });
+    }
+    if (req.method === 'DELETE' && fid) {
+      const i = idx.findIndex(x => x.id === fid); if (i < 0) return send(res, 200, { ok: 1 });
+      try { fs.unlinkSync(path.join(dir, fid)); } catch (e) {} idx.splice(i, 1); writeJSON(idxF, idx); return send(res, 200, { ok: 1 });
+    }
+  }
+
+  if (route === 'people' && req.method === 'GET') return send(res, 200, { people: users().map(u => ({ id: u.id, name: u.name, username: u.username, role: u.role })) }); // names only, for sharing a project
+  if (route === 'users' && req.method === 'GET') { if (!can(me, 'users')) return send(res, 403, { error: 'للمدير بس' }); return send(res, 200, { users: users().map(pub) }); }
+  m = /^users\/(.+)$/.exec(route);
+  if (m) {
+    if (!can(me, 'users')) return send(res, 403, { error: 'للمدير بس' });
+    const id = safeId(decodeURIComponent(m[1])); if (!id) return send(res, 400, { error: 'رقم مستخدم غلط' });
+    const all = users(), i = all.findIndex(u => u.id === id);
+    if (req.method === 'PUT') {
+      const b = await body(req);
+      if (!b.username) return send(res, 400, { error: 'اسم المستخدم ناقص' });
+      if (all.some(u => u.username === b.username && u.id !== id)) return send(res, 400, { error: 'اسم المستخدم مستخدم من قبل' });
+      if (!ROLE_P[b.role]) return send(res, 400, { error: 'قسم غلط' });
+      const rec = Object.assign({}, i >= 0 ? all[i] : {}, { id, name: String(b.name || b.username), username: String(b.username), role: b.role, perms: b.perms || {} });
+      if (b.password) { if (!pinOk(b.password)) return send(res, 400, { error: 'كلمة السر لازم 4 أرقام' }); rec.salt = crypto.randomBytes(16).toString('hex'); rec.hash = hashPw(b.password, rec.salt); }
+      if (!rec.hash) return send(res, 400, { error: 'لازم كلمة سر' });
+      if (i >= 0) all[i] = rec; else all.push(rec);
+      if (!all.some(u => u.role === 'admin')) return send(res, 400, { error: 'لازم يبقى مدير واحد على الأقل' });
+      saveUsers(all); if (b.password && id !== me.id) { for (const t in sessions) if (sessions[t].uid === id) delete sessions[t]; writeJSON(SESS_F, sessions); delete fails['u:' + rec.username.toLowerCase()]; } // an admin reset signs the user out and lifts the lock
+      return send(res, 200, { ok: 1 });
+    }
+    if (req.method === 'DELETE') {
+      if (id === me.id) return send(res, 400, { error: 'ما تقدر تحذف نفسك' });
+      const rest = all.filter(u => u.id !== id); if (!rest.some(u => u.role === 'admin')) return send(res, 400, { error: 'لازم يبقى مدير واحد على الأقل' });
+      saveUsers(rest); for (const t in sessions) if (sessions[t].uid === id) delete sessions[t]; writeJSON(SESS_F, sessions); return send(res, 200, { ok: 1 });
+    }
+  }
+  return send(res, 404, { error: 'not found' });
+}
+
+http.createServer((req, res) => {
+  const p = new URL(req.url, 'http://x').pathname;
+  const m = /^\/(?:.*\/)?api\/(.+)$/.exec(p);
+  if (m) return apiRoute(req, res, m[1]).catch(e => send(res, 500, { error: e.message }));
+  serveStatic(req, res);
+}).listen(PORT, HOST, () => console.log(`Amkan server on http://${HOST}:${PORT}`));

@@ -1,0 +1,17 @@
+[Unit]
+Description=Amkan design and pricing (/design/)
+After=network.target
+
+[Service]
+User=amkan
+WorkingDirectory=/opt/amkan
+Environment=PORT=8090
+Environment=HOST=127.0.0.1
+# single sign-on with the sales system (Django on the same server)
+Environment=DJANGO_SSO=http://127.0.0.1:8000/amkan/
+EnvironmentFile=/etc/amkan.env
+ExecStart=/usr/bin/node /opt/amkan/server.js
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
