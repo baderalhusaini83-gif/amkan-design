@@ -5719,7 +5719,8 @@ let setView = 'lib';
 // --- drawing rules (أساسيات الرسم): limits checked on every item; stored in overrides.rules ---
 const RULE_WHAT = [['door', 'درفة باب'], ['win', 'درفة شباك'], ['slide', 'ضلفة سحاب'], ['fix', 'ثابت'], ['item', 'المادة كاملة']];
 const RULE_DIM = [['W', 'العرض (مم)'], ['H', 'الارتفاع (مم)'], ['A', 'المساحة (م²)']];
-const DEF_RULES = [{ what: 'door', dim: 'W', op: 'max', v: 1000, sys: '*', lvl: 'warn', on: true }];
+const DEF_RULES = [{ what: 'door', dim: 'W', op: 'max', v: 1140, sys: '*', lvl: 'warn', on: true }]; // a door leaf up to 1140 wide is normal (with a normal lock under 2500 high)
+const migDoorW = () => { if (Array.isArray(overrides.rules) && !overrides.doorW1140) { overrides.rules.forEach(u => { if (u.what === 'door' && u.dim === 'W' && !u.sysType && +u.v === 1000) u.v = 1140; }); overrides.doorW1140 = 1; store.set('amkan.over', overrides); } }; migDoorW();
 const PIPE_DOOR_RULE = { what: 'door', dim: 'W', op: 'max', v: 1200, sys: '*', sysType: 'Pipes', lvl: 'warn', on: true }; // pipe gates: a leaf may be up to 1200 wide
 // the door width limit moved from 950 to 1000: carry saved rules over once
 if (Array.isArray(overrides.rules) && !overrides.rulesV2) { overrides.rules.forEach(r => { if (r.what === 'door' && r.dim === 'W' && r.op === 'max' && +r.v === 950) r.v = 1000; }); overrides.rulesV2 = 1; store.set('amkan.over', overrides); }
@@ -6394,7 +6395,7 @@ async function boot() {
     await loadShared();
     await pendRecover();
     for (const k in overrides) delete overrides[k];
-    Object.assign(overrides, store.get('amkan.over', {}));
+    Object.assign(overrides, store.get('amkan.over', {})); migDoorW();
     if (!overrides.extras) overrides.extras = DEF_EXTRAS(); overrides.extras = overrides.extras.filter(x => x.id !== 'x28' && x.rule !== 'psk' && !(x.id === 'x5' && x.name === 'تركيب') && !(x.id === 'x6' && x.rule === 'manual')); /* installation is inside the sale price */ /* PSK: not sold by Amkan */
   }
   L = await (await fetch('library.json')).json();
