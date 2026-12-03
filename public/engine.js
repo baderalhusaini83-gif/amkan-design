@@ -879,8 +879,13 @@
         const x0 = c[0] === 'R' ? L - nw : 0, y0 = c[1] === 'B' ? W - nh : 0; return { x0, x1: x0 + nw, y0, y1: y0 + nh }; })() : null;
       g.rise = rise; g.notch = N; g.L = L; g.W = W;
       const uniq = arr => [...new Set(arr.map(v => Math.round(v)))].sort((p, q) => p - q);
-      const xs = uniq([...Array.from({ length: nx + 1 }, (_, i) => L * i / nx), ...(N ? [N.x0, N.x1] : [])]);
-      const ys = uniq([...Array.from({ length: ny + 1 }, (_, j) => W * j / ny), ...(N ? [N.y0, N.y1] : [])]);
+      // with an empty corner (L shape) the bars are spread on each side of the corner line on its own, so no thin strip of glass is left next to it (sk.even = old equal grid)
+      const spread = (len, n, cuts) => { if (!cuts.length || sk.even) return uniq([...Array.from({ length: n + 1 }, (_, i) => len * i / n), ...cuts]);
+        const pts = uniq([0, ...cuts, len]), step = len / n, out = [];
+        for (let k = 0; k < pts.length - 1; k++) { const a0 = pts[k], b0 = pts[k + 1], m = Math.max(1, Math.round((b0 - a0) / step)); for (let i = 0; i < m; i++) out.push(a0 + (b0 - a0) * i / m); }
+        out.push(len); return uniq(out); };
+      const xs = spread(L, nx, N ? [N.x0, N.x1].filter(v => v > 0 && v < L) : []);
+      const ys = spread(W, ny, N ? [N.y0, N.y1].filter(v => v > 0 && v < W) : []);
       const cell = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < ys.length - 1 && !(N && (xs[i] + xs[i + 1]) / 2 > N.x0 && (xs[i] + xs[i + 1]) / 2 < N.x1 && (ys[j] + ys[j + 1]) / 2 > N.y0 && (ys[j] + ys[j + 1]) / 2 < N.y1);
       // rafters: along the slope at every x line, merged where continuous
       for (let i = 0; i < xs.length; i++) {
