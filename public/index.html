@@ -707,7 +707,8 @@ const blankItem = () => {
 };
 // the full address in one line, built from its parts: area, block, street, avenue, house
 const addrText = p => p.addrBlock || p.addrStreet || p.addrHouse ? [p.addrArea, p.addrBlock && 'ق ' + p.addrBlock, p.addrStreet && 'ش ' + p.addrStreet, p.addrAve && 'ج ' + p.addrAve, p.addrHouse && 'م ' + p.addrHouse].filter(Boolean).join('، ') : (p.addrArea || p.address || '');
-const newProject = () => ({ owner: ME ? ME.id : '', ownerName: ME ? ME.name : '', id: 'p' + Date.now(), number: String(Date.now()).slice(-8), status: 'طلب تسعير', stT: { 'طلب تسعير': Date.now() }, name: '', phone: '', address: '', date: localDay(Date.now()), oh: (o => ({ name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }))(L.overheads.find(o => o.def) || L.overheads[0]), discount: 0, items: [blankItem()] });
+const newPid = () => 'p' + Date.now() + Math.random().toString(36).slice(2, 6); // two people starting a project in the same millisecond must not get the same id
+const newProject = () => ({ owner: ME ? ME.id : '', ownerName: ME ? ME.name : '', id: newPid(), number: String(Date.now()).slice(-8), status: 'طلب تسعير', stT: { 'طلب تسعير': Date.now() }, name: '', phone: '', address: '', date: localDay(Date.now()), oh: (o => ({ name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }))(L.overheads.find(o => o.def) || L.overheads[0]), discount: 0, items: [blankItem()] });
 const sysOk = id => !!lib.sys[id];
 const sysList = () => L.systems.filter(s => !s.hidden).sort((a, b) => a.sort - b.sort);
 const calc = it => it.plise ? pliseCalc(it) : Eng.compute(lib, it, { saved: P.saved });
@@ -940,8 +941,11 @@ function savePO() {
   if (!P) return;
   if (!SRV.on) { if (canEditP(P)) return save(); const all = store.get('amkan.projects', {}); if (!all[P.id]) return; if (P.po) all[P.id].po = P.po; else delete all[P.id].po; return store.set('amkan.projects', all); }
   if (!can('po')) return;
-  const all = MEM['amkan.projects'] || {}; if (all[P.id]) { if (P.po) all[P.id].po = JSON.parse(JSON.stringify(P.po)); else delete all[P.id].po; (SNAP['amkan.projects'] || {})[P.id] = JSON.stringify(all[P.id]); }
-  const pid = P.id; api('PUT', 'projects/' + encodeURIComponent(pid) + '/po', { po: P.po || null }).then(r => { if (r && r.iss && P && P.id === pid) { P.po = P.po || {}; const before = JSON.stringify(P.po.iss || []); P.po.iss = r.iss; if (all[pid]) { all[pid].po = JSON.parse(JSON.stringify(P.po)); (SNAP['amkan.projects'] || {})[pid] = JSON.stringify(all[pid]); } if (before !== JSON.stringify(r.iss) && tab === 'store') render(); } }).catch(e => winDlg('طلبات الشراء', `<p>ما انحفظ: ${esc(e.message)}</p>`));
+  const all = MEM['amkan.projects'] || {}, known = new Set((((all[P.id] || {}).po || {}).iss || []).map(r => r.id)); // the orders the server already has
+  if (all[P.id]) { if (P.po) all[P.id].po = JSON.parse(JSON.stringify(P.po)); else delete all[P.id].po; (SNAP['amkan.projects'] || {})[P.id] = JSON.stringify(all[P.id]); }
+  const pid = P.id; api('PUT', 'projects/' + encodeURIComponent(pid) + '/po', { po: P.po || null }).then(r => { if (r && r.iss && P && P.id === pid) { P.po = P.po || {}; const before = JSON.stringify(P.po.iss || []); P.po.iss = r.iss; if (all[pid]) { all[pid].po = JSON.parse(JSON.stringify(P.po)); (SNAP['amkan.projects'] || {})[pid] = JSON.stringify(all[pid]); } if (before !== JSON.stringify(r.iss) && tab === 'store') render(); } }).catch(e => { // the refused order is taken back out, so it is not sent again with (and does not block) every next order
+    if (P && P.id === pid && P.po && Array.isArray(P.po.iss)) { P.po.iss = P.po.iss.filter(r => known.has(r.id)); if (all[pid]) { all[pid].po = JSON.parse(JSON.stringify(P.po)); (SNAP['amkan.projects'] || {})[pid] = JSON.stringify(all[pid]); } if (tab === 'store') render(); }
+    winDlg('طلبات الشراء', `<p>ما انحفظ الطلب: ${esc(e.message)}</p>`); });
 }
 // after the contract the drawing is frozen: only «يعدل المخطط بعد العقد» may change it, and every such change is flagged with the old and new value
 const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) && !can('editContract') && !salesLim(p));
@@ -4758,13 +4762,13 @@ function issueDialog(sup, col, lines) {
   const over = l => l.need != null && +l.q > Math.max(0, +l.need - (+l.prev || 0)) + 1e-6;
   const prevAny = lines.some(l => l.prev > 0 || over(l)), kind = prevAny ? 'add' : 'first', last = poIss().filter(r => r.sup === sup).slice(-1)[0];
   const chg = last ? (P.log || []).filter(x => x.t > last.t) : [];
-  winDlg('إصدار طلب الشراء — ' + sup, `<p style="margin-top:0">ينسجل الطلب برقم <b dir="ltr">${String(P.number || '').slice(-4)}-${poIss().length + 1}</b> باسمك وبالوقت، وما ينحذف.</p>
+  winDlg('إصدار طلب الشراء — ' + sup, `<p style="margin-top:0">ينسجل الطلب برقم <b dir="ltr">${String(P.number || P.id || '')}-${poIss().length + 1}</b> باسمك وبالوقت، وما ينحذف.</p>
     <div class="scroll" style="max-height:260px"><table><thead><tr><th>الكود</th><th>البيان</th><th>اللون</th><th class="n">حسب الرسمة</th><th class="n">انطلب قبل</th><th class="n">الحين</th></tr></thead><tbody>
     ${lines.map(l => `<tr style="${l.prev > 0 ? 'background:rgba(230,126,34,.12)' : ''}"><td dir="ltr">${esc(l.code)}</td><td>${esc(l.name || '')}</td><td>${esc(l.col || '')}</td><td class="n">${l.need}</td><td class="n">${l.prev || ''}</td><td class="n"><b style="${over(l) ? 'color:#c0392b' : ''}">${l.q}</b>${over(l) ? ' <small style="color:#c0392b">أكثر من الرسمة</small>' : ''}</td></tr>`).join('')}</tbody></table></div>
     ${prevAny ? `${chg.length ? `<details style="margin-top:8px"><summary>تعديلات الرسمة من آخر طلب (${chg.length})</summary><ul style="margin:4px 0;font-size:12px">${chg.slice(-30).map(x => `<li>${issWhen(x.t)} — <b>${esc(x.who)}</b> — ${esc(x.item || '')} ${esc((x.what || []).join('، '))}</li>`).join('')}</ul></details>` : '<p class="hint" style="color:#c0392b">⚠ ما في أي تعديل مسجل على الرسمة من آخر طلب.</p>'}${issReasonHtml('add')}` : ''}`,
     () => { let rs = {}; if (prevAny) { rs = issReadReason(); if (!rs) return false; }
       const ok = kind === 'first' || can('poApprove');
-      issAdd(Object.assign({ id: 'iss' + Date.now().toString(36), no: `${String(P.number || '').slice(-4)}-${poIss().length + 1}`, t: Date.now(), by: ME ? (ME.name || ME.username) : '', byId: ME ? ME.id : '', sup, col: col || '', mode: poMode, kind, st: ok ? 'ok' : 'pend', lines: lines.map(issLine) }, rs, ok && kind !== 'first' ? { ap: { by: ME ? (ME.name || ME.username) : '', t: Date.now(), self: 1 } } : {})); },
+      issAdd(Object.assign({ id: 'iss' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), no: `${String(P.number || P.id || '')}-${poIss().length + 1}`, t: Date.now(), by: ME ? (ME.name || ME.username) : '', byId: ME ? ME.id : '', sup, col: col || '', mode: poMode, kind, st: ok ? 'ok' : 'pend', lines: lines.map(issLine) }, rs, ok && kind !== 'first' ? { ap: { by: ME ? (ME.name || ME.username) : '', t: Date.now(), self: 1 } } : {})); },
     { ok: prevAny && !can('poApprove') ? 'أرسل للاعتماد' : 'إصدار الطلب', wide: 1 });
 }
 function reorderDialog(sup) {
@@ -4775,7 +4779,7 @@ function reorderDialog(sup) {
     ${rows.map((l, i) => `<tr><td dir="ltr">${esc(l.code)}</td><td>${esc(l.name || '')}</td><td>${esc(l.col || '')}</td><td class="n">${Math.round(l.q * 1000) / 1000}</td><td dir="ltr"><small>${esc(l.nos.join(', '))}</small></td><td class="n"><input data-rq="${i}" type="number" min="0" step="any" value="" placeholder="0" style="width:80px"></td></tr>`).join('')}</tbody></table></div>${issReasonHtml('re')}`,
     () => { const pick = rows.map((l, i) => Object.assign({}, l, { q: +($(`[data-rq="${i}"]`).value || 0) })).filter(l => l.q > 0); if (!pick.length) return false; const rs = issReadReason(); if (!rs) return false;
       const ok = can('poApprove');
-      issAdd(Object.assign({ id: 'iss' + Date.now().toString(36), no: `${String(P.number || '').slice(-4)}-${poIss().length + 1}`, t: Date.now(), by: ME ? (ME.name || ME.username) : '', byId: ME ? ME.id : '', sup, col: '', mode: poMode, kind: 're', st: ok ? 'ok' : 'pend', lines: pick.map(l => ({ k: l.k, code: l.code, name: l.name, unit: l.unit, col: l.col, q: l.q, price: l.price, khf: l.khf, wt: l.wt, area: l.area })) }, rs, ok ? { ap: { by: ME ? (ME.name || ME.username) : '', t: Date.now(), self: 1 } } : {})); },
+      issAdd(Object.assign({ id: 'iss' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), no: `${String(P.number || P.id || '')}-${poIss().length + 1}`, t: Date.now(), by: ME ? (ME.name || ME.username) : '', byId: ME ? ME.id : '', sup, col: '', mode: poMode, kind: 're', st: ok ? 'ok' : 'pend', lines: pick.map(l => ({ k: l.k, code: l.code, name: l.name, unit: l.unit, col: l.col, q: l.q, price: l.price, khf: l.khf, wt: l.wt, area: l.area })) }, rs, ok ? { ap: { by: ME ? (ME.name || ME.username) : '', t: Date.now(), self: 1 } } : {})); },
     { ok: can('poApprove') ? 'إصدار' : 'أرسل للاعتماد', wide: 1 });
 }
 function issDecide(rec, yes) {
@@ -5375,14 +5379,14 @@ function projectDialog(isNew) {
 function convertDialog() {
   const glOpts = L.glasses.filter(g => g.name && !/^(-|Other|None Glass)$/.test(g.name) && (g.price > 0 || g._custom) && !glassHidden(g.name)).map(g => `<option>${esc(g.name)}</option>`).join('');
   const most = f => { const c = {}; P.items.forEach(x => { const v = f(x); if (v) c[v] = (c[v] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; }, sh0 = most(x => x.shade), gl0 = most(x => x.glass); // default: the project's main colour and glass, so every item ends up the same
-  winDlg('تحويل النظام', `<p>غيّر نظام البروفيل ولون الألمنيوم والزجاج لكل مواد المشروع مرة وحدة (السحاب يبقى سحاب). <b>كل المواد تاخذ نفس لون الألمنيوم ونفس الزجاج</b> اللي تختاره تحت.</p>` +
-    fr('النظام الجديد', `<select id="cvS"><option value="">بدون تغيير</option>${sysList().filter(s => s.type !== 'TwoRailSliding').map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`) +
+  winDlg('تحويل النظام', `<p>غيّر نظام البروفيل ولون الألمنيوم والزجاج لكل مواد المشروع مرة وحدة. النظام يتغير للشبابيك والأبواب بس — السحاب والكيرتن وول والفولدنق والبايبات والفريم ليس والسكاي لايت والمنخل تبقى على أنظمتها. <b>كل المواد تاخذ نفس لون الألمنيوم ونفس الزجاج</b> اللي تختاره تحت.</p>` +
+    fr('النظام الجديد', `<select id="cvS"><option value="">بدون تغيير</option>${sysList().filter(s => s.type === 'Opening').map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`) +
     fr('اللون', `<select id="cvSh"><option value="-">بدون تغيير (كل مادة على لونها)</option>${shadeOpts('-').replace(/<option value="custom"[^>]*>[^<]*<\/option>/, '')}</select>`, 'اللون الي يطلع بالرسمة والطباعة — فيها ألوان RAL') +
     fr('الزجاج', `<select id="cvG"><option value="">بدون تغيير (كل مادة على زجاجها)</option>${glOpts}</select>`), () => {
     const sid = $('#cvS').value, sh = $('#cvSh').value, gl = $('#cvG').value;
     P.items.forEach(it => {
       const cs = lib.sys[it.sys];
-      if (sid && !(cs && cs.type === 'TwoRailSliding')) it.sys = sid;
+      if (sid && cs && cs.type === 'Opening' && !it.sky && !it.plise && !it.box) it.sys = sid; // only windows and doors change system
       const s = lib.sys[it.sys];
       if (sh !== '-') { if (sh) it.shade = sh; else delete it.shade; }
       if (sh !== '-' || sid) syncColor(it);
@@ -5392,14 +5396,24 @@ function convertDialog() {
   });
   { const a = $('#cvSh'); if (a && sh0 && [...a.options].some(o => o.value === sh0)) a.value = sh0; const b = $('#cvG'); if (b && gl0 && [...b.options].some(o => o.value === gl0)) b.value = gl0; }
 }
+// payments are saved on their own on the company server (anyone with «payments» — accounting too — records one; removing is for the manager / accounting, with the reason in the money log)
+const payTake = q => { if (!q) return; for (const k of ['payments', 'moneyLog']) if (k in q) P[k] = q[k]; else delete P[k]; try { memPut(q); } catch (e) {} try { SAVE.last = JSON.stringify(P); } catch (e) {} };
 function payDialog() {
   P.payments = P.payments || [];
   const t = projTotals(), total = quoteCalc().net, paid = P.payments.reduce((a, x) => a + (+x.amount || 0), 0);
-  winDlg('المدفوعات', `<table><thead><tr><th>التاريخ</th><th class="n">المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${P.payments.map((x, k) => `<tr><td>${esc(x.date)}</td><td class="n">${kd(+x.amount)}</td><td>${esc(x.note || '')}</td><td><button data-pd="${k}" style="padding:0 6px">×</button></td></tr>`).join('') || '<tr><td colspan="4" class="hint">ما في دفعات مسجلة</td></tr>'}</tbody></table>
+  winDlg('المدفوعات', `<table><thead><tr><th>التاريخ</th><th class="n">المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${P.payments.map((x, k) => `<tr><td>${esc(x.date)}</td><td class="n">${kd(+x.amount)}</td><td>${esc(x.note || '')}${x.by ? ` <span class="hint">— ${esc(x.by)}</span>` : ''}</td><td>${ME && (ME.role === 'admin' || ME.role === 'acct') ? `<button data-pd="${k}" style="padding:0 6px" title="حذف (للمدير والمحاسبة)">×</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="hint">ما في دفعات مسجلة</td></tr>'}</tbody></table>
     <div class="kpi"><div><span class="hint">قيمة المشروع</span><b>${kd(total)}</b></div><div><span class="hint">المدفوع</span><b>${kd(paid)}</b></div><div class="big"><span class="hint">الباقي</span><b>${kd(total - paid)}</b></div></div><hr>
     ${fr('التاريخ', `<input id="pyD" class="s" type="date" value="${localDay(Date.now())}">`)}${fr('المبلغ د.ك', '<input id="pyA" class="s" type="number" step="0.001">')}${fr('ملاحظة', '<input id="pyN" placeholder="عربون، دفعة ثانية…">')}`,
-    () => { const a = +$('#pyA').value; if (!(a > 0)) return false; P.payments.push({ date: $('#pyD').value, amount: a, note: $('#pyN').value }); save(); setTimeout(payDialog); }, { ok: 'إضافة دفعة', wide: 1 });
-  document.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { P.payments.splice(+b.dataset.pd, 1); save(); payDialog(); });
+    async () => { const a = +$('#pyA').value, d = $('#pyD').value; if (!(a > 0) || !d) { $('#pyA').style.outline = '2px solid #d32f2f'; return false; }
+      if (paid + a > total + 0.001 && !$('#pyOver')) { $('#pyA').insertAdjacentHTML('afterend', `<label id="pyOver" style="display:block;color:#c62828;font-size:12.5px;margin-top:4px"><input type="checkbox" id="pyOverOk"> المدفوع بيصير أكثر من قيمة المشروع بـ ${kd(paid + a - total)} — متأكد؟</label>`); return false; }
+      if ($('#pyOver') && !$('#pyOverOk').checked) return false;
+      const rec = { date: d, amount: a, note: $('#pyN').value };
+      if (SRV.on) { try { const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/pay', { add: rec }); payTake(r.project); } catch (e) { amkToast('ما انحفظت الدفعة: ' + e.message); return false; } }
+      else { P.payments.push(Object.assign(rec, { by: ME && (ME.name || ME.username), t: Date.now() })); save(); }
+      setTimeout(payDialog); }, { ok: 'إضافة دفعة', wide: 1 });
+  document.querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => { const k = +b.dataset.pd, x = P.payments[k]; const why = prompt('سبب حذف الدفعة ' + kd(+x.amount) + ' (ينكتب بسجل الفلوس):'); if (why == null || why.trim().length < 3) return;
+    if (SRV.on) { try { const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/pay', { del: x.id != null ? x.id : String(k), why }); payTake(r.project); } catch (e) { return amkToast('ما انحذفت: ' + e.message); } }
+    else { P.payments.splice(k, 1); save(); } payDialog(); });
 }
 let projView = 'list', attFilter = 'all', attQ = '', attSort = lsGet('amkan.attSort', 'tA'), attView = lsGet('amkan.attView', 'grid');
 const attNav = { pid: null, path: '', back: [], fwd: [] };
@@ -6598,7 +6612,7 @@ function addDeco(L) {
   L.parts.push({ id: 'part-deco-2x1', profile: 'deco-2x1', color: null, bar: 6000, price: 0.25, code: '2x1' });
   Object.assign(L.cwPrices = L.cwPrices || {}, { decoDed: 12, decoCross: 0.1, decoClip: 0.05, decoPct: 10 });
 }
-window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName });
+window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();
@@ -6664,7 +6678,7 @@ async function boot() {
   });
   $('#fJson').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text());
       if (jsonMode === 'restore' && d.backup) { const all = Object.assign(store.get('amkan.projects', {}), d.backup); store.set('amkan.projects', all); if (d.overrides) { Object.assign(overrides, d.overrides); store.set('amkan.over', overrides); lib = Eng.makeLib(L, overrides); } winDlg('استعادة النظام', `<p>تمت استعادة ${Object.keys(d.backup).length} مشروع.</p>`); render(); }
-      else if (d.project) { const p = d.project; p.id = 'p' + Date.now(); P = p; save(); tab = 'design'; cur = 0; render(); }
+      else if (d.project) { const p = d.project; p.id = newPid(); P = p; save(); tab = 'design'; cur = 0; render(); }
       else winDlg('استيراد', '<p>الملف مو ملف امكان.</p>');
     } catch (err) { winDlg('استيراد', '<p>ما قدرت أقرأ الملف.</p>'); } };
   $('#bAsk').onclick = () => askOpen(); $('#bSave').onclick = () => snapsDlg(); saveUI();

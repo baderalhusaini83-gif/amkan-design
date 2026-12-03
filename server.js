@@ -132,15 +132,17 @@ function issMerge(me, p, old, nw) {
     if (n && o.st === 'pend' && approver && (n.st === 'ok' || n.st === 'rej')) { const note = String((n.ap && n.ap.note) || '').slice(0, 500); if (n.st === 'rej' && note.trim().length < 3) return o; return Object.assign({}, o, { st: n.st, ap: { by: who, t: Date.now(), note } }); }
     return o; });
   // the same part is matched by its item code + colour (not by the screen's line key, which a crafted request could rename to dodge the duplicate check)
-  const idOf = l => (String(l.code || '').trim() || String(l.k)) + '|' + String(l.col || '').trim();
-  const prev = l => out.filter(r => r.st !== 'rej').reduce((a, r) => a + (r.lines || []).filter(x => idOf(x) === idOf(l)).reduce((b, x) => b + (+x.q || 0), 0), 0);
+  // glass is matched per pane size too (all panes of one glass type share a code); orders are compared only with orders of the same kind
+  // (the paint shop order lists the same profiles as the aluminium order, and is not a re-order of it)
+  const idOf = (l, sup) => (String(l.code || '').trim() || String(l.k)) + '|' + String(l.col || '').trim() + (sup === 'الزجاج' ? '|' + String(l.name || '').trim() : '');
+  const prev = (l, sup) => out.filter(r => r.st !== 'rej' && String(r.sup || '') === String(sup || '')).reduce((a, r) => a + (r.lines || []).filter(x => idOf(x, sup) === idOf(l, sup)).reduce((b, x) => b + (+x.q || 0), 0), 0);
   for (const n of nw) {
     if (!n || !n.id || ids.has(n.id)) continue; ids.add(n.id);
     const lines = (Array.isArray(n.lines) ? n.lines : []).filter(l => l && l.k && +l.q > 0).map(l => ({ k: String(l.k), code: String(l.code || ''), name: String(l.name || ''), unit: String(l.unit || ''), col: String(l.col || ''), q: +l.q, need: l.need != null && isFinite(+l.need) ? +l.need : undefined, price: +l.price || 0, khf: l.khf ? 1 : 0, wt: +l.wt || 0, area: +l.area || 0 }));
     if (!lines.length) continue;
-    const kind = n.kind === 're' ? 're' : lines.some(l => prev(l) > 0 || l.need === undefined || l.q > Math.max(0, l.need - prev(l)) + 1e-6) ? 'add' : 'first' /* a first order must carry the drawing's need and stay within it */, reason = String(n.reason || '').trim().slice(0, 1000);
+    const sup = String(n.sup || ''), kind = n.kind === 're' ? 're' : lines.some(l => prev(l, sup) > 0 || l.need === undefined || l.q > Math.max(0, l.need - prev(l, sup)) + 1e-6) ? 'add' : 'first' /* a first order must carry the drawing's need and stay within it */, reason = String(n.reason || '').trim().slice(0, 1000);
     if (kind !== 'first' && reason.length < 8) return { error: 'طلب مكرر: لازم تكتب السبب' };
-    const t = Date.now(), rec = { id: String(n.id).slice(0, 40), no: `${String(p.number || '').slice(-4)}-${out.length + 1}`, t, by: who, byId: me.id, sup: String(n.sup || ''), col: String(n.col || ''), mode: String(n.mode || ''), kind, st: kind === 'first' || approver ? 'ok' : 'pend', lines };
+    const t = Date.now(), rec = { id: String(n.id).slice(0, 40), no: `${String(p.number || p.id || '')}-${out.length + 1}` /* the full project number: the last 4 digits repeat between projects */, t, by: who, byId: me.id, sup: String(n.sup || ''), col: String(n.col || ''), mode: String(n.mode || ''), kind, st: kind === 'first' || approver ? 'ok' : 'pend', lines };
     if (kind !== 'first') { rec.rtype = String(n.rtype || '').slice(0, 100); rec.reason = reason; if (approver) rec.ap = { by: who, t, self: 1 }; }
     out.push(rec);
   }
@@ -241,14 +243,16 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
-    const p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
+    let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
     if (!sees(me, p)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
+    // the file is read again after the request body has arrived: another save may have landed while it was uploading (no lost purchase orders / contacts)
+    const fresh = () => { p = readJSON(projFile(id), null) || p; };
     if (lk[2] === 'fu') { // follow-up contact log: saved on its own, no project lock needed, nothing else in the project changes
       if (req.method !== 'POST' || !edits(me, p)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
-      const b = await body(req), by = me.name || me.username, KINDS = ['call', 'wa', 'visit', 'show', 'mail'], RES = ['nr', 'think', 'disc', 'chg', 'cmp', 'later', 'hot', 'won', 'lost'];
+      const b = await body(req); fresh(); const by = me.name || me.username, KINDS = ['call', 'wa', 'visit', 'show', 'mail'], RES = ['nr', 'think', 'disc', 'chg', 'cmp', 'later', 'hot', 'won', 'lost'];
       if (b.entry) { const e = b.entry; if (!KINDS.includes(e.kind) || !RES.includes(e.res)) return send(res, 400, { error: 'بيانات التواصل ناقصة' });
         p.fu = (p.fu || []).concat([{ id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), t: Date.now(), by, kind: e.kind, res: e.res, note: String(e.note || '').slice(0, 1000) }]).slice(-300); p.fuT = Date.now(); }
       if ('next' in b) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(b.next || ''))) p.followUp = b.next; else delete p.followUp; }
@@ -256,9 +260,23 @@ async function apiRoute(req, res, route) {
       if (b.lost && p.status === 'طلب تسعير') { p.status = 'خسرنا العميل'; p.stT = Object.assign({}, p.stT, { 'خسرنا العميل': Date.now() }); p.lost = { why: String(b.lost.why || '').slice(0, 100), note: String(b.lost.note || '').slice(0, 1000), t: Date.now(), by }; delete p.followUp; }
       writeJSON(projFile(id), p); return send(res, 200, { ok: 1, project: forUser(me, p) });
     }
+    if (lk[2] === 'pay') { // payments: anyone with «payments» who sees the project records one (accounting too, without the drawing lock); only the manager or accounting removes one; every change is kept in the money log
+      if (req.method !== 'POST' || !can(me, 'payments')) return send(res, 403, { error: 'ما عندك صلاحية الدفعات' });
+      const b = await body(req); fresh(); const who = me.name || me.username, list = Array.isArray(p.payments) ? p.payments.slice() : [], log = Array.isArray(p.moneyLog) ? p.moneyLog.slice() : [];
+      if (b.add) { const a = Math.round((+b.add.amount || 0) * 1000) / 1000, d = String(b.add.date || '').slice(0, 10);
+        if (!(a > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return send(res, 400, { error: 'اكتب المبلغ والتاريخ' });
+        if (Date.parse(d) > Date.now() + 864e5) return send(res, 400, { error: 'تاريخ الدفعة بالمستقبل' });
+        const rec = { id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), date: d, amount: a, note: String(b.add.note || '').slice(0, 300), by: who, t: Date.now() };
+        list.push(rec); log.push({ t: rec.t, who, k: 'payment+', from: null, to: a, note: rec.note }); }
+      else if (b.del != null) { if (!(me.role === 'admin' || me.role === 'acct')) return send(res, 403, { error: 'حذف الدفعات للمدير والمحاسبة بس' });
+        const i = list.findIndex((x, k) => (x.id ? x.id === b.del : String(k) === String(b.del))); if (i < 0) return send(res, 404, { error: 'الدفعة مو موجودة' });
+        const [x] = list.splice(i, 1); log.push({ t: Date.now(), who, k: 'payment-', from: +x.amount || 0, to: null, note: String(b.why || '').slice(0, 300) }); }
+      else return send(res, 400, { error: 'طلب ناقص' });
+      p.payments = list; p.moneyLog = log.slice(-500); writeJSON(projFile(id), p); return send(res, 200, { ok: 1, project: forUser(me, p) });
+    }
     if (lk[2] === 'po') { // purchase orders are saved on their own, so the store can save them without editing the drawing
       if (req.method !== 'PUT' || !can(me, 'po')) return send(res, 403, { error: 'ما عندك صلاحية طلبات الشراء' });
-      const b = await body(req), iss = issMerge(me, p, (p.po && p.po.iss) || [], (b.po && Array.isArray(b.po.iss)) ? b.po.iss : []);
+      const b = await body(req); fresh(); const iss = issMerge(me, p, (p.po && p.po.iss) || [], (b.po && Array.isArray(b.po.iss)) ? b.po.iss : []);
       if (iss.error) return send(res, 400, { error: iss.error });
       if (b.po) p.po = Object.assign({}, b.po, { iss }); else if (iss.length) p.po = { iss }; else delete p.po;
       writeJSON(projFile(id), p); return send(res, 200, { ok: 1, iss });
@@ -276,12 +294,13 @@ async function apiRoute(req, res, route) {
   let m = /^projects\/(.+)$/.exec(route);
   if (m) {
     const id = safeId(decodeURIComponent(m[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
-    const old = readJSON(projFile(id), null);
+    let old = readJSON(projFile(id), null);
     if (req.method === 'PUT') {
       if (old && !edits(me, old)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
       const l = lockOf(id); if (l && l.uid !== me.id) return send(res, 423, { error: 'locked', by: l.name, since: l.since });
       locks[id] = { uid: me.id, name: me.name || me.username, since: l ? l.since : Date.now(), t: Date.now() };
       const p = await body(req); p.id = id; delete p._lock;
+      if (old) old = readJSON(projFile(id), null) || old; // read again now the body is in: a purchase order or a contact saved meanwhile is kept
       const lim = old && limited(me, old);
       if (lim) { const bad = ENG ? ENG.lockCheck(old.items, p.items) : 'ما قدرت أتحقق من التعديل'; if (bad) return send(res, 403, { error: bad }); p.salesBase = old.salesBase; p.shared = old.shared; if (old.contract) p.contract = old.contract; }
       if (old && old.fu) { const seen = new Set((p.fu || []).map(x => x.id)); p.fu = (p.fu || []).concat(old.fu.filter(x => !seen.has(x.id))).sort((a, b) => a.t - b.t).slice(-300);
@@ -289,7 +308,7 @@ async function apiRoute(req, res, route) {
       // after the contract: the signed snapshot can't be touched, the drawing stays as signed and the status can't go back — unless «editContract»
       if (old && old.contract) { if (me.role !== 'admin') p.contract = old.contract;
         if (ACTIVE.includes(old.status) && !can(me, 'editContract') && !lim) { p.items = old.items; for (const k of ['oh', 'winDisc', 'discount', 'discAmt', 'tax']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.contractChg) p.contractChg = old.contractChg; else delete p.contractChg; if (!ACTIVE.includes(p.status)) p.status = old.status; } }
-      if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin' || can(me, 'editAll'))) p.shared = old.shared; /* the owner, the manager or the design department (edits everyone's drawings) share */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ }
+      if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin' || can(me, 'editAll'))) p.shared = old.shared; /* the owner, the manager or the design department (edits everyone's drawings) share */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ if (old.payments) p.payments = old.payments; else delete p.payments; /* payments change only through /pay */ }
       else { p.owner = me.id; p.ownerName = me.name; }
       // money guard: the page does the pricing, so the server makes sure nobody without the right changes the price terms, and keeps its own
       // record of every change of discount / price table / contract value (who and when come from the login here, not from the page)
@@ -305,6 +324,8 @@ async function apiRoute(req, res, route) {
     if (req.method === 'DELETE') {
       if (!old) return send(res, 200, { ok: 1 });
       if (!(owns(me, old) || me.role === 'admin')) return send(res, 403, { error: 'ما تقدر تحذف مشروع موظف ثاني' });
+      if (me.role !== 'admin' && !can(me, 'deleteProject')) return send(res, 403, { error: 'ما عندك صلاحية حذف المشاريع' });
+      if (me.role !== 'admin' && (old.contract || ACTIVE.includes(old.status) || (old.payments || []).length || ((old.po || {}).iss || []).length)) return send(res, 403, { error: 'مشروع معقود أو فيه دفعات أو طلبات شراء — حذفه للمدير بس' });
       fs.unlinkSync(projFile(id)); return send(res, 200, { ok: 1 });
     }
   }
