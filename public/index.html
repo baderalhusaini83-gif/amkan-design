@@ -3428,13 +3428,13 @@ const PD_OPT = { // [code, عربي, English]
   place: [['outside', 'خارج', 'Outside'], ['inside', 'داخل', 'Inside']],
   handle: [['inside_outside', 'داخل/خارج', 'Inside/Outside'], ['inside_only', 'داخل فقط', 'Inside Only'], ['outside_only', 'خارج فقط', 'Outside Only']],
   cylinder: [['normal', 'سلندر عادي', 'Normal Cylinder'], ['bathroom', 'سلندر حمام', 'Bathroom Cylinder']],
-  closer: [['normal', 'عادي', 'Normal'], ['hidden', 'مخفي', 'Hidden']],
+  closer: [['none', 'لا يوجد دفاش', 'No closer'], ['normal', 'عادي', 'Normal'], ['hidden', 'مخفي', 'Hidden']],
   filling: [['tinted_glass', 'زجاج ملون', 'Tinted Glass'], ['sandblasted_glass', 'زجاج ساند', 'Sandblasted Glass'], ['clear_glass', 'زجاج شفاف', 'Clear Glass'], ['domi', 'دومي', 'Domi'], ['sheet', 'شيت', 'Sheet'], ['nothing', 'بدون', 'Nothing'], ['louver', 'لوفر', 'Louver'], ['sheet_louver', 'شيت + لوفر', 'Sheet + Louver'], ['sheet_glass', 'شيت + زجاج', 'Sheet + Glass'], ['domi_glass', 'دومي + زجاج', 'Domi + Glass']],
   profile: [['amkan', 'امكان1', 'Amkan1'], ['amkan_m', 'امكان مودرن', 'Amkan Modern'], ['diva', 'ديفا', 'Diva'], ['balaxco_ad', 'بلكسيكو ادفانس', 'Balexco Advance'], ['economic', 'قطاع الاقتصادي', 'Economic Profile']],
   glass: [['bursh_b', 'مغبش برونز + نفس لون زجاج القسيمة', 'Brushed bronze + same color as the coupon glass'], ['sand_w', 'رش رمل ابيض + نفس لون زجاج القسيمة', 'White sandblast + same color as the coupon glass'], ['sand_b', 'رش رمل اسود + نفس لون زجاج القسيمة', 'Black sandblast + same color as the coupon glass'], ['clear', 'شفاف + نفس لون زجاج القسيمة', 'Transparent + same color as the coupon glass'], ['clear_brush.w', 'شفاف + مغبش ابيض', 'Transparent + frosted white'], ['clear_brush.b', 'شفاف + مغبش اسود', 'Transparent + frosted black'], ['clear_sand.w', 'شفاف + رش رمل ابيض', 'Transparent + white sandblast'], ['clear_sand.b', 'شفاف + رش رمل اسود', 'Transparent + black sandblast'], ['clear_clear', 'شفاف + شفاف', 'Clear + clear'], ['LATER', 'يعتمد لاحقا مع اعتماد لون زجاج الشبابيك', 'Later, with the window glass colour approval'], ['bursh_w', 'مغبش ابيض + نفس لون زجاج القسيمة', 'White frosted + same color as the coupon glass'], ['notes', 'حسب اللون المسجل بالملاحظات', 'According to the colour in the notes']],
   leaves: [['single_leaf', 'درفة', 'Single Leaf'], ['double_leaves', 'درفتين', 'Double Leaves'], ['leaf_quarter_opening', 'درفة وربع يفتح', 'Leaf and Quarter Opening'], ['leaf_quarter_fixed', 'درفة وربع ثابت', 'Leaf and Quarter Fixed'], ['leaf_half_opening', 'درفة ونص يفتح', 'Leaf and Half Opening'], ['leaf_half_fixed', 'درفة ونص ثابت', 'Leaf and Half Fixed']]
 };
-const PD_FIELDS = [['steel', 'مسكة ديكور ستيل', 'Steel Decorative Handle'], ['lock', 'نوع القفل', 'Lock Type'], ['place', 'مكان التركيب', 'Installation Place'], ['handle', 'يده عادية', 'Normal Handle'], ['cylinder', 'نوع السلندر', 'Cylinder Type'], ['closer', 'الدفاش', 'Door Closer'], ['filling', 'نوع الحشوة', 'Filling Type'], ['profile', 'نوع القطاع', 'Profile Type'], ['glass', 'نوع الزجاج', 'Glass Type'], ['leaves', 'عدد الدرفات', 'Number of Leaves']];
+const PD_FIELDS = [['lock', 'نوع القفل', 'Lock Type'], ['place', 'مكان التركيب', 'Installation Place'], ['handle', 'يده عادية', 'Normal Handle'], ['cylinder', 'نوع السلندر', 'Cylinder Type'], ['closer', 'الدفاش', 'Door Closer'], ['filling', 'نوع الحشوة', 'Filling Type'], ['profile', 'نوع القطاع', 'Profile Type'], ['glass', 'نوع الزجاج', 'Glass Type'], ['leaves', 'عدد الدرفات', 'Number of Leaves']];
 const isEN = () => !!(window.I18N && I18N.lang === 'en');
 const PD_DN_EN = { 'جام مع شيت': 'Glass with sheet', 'جام مع دومي': 'Glass with dummy', 'جام': 'Glass', 'شيت': 'Sheet', 'جام قواطع': 'Partition glass', 'بايبات': 'Pipes', 'لوفر': 'Louver', 'لوفر مع شيت تحت': 'Louver, sheet below', 'لوفر مع شيت فوق': 'Louver, sheet above', 'دومي': 'Dummy', 'دومي مع جام فوق': 'Dummy, glass above' };
 const pdDN = code => { const a = (PD_DESIGNS.find(z => z[0] === code) || [])[1] || ''; return isEN() ? PD_DN_EN[a] || a : a; }, pdDA = d => d ? (isEN() ? d.en : d.ar) : '', pdL1 = (k, v) => pdLbl(k, v).split(' / ')[isEN() ? 1 : 0] || '';
@@ -3504,7 +3504,7 @@ function pdEditor() {
       ${rec ? `<button id="pdPr1">🖨 طباعة</button><button id="pdSig" ${st === 'draft' || st === 'signed' ? 'disabled' : ''} title="${st === 'draft' ? 'اطبع الاعتماد أول، وبعد ما يوقعه العميل ارفع صورته' : 'ارفع صورة الاعتماد الموقّع'}">✍ رفع الموقّع</button>${rec.signed ? '<button id="pdSigV">👁 النسخة الموقّعة</button>' : ''}<button id="pdDup" title="نسخة جديدة من هذا الباب">⧉ نسخ</button>${locked ? '' : '<button id="pdDel" style="color:#c00">✕ حذف</button>'}` : ''}</div>
     ${locked ? `<div class="pdlock">🔒 هذا الاعتماد موقّع من العميل ومقفل. التعديل للمدير أو المفوضين بس.</div>` : rec && rec.signed ? `<div class="pdlock" style="background:#fff5e0;border-color:#f0c070;color:#8a5a00">⚠ هذا الاعتماد موقّع. أي تعديل وتحفظه يلغي التوقيع ويحتاج يتطبع ويتوقّع من جديد.</div>` : ''}
     <div class="pdbody"><fieldset ${locked ? 'disabled' : ''}><div>
-    <div class="pdrow"><label>${lb('موقع الباب', 1)} ${chips('location', PD_OPT.location.map(o => [o[0], isEN() ? o[2] : o[1]]), x.location)}</label><label>${lb('من الأسفل', 1)} ${chips('below', PD_OPT.below.map(o => [o[0], isEN() ? o[2] : o[1]]), s.below)}</label><label>${lb('جهة الفتح', 1)} ${chips('opening', [['inward', 'للداخل'], ['outward', 'للخارج']], x.opening)}</label></div>
+    <div class="pdrow"><label>${lb('من الأسفل', 1)} ${chips('below', PD_OPT.below.map(o => [o[0], isEN() ? o[2] : o[1]]), s.below)}</label><label>${lb('جهة الفتح', 1)} ${chips('opening', [['inward', 'للداخل'], ['outward', 'للخارج']], x.opening)}</label></div>
     <div class="pdrow"><label>${lb('نوع الباب', 1)} <span class="pdt" id="pdTypes"></span></label><label>${lb('اتجاه الدرفة', 1)} ${chips('side', [['r', 'يمين'], ['l', 'يسار']], s.side)}</label><label>${lb('ثابت فوق', 1)} ${chips('fix', [['0', 'بدون'], ['1', 'مع ثابت']], s.fix == null ? '' : s.fix ? '1' : '0')}</label></div>
     <div class="pdsec">الديزاين * <small class="hint" style="font-weight:normal">— اضغط على الشكل</small></div><div class="pdg" id="pdGal"></div>
     <div class="pdf4">
@@ -3571,12 +3571,12 @@ async function pdSave(next) {
   const v = id => ($(id) || {}).value || '', GL = /glass/.test(v('#pd_filling')), miss = [];
   const need = (ok, name, el) => { if (el) el.classList.toggle('pdbad', !ok); if (!ok) miss.push([name, el]); };
   const G = k => $('#pdEd').querySelector(`.pdch[data-g="${k}"]`);
-  need(x.location, 'موقع الباب', G('location')); need(s.below, 'من الأسفل', G('below')); need(x.opening, 'جهة الفتح', G('opening')); need(s.type, 'نوع الباب', $('#pdTypes')); need(s.side, 'اتجاه الدرفة', G('side')); need(s.fix != null, 'ثابت فوق الباب', G('fix'));
+  need(s.below, 'من الأسفل', G('below')); need(x.opening, 'جهة الفتح', G('opening')); need(s.type, 'نوع الباب', $('#pdTypes')); need(s.side, 'اتجاه الدرفة', G('side')); need(s.fix != null, 'ثابت فوق الباب', G('fix'));
   need(W.des, 'الديزاين', $('#pdGal')); need(v('#pdNum').trim(), 'رقم الباب ومكانه', $('#pdNum')); need(v('#pdCol').trim(), 'لون الباب', $('#pdCol'));
   PD_REQ.forEach(([k, a]) => need(k === 'glass' && !GL ? true : v('#pd_' + k), a, $('#pd_' + k)));
   if (miss.length) { amkToast('لازم تختار: ' + miss.map(m => m[0]).join('، ')); miss[0][1] && miss[0][1].scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   const y = Object.assign({}, x, { below: s.below, dir: pdCode(s), design: W.des, color: v('#pdCol').trim(), wd: v('#pdWd').trim(), ht: v('#pdHt').trim(), fixH: s.fix ? v('#pdFixH').trim() : '', numPlace: v('#pdNum').trim(), notes: v('#pdNotes') });
-  PD_REQ.concat([['steel']]).forEach(([k]) => { y[k] = v('#pd_' + k); }); if (!GL) y.glass = y.glass || '';
+  PD_REQ.forEach(([k]) => { y[k] = v('#pd_' + k); }); if (!GL) y.glass = y.glass || '';
   let f = $('#pdPdf').files[0]; if (f && f.size > 600e3) { amkToast('🗜 يضغط الملف…', 'info'); const z = await shrinkFile(f); f = z.file; if (z.after < z.before) amkToast(`🗜 الملف صار ${mb(z.after)} بدال ${mb(z.before)}`, 'ok'); }
   if (f) { if (f.size > 3e6) return amkToast('ملف الـPDF حتى بعد الضغط أكبر من 3 ميغا — حطه بالمرفقات'); y.pdf = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result); rd.readAsDataURL(f); }); y.pdfName = f.name; }
   if (rec) { if (rec.signed && pdHash(y) !== rec.signed.hash) { y.history = (rec.history || []).concat([Object.assign({ undone: new Date().toISOString(), undoneBy: ME ? ME.name || ME.username : '' }, rec.signed)]); y.signed = null; } L2[L2.indexOf(rec)] = y; }
@@ -3647,10 +3647,10 @@ function pdSheet(x) { /* one A4 approval sheet, same layout as the company's «�
   const L1 = (a, e) => `<th><b>${a}</b> / ${e}</th>`;
   const rows = [[L1('من الأسفل الباب', 'Below Door'), x.below ? esc(pdLbl('below', x.below)) : '<i>—</i>', L1('لون الباب', 'Door Color'), esc(x.color || '') || '<i>—</i>'],
     [L1('رقم الباب ومكانه', 'Door No.'), esc(x.numPlace || '') || '<i>—</i>', L1('اتجاه فتحة الباب', 'Direction'), d ? `${esc(d.ar)}<small>${esc(d.en)}</small>` : '<i>—</i>'],
-    [L1('جهة الفتح', 'Opening Side'), two('opening', x.opening), L1('مسكة ديكور ستيل', 'Steel Handle'), two('steel', x.steel)],
+    [L1('جهة الفتح', 'Opening Side'), two('opening', x.opening), L1('الدفاش', 'Closer'), two('closer', x.closer)],
     [L1('ديزاين باب', 'Design'), x.design ? esc(x.design + ' - ' + dn) : '<i>—</i>', L1('نوع القفل', 'Lock Type'), two('lock', x.lock)],
     [L1('مكان التركيب', 'Install'), two('place', x.place), L1('يده عادية', 'Handle'), two('handle', x.handle)],
-    [L1('نوع السلندر', 'Cylinder'), two('cylinder', x.cylinder), L1('الدفاش', 'Closer'), two('closer', x.closer)],
+    [L1('نوع السلندر', 'Cylinder'), two('cylinder', x.cylinder), '', ''],
     [L1('نوع الحشوة', 'Filling'), two('filling', x.filling), L1('نوع القطاع', 'Profile'), two('profile', x.profile)],
     [L1('نوع الزجاج', 'Glass'), two('glass', x.glass), L1('عدد الدرفات', 'Leaves'), two('leaves', x.leaves)]];
   const loc = (PD_OPT.location.find(z => z[0] === x.location) || []);
@@ -3660,7 +3660,7 @@ function pdSheet(x) { /* one A4 approval sheet, same layout as the company's «�
     <tr><td><b>اسم العميل</b> / Customer Name <span>${esc(P.client || P.name || '')}</span></td><td class="r"><b>رقم الملف</b> / File No.<span>${esc(P.fileNo || '')}</span></td></tr>
     <tr><td><b>رقم الموبايل</b> / Mobile No. <span dir="ltr">${esc(P.mobile || P.phone || '')}</span></td><td class="r"><b>المندوب</b> / Sales<span>${esc(x.sales || P.ownerName || x.by || '')}</span></td></tr>
     <tr><td><b>عنوان المشروع</b> / Project Address <span>${esc(addrText(P) || '')}</span></td><td class="r"></td></tr>
-    <tr><td><b>موقع الباب</b> / Door Location ${loc[0] ? `<em>${esc(loc[1])} / ${esc(loc[2])}</em>` : ''}</td><td class="r"><b>رقم الطلب</b> / Reference<span>${esc(P.number || '')}</span></td></tr></table></div>
+    <tr><td></td><td class="r"><b>رقم الطلب</b> / Reference<span>${esc(P.number || '')}</span></td></tr></table></div>
   <div class="ds"><div class="dt"><div class="ol"><b>الديزاين المختار</b> / Selected Design</div><div class="dn">${esc(x.design || '')}${dn ? ' - ' + esc(dn) : ''}</div><div class="dd">${d ? esc(d.ar) + ' / ' + esc(d.en) : ''}</div>
     <div class="tg">${x.below ? `<span>${esc(pdLbl('below', x.below).split(' / ').join(' / '))}</span>` : ''}${d ? `<span>${esc((x.design || '') + '_' + d.sfx)}</span>` : ''}</div></div>${im ? `<img src="${im}" class="dp">` : ''}</div>
   <div class="bx"><div class="bh two"><span>بيانات الباب</span><span>Door Details</span></div><table class="dg">${rows.map(r => `<tr>${r[0]}<td>${r[1]}</td>${r[2]}<td>${r[3]}</td></tr>`).join('')}${pdSizeTxt(x) ? `<tr>${L1('القياس (ملم)', 'Size mm')}<td colspan="3">${x.wd || x.ht ? `العرض / Width: <b>${esc(x.wd || '—')}</b> &nbsp; الارتفاع / Height: <b>${esc(x.ht || '—')}</b>` : ''}${x.fixH ? ` &nbsp; ارتفاع الثابت / Fix: <b>${esc(x.fixH)}</b>` : ''}${x.size ? ' ' + esc(x.size) : ''}</td></tr>` : ''}</table></div>
