@@ -5885,6 +5885,10 @@ const doorCentralMax = () => +overrides.doorCentralMax || 2500, winCentralMax = 
 if (+overrides.winCentralMax === 1500) { delete overrides.winCentralMax; store.set('amkan.over', overrides); } // windows: central handle only above 2000 mm
 function checkRules(it, r) {
   const out = [];
+  // lift & slide (SL38T / لفت سلايد): one sash may not be wider than 2400 mm (the maker's limit); the sash width follows the maker's sheet (FW/2 + 9.2, FW/3 + 35.6)
+  for (const c of r.cells || []) { if (c.t !== 'slide') continue; const nm = (c.sub && c.sub.name) || (lib.sys[it.sys] || {}).name || ''; if (!/SL ?38T|lift/i.test(nm)) continue;
+    const n = +c.n || 2, fw = c.r ? c.r.x1 - c.r.x0 : +it.W, sw = fw / n + (n === 2 ? 9.2 : 35.6), mx = +overrides.liftMaxW || 2400;
+    if (sw > mx) out.push({ key: (c.path || []).join('.') + '|lift', lvl: 'stop', text: `درفة اللفت سلايد عرضها تقريباً ${Math.round(sw)} مم — الحد ${mx} مم. زِد عدد الدرف أو قسّم الواجهة` }); }
   // tilt window with a catch handle (مسكة كاتش، فوق) only up to 700 mm sash height — above that it must be the tilt with a side handle
   for (const c of r.cells || []) if (c.t === 'wing' && c.fn === 'Tilt' && c.htype !== 'side' && (+c.lh || 0) > catchMax()) out.push({ key: c.path.join('.') + '|' + (c.half || ''), lvl: 'stop', catch: 1, text: `قلاب بمسكة كاتش ارتفاعه ${Math.round(c.lh)} مم — المسموح لين ${catchMax()} مم. اختار قلاب بمسكة جانبية` });
   { const mW = +overrides['jumbo:maxW'] || 5000, mH = +overrides['jumbo:maxH'] || 3000; // the biggest glass sheet on the market (jumbo 5000 × 3000), either way round
