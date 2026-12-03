@@ -94,6 +94,12 @@ html.embed #tabs button.on,html.embed #tabs button[aria-selected=true]{box-shado
 .sbar input[type=range]{width:150px;min-height:0;border:0;padding:0;accent-color:#666}
 .rwarn{position:absolute;right:8px;top:6px;max-width:70%;background:#fdecea;border:1px solid #e57373;color:#b71c1c;padding:3px 10px;direction:rtl;font-size:12.5px;border-radius:3px;white-space:normal;z-index:3}
 .hintbar{position:absolute;left:8px;bottom:6px;background:#ffffe1;border:1px solid #c8c8a0;padding:2px 8px;direction:rtl;font-size:11.5px;pointer-events:none}
+/* phones and small tablets: one row of tools that slides sideways (the drawing keeps the screen), a header that slides too, and 16px fields so iPhone does not zoom in on every tap */
+@media(max-width:760px){#ribbon{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;min-height:0;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}#ribbon::-webkit-scrollbar{display:none}
+  .rb button{height:54px}.rb .pr{height:54px}.rg>small{font-size:9.5px;line-height:13px}
+  .tbar{overflow-x:auto;scrollbar-width:none;gap:4px;padding:0 4px}.tbar>*{flex-shrink:0}.tbar>.grow{flex-shrink:1;min-width:4px}.ib{width:30px;height:30px}.robadge{max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tbar::-webkit-scrollbar{display:none}.tbar #ttl{max-width:38vw;overflow:hidden;text-overflow:ellipsis}#who{display:none}#bAsk{padding:0 7px!important}
+  #tabs button{padding:0 11px;height:30px}#tabs button.on{height:31px}}
+@media(pointer:coarse){input,select,textarea{font-size:16px!important}.rb .g2 button{height:34px;min-width:36px}.rb .pr button{min-width:38px}.ib{min-width:30px;min-height:30px}} /* fingers: no iPhone/iPad zoom on typing, bigger small buttons */
 @media(max-width:760px){.dz{grid-template-columns:minmax(0,1fr);grid-template-rows:26px 92px 30px minmax(0,1fr) 34px}.lh{border-right:0}.list{display:flex;gap:6px;padding:4px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid #c8c8c8}.it{flex:0 0 190px;margin:0}.tb2{grid-row:3}.fig{grid-row:4}}
 
 /* iWinDoor-style quote */
@@ -206,6 +212,7 @@ td input{min-height:22px}
 .help h2{color:var(--navy)}
 /* quote page */
 @media screen{.sheet+.sheet{margin-top:18px}}
+@media screen and (max-width:760px){.sheet{width:820px}.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp{width:794px}.fhp{width:1123px}.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp{max-width:none;zoom:var(--fz,1)}} /* a phone shows the whole A4 page shrunk to the screen, not squeezed into it */
 @media print{.sheet{break-after:page;min-height:0;height:297mm}}
 .sheet{--ink:#1f2328;--navy:#2e3192;--line:#d9d9d9;width:min(100%,820px);margin:0 auto;background:#fff url(sarbarg.jpg) top center/100% auto no-repeat;color:#111;padding:17% 9% 12%;min-height:1160px;box-shadow:0 2px 18px #0002;font-size:13px}
 .sheet table th{color:#2e3192;border-bottom:2px solid #2e3192;background:none}
@@ -6649,6 +6656,9 @@ function addDeco(L) {
   L.parts.push({ id: 'part-deco-2x1', profile: 'deco-2x1', color: null, bar: 6000, price: 0.25, code: '2x1' });
   Object.assign(L.cwPrices = L.cwPrices || {}, { decoDed: 12, decoCross: 0.1, decoClip: 0.05, decoPct: 10 });
 }
+// phones: shrink each printed page to the screen width (the page keeps its A4 layout); printing is not affected
+(() => { let q = 0; const fit = () => { q = 0; if (innerWidth > 760) return; const PW = { sheet: 820, fhp: 1123 }; document.querySelectorAll('.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp').forEach(s => { const w = (s.parentElement && s.parentElement.clientWidth) || innerWidth, n = s.classList.contains('sheet') ? PW.sheet : s.classList.contains('fhp') ? PW.fhp : 794; s.style.setProperty('--fz', Math.min(1, Math.max(.25, (w - 8) / n)).toFixed(3)); }); };
+  const go = () => { if (!q) q = requestAnimationFrame(fit); }; addEventListener('resize', go); try { new MutationObserver(go).observe(document.getElementById('main'), { childList: true, subtree: true }); } catch (e) {} })();
 window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog });
 async function boot() {
   await detectServer();
