@@ -293,7 +293,7 @@ async function apiRoute(req, res, route) {
       else { p.owner = me.id; p.ownerName = me.name; }
       // money guard: the page does the pricing, so the server makes sure nobody without the right changes the price terms, and keeps its own
       // record of every change of discount / price table / contract value (who and when come from the login here, not from the page)
-      const PT = ['oh', 'winDisc', 'discount', 'discAmt', 'tax'], same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      const PT = ['oh', 'winDisc', 'discount', 'discAmt', 'tax'], nz = v => v === 0 || v === '' || v === '0' ? null : v ?? null, same = (a, b) => JSON.stringify(nz(a)) === JSON.stringify(nz(b)); // 0 and empty = no discount
       if (old && !can(me, 'discount') && me.role !== 'admin') for (const k of PT) if (k in old) p[k] = old[k]; else delete p[k];
       if (p.contract && !(old && old.contract)) p.contract = Object.assign({}, p.contract, { by: me.name || me.username, t: Date.now(), srv: { uid: me.id, t: Date.now() } }); // a new contract: signed by the logged-in user, server time
       { const log = Array.isArray(old && old.moneyLog) ? old.moneyLog.slice() : [], who = me.name || me.username;

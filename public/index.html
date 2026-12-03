@@ -2035,7 +2035,8 @@ function designRibbon(sliding, cw) {
   h += GRP('الباب', RP(['doorR', 'doorL'], 'درفة واحدة') + RP(['door2R', 'door2L'], 'حالتان') + RP(['kick', 'nokick'], 'الكعب'));
   if (cw) h += GRP('الكيرتن وول', RP(['pushout'], 'بوش أوت') + RB('cwFoldM', 'فولدنج') + RP(['flcw'], 'فريم ليس') + RP(['panel', 'unpanel'], 'لوح معتم') + `<div class="pr"><div><button data-tool="slabs" title="الطوفات (البلاطات) خلف الواجهة">${tIco('slabs')}</button></div><span>الطوفات</span></div>`);
   if (sliding || cw) h += GRP(cw ? 'سحاب داخل الواجهة' : 'المنزلقة', (cw || /SL ?38T|lift/i.test(((P.items[cur] && lib.sys[P.items[cur].sys]) || {}).name || '') ? ['2', '3', '4'] : ['2', '3']).map(n => `<div class="pr"><div><button data-tool="sl${n}" data-sl="${n}" class="${tool.startsWith('sl:') && tool.length - 3 === +n ? 'on' : ''}" title="أنواع ${n} درف">${slIco(SL_CFG[n][0], 30)}<span class="dd">▼</span></button></div><span>${{ 2: 'درفتان', 3: 'ثلاث درفات', 4: 'اربع درفات' }[n]}</span></div>`).join(''));
-  return sliding ? h.replace(/<button data-tool="(?!rect|nrect|imp|vm|hm|egv|egh|vg|hg|g22|g33|v3|h3|eq|eqg|del|fix|sl|deco|fill)/g, `<button ${d} data-tool="`) : h.replace(/<button data-tool="slide/g, '<button disabled title="للأنظمة السحاب بس" data-tool="slide');
+  // in a sliding item only the opening-type tools are switched off; adding a new item, the views, undo/redo, notes and glass tools work everywhere
+  return sliding ? h.replace(/<button data-tool="(?!rect|nrect|imp|box|corner|sky|plise|note|i3d|facade|plan|pdoors|c3d|cFace|cEdit|undoB|redoB|ga|frost|vm|hm|egv|egh|vg|hg|g22|g33|v3|h3|eq|eqg|del|fix|sl|deco|fill)/g, `<button ${d} data-tool="`) : h.replace(/<button data-tool="slide/g, '<button disabled title="للأنظمة السحاب بس" data-tool="slide');
 }
 function menu(anchor, items, onPick) {
   document.querySelector('.mnu')?.remove();
@@ -2604,7 +2605,7 @@ function pliseCalc(it) {
     cost: { profile: 0, glass: 0, acc: Math.round(total * 1000) / 1000, total: Math.round(total * 1000) / 1000 } };
 }
 function pliseSale(it) { const c = pliseCfg(), m2 = (+it.W || 0) * (+it.H || 0) / 1e6, sv = saleOf('plise:sale'), rate = Math.max(meshMin(), sv != null ? +sv : +c.rate || 0);
-  const t = Math.max(m2 * rate, +c.min || 0); return { profile: 0, glass: 0, acc: 0, total: Math.round(t * 1000) / 1000 }; }
+  const t = Math.ceil(Math.max(m2 * rate, +c.min || 0)); return { profile: 0, glass: 0, acc: 0, total: t }; } // whole dinars, rounded up so the m² price never drops under the minimum
 function drawPlise(it, opts = {}) {
   const p = it.plise || {}, n = p.leaves === 2 ? 2 : 1, W = +it.W || 1000, H = +it.H || 2000, big = !opts.mini, f = 35, s = 50, U = Math.max(W, H);
   const col = ralHex(it.shade) || (/^#[0-9a-f]{6}$/i.test(it.shade || '') ? it.shade : '#3a3a3a'), mesh = p.mesh === 'black' ? '#2b2b2b' : '#8d9096';
@@ -2646,7 +2647,7 @@ function pliseDialog(base, onOk) {
       p.leaves = +r('plL') === 2 ? 2 : 1; if (r('plD') === 'R' && p.leaves === 1) p.side = 'R'; else delete p.side; p.mesh = r('plM') === 'black' ? 'black' : 'grey'; p.sp = +r('plS') === 300 ? 300 : 250;
       it.W = v('#plW'); it.H = v('#plH'); it.qty = Math.max(1, v('#plQ') || 1); it.name = $('#plN').value.trim(); it.shade = $('#plSh').value; if (typeof syncColor === 'function') syncColor(it);
       const w = pliseWarn(it); if (w.length) { $('#plWarn').textContent = '⚠ ' + w.join(' · '); return false; }
-      if (!it.num) it.num = nextNum(it); onOk(it);
+      if (!it.num) it.num = nextNum(it); if (!it.name) it.name = 'منخل بليسيه ' + it.num; onOk(it);
     });
   const chk = () => { const t = Object.assign({}, it, { W: +$('#plW').value, H: +$('#plH').value, plise: { leaves: +((document.querySelector('input[name="plL"]:checked') || {}).value) === 2 ? 2 : 1 } }); $('#plWarn').textContent = pliseWarn(t).length ? '⚠ ' + pliseWarn(t).join(' · ') : ''; };
   document.querySelectorAll('#dlg input').forEach(e => e.addEventListener('input', chk)); chk();
@@ -5327,6 +5328,8 @@ function projectDialog(isNew) {
       if (st !== (p.status || STATUS[0]) && NEED_FILE.includes(st) && !NEED_FILE.includes(p.status) && !can('finalDesign')) { winDlg('الصلاحيات', '<p>ما عندك صلاحية اعتماد «تصميم نهائي». كلم المدير.</p>'); return false; }
       if (NEED_FILE.includes(st) && !fno) { const f = $('#dlg [data-pf="fileNo"]'); f.style.outline = '2px solid #d32f2f'; f.focus(); f.placeholder = 'لازم رقم ملف العميل'; return false; }
       if (p.contract && ACTIVE_ST.includes(p.status) && !ACTIVE_ST.includes(st) && !can('editContract')) { winDlg('المشروع معقود', '<p>هالمشروع صار عقد، وما يرجع «طلب تسعير». الرجوع يحتاج صلاحية «يعدل المخطط بعد العقد».</p>'); return false; }
+      if (ACTIVE_ST.includes(st) && !p.contract && p === P && ioMissing().length) { // after the contract the drawing is locked, so the mounting / opening side must be set before
+        const st2 = $('#dlg [data-pf="status"]'); st2.style.outline = '2px solid #d32f2f'; amkToast('قبل العقد: حدد التركيب واتجاه الفتح للمواد ' + ioMissing().map(x => x.num || (P.items.indexOf(x) + 1)).join('، ') + ' — بعد العقد ما يتعدل المخطط'); return false; }
       if (ACTIVE_ST.includes(st) && !p.contract) p.contract = { t: Date.now(), by: ME ? (ME.name || ME.username) : '', saleRules: ruleSnap(), net: p === P ? quoteCalc().net : null, items: JSON.stringify(p.items || []), money: JSON.stringify(moneyOf(p)) }; // the drawing and the price the customer signed for
       if (st === LOST && !$('#lostWhy').value) { $('#lostWhy').style.outline = '2px solid #d32f2f'; $('#lostWhy').focus(); return false; }
       if (st === LOST) p.lost = { why: $('#lostWhy').value, note: $('#lostNote').value.trim(), t: (p.lost && p.status === LOST && p.lost.t) || Date.now(), by: ME ? (ME.name || ME.username) : '' }; else delete p.lost;
@@ -5865,7 +5868,7 @@ function draftData() {
     for (const ln of (r.conn || []).filter(x => x.sk === 'cwp:fillLouver')) { const v = (+ln.n || 0) * (+r.dummyRate || 0); lv.m2 += (+ln.n || 0) * q; lv.total += v * q; lv.n += q; extra += v; }
     if (c === 'sky') { const sp = r.skyP || skyPrice(it.sky); sky.push({ it, q, type: (SKY_T.find(x => x[0] === (it.sky.poly ? 'poly' : it.sky.type)) || [, ''])[1], m2: sp.area, rate: sp.rate, total: u, low: sp.low }); }
     const o = cats[c] = cats[c] || { n: 0, m2: 0, total: 0, leaves: 0 }; o.n += q; o.m2 += (c === 'sky' ? (r.skyP || {}).area || m2 : m2) * q; o.total += (u - extra) * q;
-    o.leaves += (c === 'fold' ? +((it.tree || {}).n) || 0 : (r.cells || []).filter(x => x.t === 'wing' && !x.passive || x.t === 'slide').length) * q;
+    o.leaves += (c === 'fold' ? +((it.tree || {}).n) || 0 : (r.cells || []).reduce((t, x) => t + (x.t === 'wing' && !x.passive ? 1 : x.t === 'slide' ? (+x.n || 2) : 0), 0)) * q; // a sliding cell holds n leaves
   }
   return { cats, xs, sky, lv, sub };
 }
