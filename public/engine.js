@@ -310,6 +310,7 @@
       }
     }
     const ded = e => e === 'frame' ? fH : e === 'mull' ? mH / 2 : 0; // 'floor' (door bottom) and 'none' (no frame) = 0
+    const dd = (r, sd) => r[sd] === 'mull' && r['m' + sd] != null ? r['m' + sd] / 2 : ded(r[sd]); // a side on a mullion that has its own profile (node.mp)
 
     // a shaped (poly) item that is one single leaf or pane: sash and beads follow the outline too — one piece per side, scaled to the inset outline
     const polyOne = sh && sh.type === 'poly' && item.tree && (item.tree.t === 'wing' || item.tree.t === 'fix') && !item.tree.pair;
@@ -367,8 +368,8 @@
 
     function walk(node, r, path) {
       if (node && node.t === 'void') { out.cells.push({ path, r, t: 'void' }); return; }
-      const cw = (r.x1 - r.x0) - ded(r.L) - ded(r.R);
-      const ch = (r.y1 - r.y0) - ded(r.T) - ded(r.B);
+      const cw = (r.x1 - r.x0) - dd(r, 'L') - dd(r, 'R');
+      const ch = (r.y1 - r.y0) - dd(r, 'T') - dd(r, 'B');
       if (!node || node.t === 'fix') {
         out.cells.push({ path, r, t: 'fix' });
         glazing(cw - 2 * (s.fixGlassTol || 0) * 0, ch, 'ثابت', path);
@@ -379,7 +380,7 @@
         const p = node.fn === 'Door' ? doorSash : winSash;
         const tol = Math.max(0, (s.sashTol || 0) - 7);
         const floor = r.B === 'floor' && node.fn === 'Door';
-        const sw = (cw + 2 * tol) / 2, sh = floor ? (r.y1 - r.y0) - ded(r.T) + tol - (out.doorBottom ? out.doorBottom.gap : 30) : ch + 2 * tol, mx = (r.x0 + r.x1) / 2, act = node.active === 'L' ? 'L' : 'R';
+        const sw = (cw + 2 * tol) / 2, sh = floor ? (r.y1 - r.y0) - dd(r, 'T') + tol - (out.doorBottom ? out.doorBottom.gap : 30) : ch + 2 * tol, mx = (r.x0 + r.x1) / 2, act = node.active === 'L' ? 'L' : 'R';
         const isDoor = node.fn === 'Door', kick = isDoor && node.kick !== false;
         const left = { path, r: Object.assign({}, r, { x1: mx, R: 'meet' }), t: 'wing', fn: act === 'L' ? node.fn : (node.fn === 'TiltTurn' ? 'Turn' : node.fn), side: 'L', passive: act !== 'L', half: 'L' };
         const right = { path, r: Object.assign({}, r, { x0: mx, L: 'meet' }), t: 'wing', fn: act === 'R' ? node.fn : (node.fn === 'TiltTurn' ? 'Turn' : node.fn), side: 'R', passive: act !== 'R', half: 'R' };
@@ -401,9 +402,9 @@
         const tol = Math.max(0, (s.sashTol || 0) - 7);
         const floor = r.B === 'floor' && node.fn === 'Door';
         cell.floor = floor;
-        const shh = floor ? (r.y1 - r.y0) - ded(r.T) + tol - (out.doorBottom ? out.doorBottom.gap : 30) : ch + 2 * tol;
+        const shh = floor ? (r.y1 - r.y0) - dd(r, 'T') + tol - (out.doorBottom ? out.doorBottom.gap : 30) : ch + 2 * tol;
         cell.lw = Math.round(cw + 2 * tol); cell.lh = Math.round(shh);
-        cell.sashBox = { x0: r.x0 + ded(r.L) - tol, y0: floor ? (out.doorBottom ? out.doorBottom.gap : 30) : r.y0 + ded(r.B) - tol, w: cw + 2 * tol, h: shh };
+        cell.sashBox = { x0: r.x0 + dd(r, 'L') - tol, y0: floor ? (out.doorBottom ? out.doorBottom.gap : 30) : r.y0 + dd(r, 'B') - tol, w: cw + 2 * tol, h: shh };
         cell.kick = sash(p, cw + 2 * tol, shh, node.fn, node.fn === 'Door' && node.kick !== false, path, node.inner, cell);
         if (cell.inner) {
           // absolute positions of the bars, so the drawing, dimensions and drag share one geometry
@@ -455,16 +456,17 @@
           // part of this divider that borders the empty corner is outer frame (already counted), not a mullion
           const cov = Math.max(voidCover(node.kids[k], full, V ? 'R' : 'T'), voidCover(node.kids[k + 1], full, V ? 'L' : 'B'));
           vc[k] = cov;
-          const len = (V ? (r.y1 - r.y0) - ded(r.T) - ded(r.B) : (r.x1 - r.x0) - ded(r.L) - ded(r.R)) - cov;
-          if (len > 1) { add(mull, len, 1, '90/90', 'قاطع'); mullConn(mull, 2); }
-          if (cov < full - 1) out.mull.push({ dir: node.dir, at: (V ? r.x0 : r.y0) + pp, r, path, k });
+          const len = (V ? (r.y1 - r.y0) - dd(r, 'T') - dd(r, 'B') : (r.x1 - r.x0) - dd(r, 'L') - dd(r, 'R')) - cov;
+          const mk = inSys(node.mp && node.mp[k]) || mull; // this one mullion can have its own profile
+          if (len > 1 && mk) { add(mk, len, 1, '90/90', 'قاطع'); mullConn(mk, 2); }
+          if (cov < full - 1) out.mull.push({ dir: node.dir, at: (V ? r.x0 : r.y0) + pp, r, path, k, prof: mk ? mk.id : null });
         });
-        const eT = k => vc[k] > full / 2 ? 'frame' : 'mull';
+        const eT = k => vc[k] > full / 2 ? 'frame' : 'mull', mhK = k => { const p = node.mp && inSys(node.mp[k]); return p && vc[k] <= full / 2 ? p.H2 : null; };
         for (let i = 0; i < edges.length - 1; i++) {
           const k = node.kids[i] || (node.kids[i] = { t: 'fix' });
           const rr = V
-            ? { x0: r.x0 + edges[i], x1: r.x0 + edges[i + 1], y0: r.y0, y1: r.y1, L: i ? eT(i - 1) : r.L, R: i < edges.length - 2 ? eT(i) : r.R, T: r.T, B: r.B }
-            : { y0: r.y0 + edges[i], y1: r.y0 + edges[i + 1], x0: r.x0, x1: r.x1, B: i ? eT(i - 1) : r.B, T: i < edges.length - 2 ? eT(i) : r.T, L: r.L, R: r.R };
+            ? { x0: r.x0 + edges[i], x1: r.x0 + edges[i + 1], y0: r.y0, y1: r.y1, L: i ? eT(i - 1) : r.L, R: i < edges.length - 2 ? eT(i) : r.R, T: r.T, B: r.B, mL: i ? mhK(i - 1) : r.mL, mR: i < edges.length - 2 ? mhK(i) : r.mR, mT: r.mT, mB: r.mB }
+            : { y0: r.y0 + edges[i], y1: r.y0 + edges[i + 1], x0: r.x0, x1: r.x1, B: i ? eT(i - 1) : r.B, T: i < edges.length - 2 ? eT(i) : r.T, L: r.L, R: r.R, mB: i ? mhK(i - 1) : r.mB, mT: i < edges.length - 2 ? mhK(i) : r.mT, mL: r.mL, mR: r.mR };
           walk(k, rr, path.concat(i));
         }
         node.kids.length = edges.length - 1;

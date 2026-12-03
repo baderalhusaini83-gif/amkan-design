@@ -2184,6 +2184,9 @@ function mulBox(it, r) {
   return `<div class="mbox" title="اكتب الرقم واضغط Enter · Delete يحذف القاطع" style="position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:5;background:#fff;border:2px solid #0e980e;border-radius:6px;padding:4px 10px;display:flex;gap:12px;align-items:center;flex-wrap:nowrap;white-space:nowrap;box-shadow:0 2px 10px #0003;font-size:13px">
     <b style="color:#0e980e">${q.V ? 'قاطع عمودي' : 'قاطع أفقي'}</b>
     ${inp('mAbs', q.abs, q.V ? 'مكانه من اليسار' : 'مكانه من تحت')}${inp('mA', q.a, q.V ? 'يسار' : 'تحت')}${inp('mB', q.b, q.V ? 'يمين' : 'فوق')}
+    ${(() => { const ss = lib.sys[it.sys], list = !selM.inner && ss ? ss.profiles.map(x => lib.prof[x.id]).filter(p => p && p.type === 'Mullian') : []; const v = (q.n.mp || {})[selM.k] || '';
+      return list.length > 1 ? `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;color:inherit">القطاع<select id="mProf" style="min-height:0;height:28px;padding:2px 4px;max-width:200px"><option value="">تلقائي (${esc((list.find(p => p.id === it.mullP) || lib.pick(it.sys, 'Mullian') || {}).name || '')})</option>${list.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''; })()}
+    ${q.n.at.length > 1 || q.n.kids ? `<button type="button" id="mEven" title="يوزع كل القواطع اللي بنفس الصف بمسافات متساوية" style="min-height:0;height:28px;padding:2px 10px;border:1px solid #0e980e;border-radius:5px;background:#eaf7ea;color:#0e5e0e;font:inherit;cursor:pointer">⇔ توزيع بالتساوي</button>` : ''}
 </div>`;
 }
 function bindMulBox(it, upd) {
@@ -2194,6 +2197,9 @@ function bindMulBox(it, upd) {
   bind('#mAbs', once(v => go(v - q.abs)));
   bind('#mA', once(v => go(v - q.a)));
   bind('#mB', once(v => go(q.b - v)));
+  if ($('#mProf')) $('#mProf').onchange = e => { snap(it); redo.length = 0; const mp = Object.assign({}, q.n.mp); if (e.target.value) mp[selM.k] = e.target.value; else delete mp[selM.k]; if (Object.keys(mp).length) q.n.mp = mp; else delete q.n.mp; upd(); };
+  if ($('#mEven')) $('#mEven').onclick = () => { const span = q.V ? q.m.r.x1 - q.m.r.x0 : q.m.r.y1 - q.m.r.y0, n = q.n.at.length + 1, st = Math.round(span / n); // automatic: equal openings
+    snap(it); redo.length = 0; q.n.at = q.n.at.map((_, i) => i === 0 ? st : st); upd(); };
 }
 function bindFigure(it, upd) {
   const fig = $('#fig'), svg = fig.querySelector('svg'); if (!svg) return;
@@ -4469,7 +4475,7 @@ function renderQuoteDoc() {
   ${docEditor('q', tpl, st)}
   <div class="dq" dir="${isEN() ? 'ltr' : 'rtl'}">${head('عرض سعر', 'QUOTATION', [['رقم عرض السعر', docNo('Q', day)], ['تاريخ الإصدار', day], ['صلاحية العرض حتى', addDays(day, st.valid || 7)]])}
     ${st.bank ? `<div class="dqpre" style="margin-top:0"><b>السادة / ${esc(st.bankName || 'البنك')} المحترمين</b><br>تحية طيبة وبعد،<br>نفيدكم بأن السيد/ <b>${esc(P.client || '')}</b>${P.civil ? '، حامل البطاقة المدنية رقم <b>' + esc(P.civil) + '</b>' : ''}، قد تقدم إلينا بطلب عرض سعر لتوريد وتركيب أعمال الألمنيوم لمشروعه الكائن في ${esc(P.address || '')}${P.paci ? ' (الرقم الآلي ' + esc(P.paci) + ')' : ''}، وعليه نرفق لكم عرض السعر التالي بقيمة إجمالية <b>${kdw(net)} د.ك</b> (${tafqeet(net)}).</div>` : ''}
-    <div class="dqc2"><div class="dqbox"><h3>بيانات العميل</h3><table><tr><th>الاسم</th><td>${esc(P.client || P.name || '')}${isEN() ? '' : ' المحترم'}</td></tr>${st.bank && P.civil ? `<tr><th>الرقم المدني</th><td>${esc(P.civil)}</td></tr>` : ''}${st.bank && P.homeSame === false && P.homeAddr ? `<tr><th>عنوان السكن</th><td>${esc(P.homeAddr)}</td></tr>` : ''}${P.mobile || P.phone ? `<tr><th>رقم الهاتف</th><td dir="ltr" style="text-align:right">${esc([P.mobile, P.phone].filter(Boolean).join(' / '))}</td></tr>` : ''}${P.nameEn ? `<tr><th>Name</th><td dir="ltr" style="text-align:right">${esc(P.nameEn)}</td></tr>` : ''}</table></div>
+    <div class="dqc2"><div class="dqbox"><h3>بيانات العميل</h3><table><tr><th>الاسم</th><td>${esc(P.client || P.name || '')}${isEN() ? '' : ' المحترم'}</td></tr>${st.bank && P.civil ? `<tr><th>الرقم المدني</th><td>${esc(P.civil)}</td></tr>` : ''}${st.bank && P.homeSame !== true && P.homeAddr ? `<tr><th>عنوان السكن</th><td>${esc(P.homeAddr)}</td></tr>` : ''}${P.mobile || P.phone ? `<tr><th>رقم الهاتف</th><td dir="ltr" style="text-align:right">${esc([P.mobile, P.phone].filter(Boolean).join(' / '))}</td></tr>` : ''}${P.nameEn ? `<tr><th>Name</th><td dir="ltr" style="text-align:right">${esc(P.nameEn)}</td></tr>` : ''}</table></div>
       <div class="dqbox"><h3>بيانات المشروع</h3><table><tr><th>اسم المشروع</th><td>${esc(P.name || '')}</td></tr><tr><th>عنوان المشروع</th><td>${esc(P.address || '')}</td></tr>${P.paci ? `<tr><th>الرقم الآلي</th><td>${esc(P.paci)}</td></tr>` : ''}</table></div></div>
     ${secsHtml(tpl, st)}
     <h2 class="dqbar">الأعمال المشمولة في عرض السعر</h2>
@@ -4494,7 +4500,7 @@ function renderContract() {
   $('#main').innerHTML = DQ_CSS + `${docEditor('c', tpl, st)}
   <div class="dq green">${head(title, sub, [['رقم العقد', docNo('C', day)], ['التاريخ', day], ['استشاري المبيعات', P.ownerName || (ME && ME.name) || '']])}
     <div class="dqc2"><div class="dqbox"><h3>الطرف الأول</h3><p>${CO_PARTY.map(esc).join('<br>')}</p></div>
-      <div class="dqbox"><h3>الطرف الثاني</h3><p>السيد/ ${esc(P.client || P.name || '')}${isEN() ? '' : ' المحترم'}${P.civil ? '<br>الرقم المدني: ' + esc(P.civil) : ''}${P.mobile || P.phone ? '<br>رقم الهاتف: ' + esc([P.mobile, P.phone].filter(Boolean).join(' / ')) : ''}<br>عنوان السكن: ${esc(P.homeSame === false ? P.homeAddr || '' : P.address || '')}<br>عنوان المشروع: ${esc(P.address || '')}</p></div></div>
+      <div class="dqbox"><h3>الطرف الثاني</h3><p>السيد/ ${esc(P.client || P.name || '')}${isEN() ? '' : ' المحترم'}${P.civil ? '<br>الرقم المدني: ' + esc(P.civil) : ''}${P.mobile || P.phone ? '<br>رقم الهاتف: ' + esc([P.mobile, P.phone].filter(Boolean).join(' / ')) : ''}<br>عنوان السكن: ${esc(P.homeSame === true ? P.address || '' : P.homeAddr || '……………………………………')}<br>عنوان المشروع: ${esc(P.address || '')}</p></div></div>
     ${blk('preamble', 1) ? `<div class="dqpre">${B.preamble && B.preamble.mode === 'custom' ? esc(blk('preamble', '')) : pre}</div>` : ''}
     <h2 class="dqbar">${esc(blk('items_title', 'القطع والأعمال المتفق عليها'))}</h2>
     ${st.mode !== 'items' ? catTable(st) + (extraL.length ? `<table class="dqt" style="margin-top:6px"><tbody>${extraL.map((x, k) => `<tr><td class="n" style="width:30px"><b>+</b></td><td>${x}</td></tr>`).join('')}</tbody></table>` : '') : `<table class="dqt"><thead><tr><th class="n" style="width:30px">#</th><th>البند</th></tr></thead><tbody>${lines.map((x, k) => `<tr><td class="n"><b>${k + 1}</b></td><td>${x}</td></tr>`).join('')}</tbody></table>`}
@@ -5283,8 +5289,10 @@ function projectDialog(isNew) {
     (SRV.sso && SRV.ssoUser ? `<div style="border:1px solid #90caf9;background:#e3f2fd;border-radius:6px;padding:8px 10px;margin-bottom:8px"><b>📇 العميل من نظام المبيعات</b>${p.dj ? ` <small class="hint">— مربوط (رقم ${esc(String(p.dj.customer_id))})</small>` : ''}<div style="display:flex;gap:6px;margin-top:6px"><input id="djQ" placeholder="ابحث بالاسم أو الجوال أو الرقم المدني أو رقم العقد" style="flex:1"><button type="button" id="djGo">بحث</button></div><div id="djR" style="max-height:180px;overflow:auto"></div></div>` : '') +
     fr('رقم المشروع', inp('number', 's'), 'رقم المشروع يتولد تلقائياً وتقدر تغيره') + fr('اسم المشروع', inp('name')) + fr('اسم العميل الثلاثي *', inp('client'), 'إجباري: 3 أسماء على الأقل') + fr('الاسم بالإنجليزي', inp('nameEn'), 'Customer name in English — يطلع بالطباعة الإنجليزية وطلبات الشراء') + fr('رقم ملف العميل', can('fileNo') ? inp('fileNo', 's') : inp('fileNo', 's').replace('<input', '<input disabled'), 'يسجله قسم التصميم. لازم قبل «تصميم نهائي»') + '<hr>' +
     fr('الهاتف', inp('phone', 's', 'tel')) + fr('الجوال *', inp('mobile', 's', 'tel'), 'إجباري: رقم تلفون واحد على الأقل (الجوال أو الهاتف)') + fr('الرقم الآلي (رقم المرجع) *', inp('paci', 's'), 'إجباري: الرقم الآلي للعنوان (PACI)') + fr('الرقم المدني', inp('civil', 's'), 'اختياري حالياً: 12 رقم — يطلع بالعقد وعرض البنك') + [['addrArea', 'المنطقة *'], ['addrBlock', 'القطعة *'], ['addrStreet', 'الشارع *'], ['addrAve', 'الجادة'], ['addrHouse', 'المنزل *']].map(([k, t]) => fr(t, `<input data-pf="${k}" data-addr="${k}" class="${k === 'addrArea' ? '' : 's'}" value="${esc(p[k] || (k === 'addrArea' && !p.addrBlock ? p.address || '' : ''))}">`, k === 'addrArea' ? 'عنوان المشروع: المنطقة والقطعة والشارع والمنزل إجبارية، والجادة اختيارية' : '')).join('') +
-    fr('عنوان السكن', `<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="hmSame" ${p.homeSame === false ? '' : 'checked'}>نفس عنوان المشروع</label>`) +
-    `<div id="hmBox" style="${p.homeSame === false ? '' : 'display:none'}">` + [['homeArea', 'منطقة السكن *'], ['homeBlock', 'القطعة *'], ['homeStreet', 'الشارع *'], ['homeAve', 'الجادة'], ['homeHouse', 'المنزل *']].map(([k, t]) => fr(t, `<input data-pf="${k}" class="${k === 'homeArea' ? '' : 's'}" value="${esc(p[k] || '')}">`)).join('') + '</div>' +
+    // the home address is taken when the customer signs (status عقد and after), not at the first visit — the quote only needs the project address
+    `<div id="hmWrap" style="${ACTIVE_ST.includes(p.status) ? '' : 'display:none'}"><div class="hint" style="margin:6px 0 2px;color:#1d5f93;font-weight:700">🏠 عنوان السكن — يتعبى وقت التعاقد</div>` +
+    fr('عنوان السكن', `<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="hmSame" ${p.homeSame === true ? 'checked' : ''}>نفس عنوان المشروع</label>`) +
+    `<div id="hmBox" style="${p.homeSame === true ? 'display:none' : ''}">` + [['homeArea', 'منطقة السكن *'], ['homeBlock', 'القطعة *'], ['homeStreet', 'الشارع *'], ['homeAve', 'الجادة'], ['homeHouse', 'المنزل *']].map(([k, t]) => fr(t, `<input data-pf="${k}" class="${k === 'homeArea' ? '' : 's'}" value="${esc(p[k] || '')}">`)).join('') + '</div></div>' +
     '<div id="cliMem"></div>' + fr('الشرح', `<textarea data-pf="desc" rows="3">${esc(p.desc || '')}</textarea>`) + '<hr>' +
     fr('حالة المشروع', `<select data-pf="status" ${can('setStatus') ? '' : 'disabled'}>${STATUS.map(x => `<option ${p.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`, 'طلب تسعير / عقد / قيد التنفيذ / منتهي') +
     `<div id="lostBox" style="${p.status === LOST ? '' : 'display:none'}">` + fr('ليش خسرناه؟ *', `<select id="lostWhy"><option value="">— اختار —</option>${LOST_WHY.map(x => `<option ${(p.lost || {}).why === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`) + fr('ملاحظة', `<input id="lostNote" value="${esc((p.lost || {}).note || '')}" placeholder="مثلاً: المنافس عطاه 15% أقل">`) + '</div>' +
@@ -5297,7 +5305,7 @@ function projectDialog(isNew) {
       if (F('client').value.trim().split(/\s+/).filter(Boolean).length < 3) miss.unshift(F('client'));
       if (!F('mobile').value.trim() && !F('phone').value.trim()) miss.push(F('mobile'), F('phone'));
       { const cv = pinNorm(F('civil').value).replace(/\s/g, ''); if (cv && !/^\d{12}$/.test(cv)) miss.push(F('civil')); } // Kuwaiti civil ID: optional for now, but 12 digits when typed
-      if (!$('#hmSame').checked) ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].map(F).filter(e => !e.value.trim()).forEach(e => miss.push(e));
+      if (ACTIVE_ST.includes(st) && !$('#hmSame').checked) ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].map(F).filter(e => !e.value.trim()).forEach(e => miss.push(e));
       document.querySelectorAll('#dlg [data-pf]').forEach(e => e.style.outline = ''); if (miss.length) { miss.forEach(e => e.style.outline = '2px solid #d32f2f'); miss[0].focus(); return false; }
       if (st !== (p.status || STATUS[0]) && NEED_FILE.includes(st) && !NEED_FILE.includes(p.status) && !can('finalDesign')) { winDlg('الصلاحيات', '<p>ما عندك صلاحية اعتماد «تصميم نهائي». كلم المدير.</p>'); return false; }
       if (NEED_FILE.includes(st) && !fno) { const f = $('#dlg [data-pf="fileNo"]'); f.style.outline = '2px solid #d32f2f'; f.focus(); f.placeholder = 'لازم رقم ملف العميل'; return false; }
@@ -5309,12 +5317,13 @@ function projectDialog(isNew) {
       if (st !== p.status) { p.stT = p.stT || {}; p.stT[st] = Date.now(); } // when each status started (reports, stale projects)
       document.querySelectorAll('#dlg [data-pf]').forEach(e => p[e.dataset.pf] = e.value.trim ? e.value.trim() : e.value);
       p.civil = pinNorm(p.civil).replace(/\s/g, ''); p.address = addrText(p); delete p._tmp;
-      p.homeSame = $('#hmSame').checked; p.homeAddr = p.homeSame ? p.address : addrText({ addrArea: p.homeArea, addrBlock: p.homeBlock, addrStreet: p.homeStreet, addrAve: p.homeAve, addrHouse: p.homeHouse });
+      if (ACTIVE_ST.includes(st)) p.homeSame = $('#hmSame').checked; p.homeAddr = p.homeSame === true ? p.address : addrText({ addrArea: p.homeArea, addrBlock: p.homeBlock, addrStreet: p.homeStreet, addrAve: p.homeAve, addrHouse: p.homeHouse });
       if (djPick) { p.dj = djPick; const pid = p.id; setTimeout(() => api('POST', 'dj/link', { project: pid, customer_id: djPick.customer_id, contract_id: djPick.contract_id || null }).catch(() => {}), 1500); }
       if (isNew) { p.items = []; if (LOCK.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; save(); if (SRV.on) { LOCK.id = p.id; lockBeat(); } tab = 'design'; render(); setTimeout(newItemFlow, 30); }
       else { save(); render(); }
     });
   if ($('#hmSame')) $('#hmSame').onchange = e => { $('#hmBox').style.display = e.target.checked ? 'none' : ''; };
+  { const stS = $('#dlg [data-pf="status"]'); if (stS) stS.addEventListener('change', () => { const on = ACTIVE_ST.includes(stS.value); $('#hmWrap').style.display = on ? '' : 'none'; if (on) $('#hmWrap').scrollIntoView({ block: 'nearest' }); }); }
   if ($('#djGo')) { let found = [];
     const set = (k, v) => { const e = $(`#dlg [data-pf="${k}"]`); if (e && v != null && v !== '') { e.value = v; e.dispatchEvent(new Event('input')); } };
     const fill = c => { // fill the form from a sales-system customer and link the project to it
