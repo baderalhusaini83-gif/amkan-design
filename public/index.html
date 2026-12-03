@@ -3458,17 +3458,24 @@ const PD_FILL = { M116: 'clear_glass', M100: 'sheet_glass', M101: 'domi_glass', 
 const PD_LEAVES = { single: 'single_leaf', double: 'double_leaves', '1half': 'leaf_half_opening', '1qtr': 'leaf_quarter_opening' }; /* door type → number of leaves */
 const pdProfile = () => { const n = {}; (P.items || []).forEach(it => { const s = ((L.systems || []).find(z => z.id === it.sys) || {}).name || ''; const k = /MODERN|C55/i.test(s) ? 'amkan_m' : /AMKAN/i.test(s) ? 'amkan' : /DIVA/i.test(s) ? 'diva' : /BALEXCO/i.test(s) ? 'balaxco_ad' : ''; if (k) n[k] = (n[k] || 0) + 1; }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || ''; };
 // partition door seen from above (like the opening plan of windows / folding / sliding): wall, leaves, swing toward the room or away from it
-function pdPlan(type, side, open, wpx) {
-  wpx = wpx || 220; const H = wpx * .95, fy = H / 2, fx0 = wpx * .14, fx1 = wpx * .86, W2 = fx1 - fx0, cap = H / 2 - 20;
-  let g = `<rect x="0" y="${fy - 7}" width="${fx0}" height="14" fill="url(#pdh)" stroke="#555"/><rect x="${fx1}" y="${fy - 7}" width="${wpx - fx1}" height="14" fill="url(#pdh)" stroke="#555"/><rect x="${fx0}" y="${fy - 2.5}" width="${W2}" height="5" fill="#1f3d99"/>`;
-  const leaf = (hx, len, dir) => { const dy = open === 'outward' ? -1 : 1, L2 = Math.min(Math.abs(len), cap), ex = hx + dir * L2;
-    return `<path d="M${hx} ${fy} L${hx} ${fy + dy * L2}" stroke="#ef6c00" stroke-width="3"/><path d="M${hx} ${fy + dy * L2} A${L2} ${L2} 0 0 ${(dy > 0) === (dir > 0) ? 0 : 1} ${ex} ${fy}" fill="none" stroke="#ef6c00" stroke-width="1.2" stroke-dasharray="4 3"/><circle cx="${hx}" cy="${fy}" r="3.5" fill="#1f3d99"/>`; };
-  const R = side === 'r', main = type === 'double' ? .5 : type === '1half' ? .66 : type === '1qtr' ? .75 : 1;
-  if (!open) g += `<text x="${wpx / 2}" y="${fy - 14}" text-anchor="middle" font-size="12" fill="#c62828" font-weight="700">⚠ جهة الفتح مو محددة</text>`;
-  else { const m = W2 * main; g += R ? leaf(fx1, m, -1) : leaf(fx0, m, 1); if (main < 1) g += R ? leaf(fx0, W2 - m, 1) : leaf(fx1, W2 - m, -1); }
-  g += `<text x="${wpx / 2}" y="12" text-anchor="middle" font-size="11" fill="#555">خارج الغرفة ↑ Outside</text><text x="${wpx / 2}" y="${H - 3}" text-anchor="middle" font-size="11" fill="#555">داخل الغرفة ↓ Inside</text>`;
-  return `<svg viewBox="0 0 ${wpx} ${H}" width="${wpx}" height="${H}" style="direction:ltr;max-width:100%"><defs><pattern id="pdh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#eee"/><path d="M0 0V6" stroke="#999"/></pattern></defs>${g}</svg>`
-    + (open ? `<div style="text-align:center;font-size:11px;font-weight:700;color:#1f3d99">${open === 'outward' ? 'يفتح للخارج / Opens out' : 'يفتح للداخل / Opens in'}</div>` : '');
+function pdPlan(type, side, open, wpx) { // architectural plan (seen from above): wall cut with hatching, the frame in the opening, leaves drawn open at 90° with their swing
+  wpx = wpx || 240; const fx0 = wpx * .17, fx1 = wpx * .83, W2 = fx1 - fx0, wt = 16, jt = 5, lt = 5, out = open === 'outward';
+  const R = side === 'r', main = type === 'double' ? .5 : type === '1half' ? .66 : type === '1qtr' ? .75 : 1, Lm = (W2 - 2 * jt) * main, Ls = (W2 - 2 * jt) - Lm;
+  const pad = 26, H = pad + wt + Lm + pad, wy = out ? H - pad - wt : pad; // wall band; leaves swing away from it
+  const face = out ? wy : wy + wt, dy = out ? -1 : 1; // the leaves close on this face of the wall
+  let g = `<rect x="0" y="${wy}" width="${fx0}" height="${wt}" fill="url(#pdh)" stroke="#333" stroke-width="1.2"/><rect x="${fx1}" y="${wy}" width="${wpx - fx1}" height="${wt}" fill="url(#pdh)" stroke="#333" stroke-width="1.2"/>`;
+  g += `<rect x="${fx0}" y="${wy}" width="${jt}" height="${wt}" fill="#1f3d99"/><rect x="${fx1 - jt}" y="${wy}" width="${jt}" height="${wt}" fill="#1f3d99"/>`; // frame jambs
+  g += `<line x1="${fx0 + jt}" y1="${face}" x2="${fx1 - jt}" y2="${face}" stroke="#9aa3ad" stroke-width="1" stroke-dasharray="2 3"/>`; // closed position
+  const leaf = (hx, L, dir) => { if (L < 4) return ''; const tip = face + dy * L, ex = hx + dir * L, x0 = dir > 0 ? hx : hx - lt;
+    return `<rect x="${Math.min(x0, x0 + (dir > 0 ? 0 : 0))}" y="${Math.min(face, tip)}" width="${lt}" height="${L}" fill="#ef6c00" stroke="#a84300" stroke-width=".8"/>`
+      + `<path d="M${hx} ${tip} A${L} ${L} 0 0 ${(dy > 0) === (dir > 0) ? 0 : 1} ${ex} ${face}" fill="none" stroke="#ef6c00" stroke-width="1.1" stroke-dasharray="5 3"/>`
+      + `<circle cx="${hx}" cy="${face}" r="3" fill="#1f3d99"/><line x1="${hx + (dir > 0 ? lt : -lt)}" y1="${tip - dy * 10}" x2="${hx + (dir > 0 ? lt + 7 : -lt - 7)}" y2="${tip - dy * 10}" stroke="#333" stroke-width="2.2" stroke-linecap="round"/>`; };
+  if (!open) g += `<text x="${wpx / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#c62828" font-weight="700">⚠ جهة الفتح مو محددة</text>`;
+  else { const a = fx0 + jt, b = fx1 - jt; g += R ? leaf(b, Lm, -1) + leaf(a, Ls, 1) : leaf(a, Lm, 1) + leaf(b, Ls, -1); }
+  const tOut = out ? 14 : wy - 8, tIn = out ? wy + wt + 16 : H - 6;
+  g += `<text x="${wpx / 2}" y="${out ? 14 : wy - 7}" text-anchor="middle" font-size="11" fill="#555">خارج الغرفة ↑ Outside</text><text x="${wpx / 2}" y="${out ? wy + wt + 15 : H - 5}" text-anchor="middle" font-size="11" fill="#555">داخل الغرفة ↓ Inside</text>`;
+  return `<svg viewBox="0 0 ${wpx} ${H}" width="${wpx}" height="${H}" style="direction:ltr;max-width:100%;background:#fff"><defs><pattern id="pdh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e9e9e9"/><path d="M0 0V6" stroke="#8a8a8a"/></pattern></defs>${g}</svg>`
+    + (open ? `<div style="text-align:center;font-size:11px;font-weight:700;color:#1f3d99">${out ? 'يفتح للخارج / Opens out' : 'يفتح للداخل / Opens in'}</div>` : '');
 }
 const pdPlanOf = x => { const p = String(x.dir || '').split('_'); return pdPlan(p[1], p[2], x.opening); };
 const pdCode = s => `${s.below}_${s.type}_${s.side}${s.fix ? '_fix' : ''}`;
