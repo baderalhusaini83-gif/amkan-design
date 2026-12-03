@@ -609,7 +609,8 @@
     // perimeter
     member(mul, H, 'عمود (موليون)'); member(mul, H, 'عمود (موليون)'); anchors += 2 * anch(0, H);
     const noB = !!item.cwNoB; // head and two sides only: nothing across the bottom, it stands on the floor
-    member(tr, W - 2 * face, 'عرضي (ترانزوم)'); if (!noB) member(tr, W - 2 * face, 'عرضي (ترانزوم)'); joints += noB ? 2 : 4;
+    member(tr, W - 2 * face, 'عرضي (ترانزوم)'); joints += 2; // the bottom one is added after the walk: no bottom transom under a door that stands on the floor
+    const doorFloor = !noB && !item.cwKeepB, gaps = []; // [x0, x1] of doors on the bottom row
     const ded = e => e === 'frame' ? face : e === 'floor' ? 0 : half;
     const cellGlass = (r, path, label) => {
       const cw = (r.x1 - r.x0), ch = (r.y1 - r.y0);
@@ -674,6 +675,7 @@
       }
       if (!node || node.t === 'fix' || node.t === 'slide') { out.cells.push({ path, r, t: 'fix' }); cellGlass(r, path, 'ثابت'); return; }
       if (node.t === 'wing') {
+        if (doorFloor && node.fn === 'Door' && r.y0 <= 0 && r.B === 'frame') { r = Object.assign({}, r, { B: 'floor' }); gaps.push([r.x0, r.x1]); }
         const cw = (r.x1 - r.x0) - ded(r.L) - ded(r.R), ch = (r.y1 - r.y0) - ded(r.T) - ded(r.B);
         out.cells.push({ path, r, t: 'wing', fn: node.fn, side: node.side || 'R', lw: Math.round(cw), lh: Math.round(ch) });
         add(vent, cw, 2, '45/45', 'ضلفة فتحة'); add(vent, ch, 2, '45/45', 'ضلفة فتحة');
@@ -705,6 +707,11 @@
       }
     }
     walk(item.tree, { x0: 0, y0: 0, x1: W, y1: H, L: 'frame', R: 'frame', T: 'frame', B: noB ? 'floor' : 'frame' }, []);
+    if (!noB) { // bottom transom, cut around doors on the floor
+      gaps.sort((a, b) => a[0] - b[0]); let x = 0; const segs = [];
+      for (const [a, b] of gaps) { if (a > x) segs.push([x, a]); x = Math.max(x, b); } if (x < W) segs.push([x, W]);
+      for (const [a, b] of segs) { const len = (b - a) - (a <= 0 ? face : half) - (b >= W ? face : half); if (len > 0) { member(tr, len, 'عرضي (ترانزوم)'); joints += 2; } }
+      out.cwDoorGaps = gaps; }
     out.conn.push({ name: 'زاوية تثبيت (أنكر)', n: anchors, price: P('anchor'), sk: 'cwp:anchor' });
     if (panelA > 0) out.conn.push({ name: 'لوح معتم سبندرل (م²)', n: Math.round(panelA * 100) / 100, price: P('spandrel'), sk: 'cwp:spandrel' });
     out.conn.push({ name: 'وصلة عرضي T', n: joints, price: P('tcleat'), sk: 'cwp:tcleat' });
