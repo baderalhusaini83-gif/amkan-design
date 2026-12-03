@@ -3731,14 +3731,14 @@ function bindDesign(it) {
   if ($('#iLkQ')) $('#iLkQ').onclick = e => { const door = !!e.currentTarget.dataset.door, sp = k => saleOf(k);
     if (window.I18N && I18N.lang === 'en') return winDlg(door ? 'Central door lock' : 'Central window handle', door
       ? `<p><b>Central lock</b>: an extra lock <b>4221 EXTRA LOCK 35</b> on top of the normal lock <b>4621</b>, with a rod along the leaf that locks the door at the top and bottom, not only in the middle. It keeps a tall door straight over the years.</p>
-         <p>⚠️ <b>Required</b> when the door leaf is taller than <b>${doorCentralMax()} mm</b> — the program will not let you continue without it.</p><p>Sale price: <b>${sp('x:x25')} KD</b> per door · needs a second cylinder (Amkan 40-25s · Amkan Modern 50-25s · Diva 58-25s).</p>
+         <p>⚠️ <b>Required</b> when the door leaf is <b>${doorCentralMax()} mm</b> or taller, or wider than <b>${doorCentralW()} mm</b> — the program will not let you continue without it.</p><p>Sale price: <b>${sp('x:x25')} KD</b> per door · needs a second cylinder (Amkan 40-25s · Amkan Modern 50-25s · Diva 58-25s).</p>
          <hr><p class="hint">Types: Normal lock · Latch lock · Triple lock (locks at 3 points) · Central lock · Hook lock</p>`
       : `<p><b>Central handle</b>: one handle drives rods on both sides and the top, so the sash locks at several points instead of one. A tall sash closes tight against air and water.</p>
          <p>⚠️ <b>Required</b> when the window sash is taller than <b>${winCentralMax()} mm</b> — the program will not let you continue without it.</p><p>Sale price: <b>${sp('x:x27')} KD</b> per sash.</p>
          <hr><p class="hint">Types: Normal handle · Central handle</p>`);
     winDlg(door ? 'القفل المركزي للأبواب — Central door lock' : 'المسكة المركزية للشبابيك — Central window handle', door
       ? `<p><b>القفل المركزي</b> (Central lock): قفل إضافي <b dir="ltr">4221 EXTRA LOCK 35</b> فوق القفل العادي <b dir="ltr">4621</b>، مع مبسط على طول الدرفة يقفل الباب من فوق وتحت مو بس من النص. يقوي الباب ويمنع إنه يتعوج مع الوقت.</p>
-         <p>⚠️ <b>لازم</b> إذا ارتفاع درفة الباب أكثر من <b>${doorCentralMax()} مم</b>. البرنامج ما يخليك تكمل بدونه.</p><p>سعر البيع: <b>${sp('x:x25')} د.ك</b> للباب · يحتاج سلندر ثاني (امكان 40-25s · امكان مودرن 50-25s · ديفا 58-25s).</p>
+         <p>⚠️ <b>لازم</b> إذا ارتفاع درفة الباب <b>${doorCentralMax()} مم</b> وفوق، أو عرضها أكثر من <b>${doorCentralW()} مم</b>. تحت جذي القفل العادي يكفي. البرنامج ما يخليك تكمل بدونه.</p><p>سعر البيع: <b>${sp('x:x25')} د.ك</b> للباب · يحتاج سلندر ثاني (امكان 40-25s · امكان مودرن 50-25s · ديفا 58-25s).</p>
          <hr><p class="hint">الأنواع: <b>قفل عادي</b> Normal lock · <b>قفل لسان</b> Latch lock · <b>قفل ثلاثي</b> Triple lock (3-point: يقفل من 3 نقاط) · <b>قفل مركزي</b> Central lock · <b>قفل مروحة</b> Hook lock</p>`
       : `<p><b>المسكة المركزية</b> (Central handle): مسكة تحرك مبسط من الجهتين ومن فوق، فتقفل الدرفة من أكثر من نقطة بدال نقطة وحدة. الدرفة الطويلة تسكر زين وما ينفذ منها هوا ولا مي.</p>
          <p>⚠️ <b>لازم</b> إذا ارتفاع درفة الشباك أكثر من <b>${winCentralMax()} مم</b>. البرنامج ما يخليك تكمل بدونها.</p><p>سعر البيع: <b>${sp('x:x27')} د.ك</b> للدرفة.</p>
@@ -5709,6 +5709,7 @@ function ruleText(u) {
 // returns [{key, text, lvl}] — key = cell path (+ half) so the drawing can mark the cell
 const catchMax = () => +overrides.catchMax || 700;
 // tall leaves need the central system: a door leaf over 2500 mm → central lock (قفل مركزي); a window sash over 2000 mm → central handle (مسكة مركزية)
+const doorCentralW = () => +overrides.doorCentralW || 1140; // door leaf: under 2500 high and up to 1140 wide → a normal lock is enough
 const doorCentralMax = () => +overrides.doorCentralMax || 2500, winCentralMax = () => +overrides.winCentralMax || 2000;
 if (+overrides.winCentralMax === 1500) { delete overrides.winCentralMax; store.set('amkan.over', overrides); } // windows: central handle only above 2000 mm
 function checkRules(it, r) {
@@ -5720,8 +5721,9 @@ function checkRules(it, r) {
   { const g = (r.glass || []).find(x => !(x.w > 30 && x.h > 30)); if (g) out.push({ key: 'tiny', lvl: 'stop', text: `المقاس صغير على هالتقسيم: الزجاج يطلع ${Math.round(g.w)} × ${Math.round(g.h)} مم. كبّر المادة أو قلّل الدرف والتقسيمات` }); }
   for (const c of r.cells || []) { if (c.t !== 'wing' || c.passive || c.fn === 'PushOut' || (c.fn === 'Tilt' && c.htype !== 'side')) continue;
     let nd = null; try { nd = nodeAt(it.tree, c.path); } catch (e) {} const lock = c.lock || (nd && nd.lock), h = +c.lh || (c.r.y1 - c.r.y0); if (lock === 'central') continue;
-    const door = c.fn === 'Door', mx = door ? doorCentralMax() : winCentralMax(); if (!(h > mx)) continue;
-    out.push({ key: c.path.join('.') + '|' + (c.half || ''), lvl: 'stop', text: door ? `درفة باب ارتفاعها ${Math.round(h)} مم — فوق ${mx} مم لازم قفل مركزي. اضغط على الدرفة واختار «القفل: مركزي»` : `درفة شباك ارتفاعها ${Math.round(h)} مم — فوق ${mx} مم لازم مسكة مركزية. اضغط على الدرفة واختار «نظام المسكة: مركزي»` }); }
+    const door = c.fn === 'Door', mx = door ? doorCentralMax() : winCentralMax(), w = +c.lw || (c.r.x1 - c.r.x0), wx = doorCentralW();
+    if (door ? !(h >= mx || w > wx) : !(h > mx)) continue;
+    out.push({ key: c.path.join('.') + '|' + (c.half || ''), lvl: 'stop', text: door ? (h >= mx ? `درفة باب ارتفاعها ${Math.round(h)} مم — من ${mx} مم وفوق لازم قفل مركزي. اضغط على الدرفة واختار «القفل: مركزي»` : `درفة باب عرضها ${Math.round(w)} مم — أعرض من ${wx} مم لازم قفل مركزي. اضغط على الدرفة واختار «القفل: مركزي»`) : `درفة شباك ارتفاعها ${Math.round(h)} مم — فوق ${mx} مم لازم مسكة مركزية. اضغط على الدرفة واختار «نظام المسكة: مركزي»` }); }
   const kindOf = c => c.t === 'wing' ? (c.fn === 'Door' ? 'door' : 'win') : c.t === 'slide' ? 'slide' : c.t === 'fix' ? 'fix' : null;
   for (const u of getRules()) {
     if (u.on === false || !(+u.v > 0) || (u.sys && u.sys !== '*' && u.sys !== it.sys)) continue;
@@ -5748,7 +5750,7 @@ function renderRules() {
   $('#main').innerHTML = `<section class="card"><h2>أساسيات الرسم</h2>
     <p class="muted">كل سطر قاعدة: البرنامج يفحص كل مادة وأي درفة أو ثابت يطلع برا الحد يتلون أحمر ويطلع تحذير تحت الرسم. «منع» يطلع رسالة تنبيه بعد الرسم مباشرة.</p>
     <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;padding:8px 10px"><b>قلاب بمسكة كاتش</b> أقصى ارتفاع درفة <input id="rCatch" type="number" value="${catchMax()}" style="width:80px"> ملم <span class="hint">— أطول من جذي البرنامج يرفض الرسمة ويرجعها، والموظف لازم يختار قلاب بمسكة جانبية.</span></p>
-    <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;padding:8px 10px"><b>درفة الباب</b> أقصى ارتفاع بدون قفل مركزي <input id="rDC" type="number" value="${doorCentralMax()}" style="width:80px"> ملم · <b>درفة الشباك</b> أقصى ارتفاع بدون مسكة مركزية <input id="rWC" type="number" value="${winCentralMax()}" style="width:80px"> ملم <span class="hint">— أطول من جذي يطلع تنبيه وتنصبغ الدرفة بالأحمر لين يختار المركزي.</span></p>
+    <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;padding:8px 10px"><b>درفة الباب</b> قفل عادي إذا الارتفاع أقل من <input id="rDC" type="number" value="${doorCentralMax()}" style="width:80px"> ملم والعرض لين <input id="rDW" type="number" value="${doorCentralW()}" style="width:80px"> ملم · <b>درفة الشباك</b> أقصى ارتفاع بدون مسكة مركزية <input id="rWC" type="number" value="${winCentralMax()}" style="width:80px"> ملم <span class="hint">— أطول من جذي يطلع تنبيه وتنصبغ الدرفة بالأحمر لين يختار المركزي.</span></p>
     <div class="scroll"><table class="stack"><thead><tr><th>شغال</th><th>على</th><th>المقاس</th><th>الحد</th><th>القيمة</th><th>النظام</th><th>النوع</th><th>رسالة خاصة (اختياري)</th><th></th></tr></thead><tbody>
     ${rules.map((u, i) => `<tr data-i="${i}"><td><input type="checkbox" data-f="on" ${u.on !== false ? 'checked' : ''}></td><td>${sel(RULE_WHAT, u.what, 'what')}</td><td>${sel(RULE_DIM, u.dim, 'dim')}</td><td>${sel([['max', 'أقصى'], ['min', 'أقل']], u.op, 'op')}</td>
       <td><input type="number" step="any" data-f="v" value="${u.v}" style="width:90px"></td><td><select data-f="sys">${sysOpts(u.sys)}</select></td><td>${sel([['warn', 'تحذير'], ['stop', 'منع']], u.lvl || 'warn', 'lvl')}</td>
@@ -5760,7 +5762,7 @@ function renderRules() {
     const u = rules[+tr.dataset.i], f = e.dataset.f; u[f] = f === 'on' ? e.checked : f === 'v' ? +e.value : e.value; put();
   }));
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { rules.splice(+b.dataset.del, 1); put(); renderRules(); });
-  [['#rDC', 'doorCentralMax'], ['#rWC', 'winCentralMax']].forEach(([id, k]) => $(id).onchange = e => { const v = Math.round(+e.target.value); if (v > 0) overrides[k] = v; else delete overrides[k]; store.set('amkan.over', overrides); });
+  [['#rDC', 'doorCentralMax'], ['#rDW', 'doorCentralW'], ['#rWC', 'winCentralMax']].forEach(([id, k]) => $(id).onchange = e => { const v = Math.round(+e.target.value); if (v > 0) overrides[k] = v; else delete overrides[k]; store.set('amkan.over', overrides); });
   $('#rCatch').onchange = e => { const v = Math.round(+e.target.value); if (v > 0) overrides.catchMax = v; else delete overrides.catchMax; store.set('amkan.over', overrides); };
   $('#rAdd').onclick = () => { rules.push({ what: 'win', dim: 'W', op: 'max', v: 800, sys: '*', lvl: 'warn', on: true }); put(); renderRules(); };
   $('#rDef').onclick = () => { delete overrides.rules; store.set('amkan.over', overrides); renderRules(); };
