@@ -3407,10 +3407,10 @@ function pdEditor() {
       <div id="pdFixBox" ${s.fix ? '' : 'hidden'}><label>ارتفاع الثابت (ملم)</label><input id="pdFixH" type="number" min="0" value="${esc(x.fixH || '')}" placeholder="ارتفاع الثابت فوق الباب"></div>
       ${PD_FIELDS.map(([k, a]) => `<div><label>${a}${k === 'steel' ? '' : k === 'glass' ? ' <small class="hint">(* إذا في جام)</small>' : ' *'}<span class="pdau" id="pdA_${k}" hidden>تلقائي</span></label>${sel(k, x[k])}</div>`).join('')}
       <div style="grid-column:span 2"><label>ملاحظات</label><input id="pdNotes" value="${esc(x.notes || '')}"></div>
-      <div><label>ملف PDF ${x.pdfName ? `<small>(${esc(x.pdfName)})</small>` : ''}</label><input id="pdPdf" type="file" accept="application/pdf"></div>
+      <div><label>مرفق PDF <small class="hint">(مخطط المهندس / صورة الفتحة — ينطبع مع الاعتماد)</small></label>${x.pdf ? `<div style="display:flex;gap:6px;align-items:center;margin-bottom:3px"><button type="button" id="pdPdfOpen">📎 افتح «${esc(x.pdfName || 'الملف')}»</button><button type="button" id="pdPdfDel" style="color:#c62828">✕ شيله</button></div>` : ''}<input id="pdPdf" type="file" accept="application/pdf"></div>
     </div></div></fieldset>
     <div><div style="position:sticky;top:0;text-align:center"><div id="pdPrev" style="min-height:280px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fafafa"></div><div id="pdSum" style="margin-top:6px;font-size:12px;line-height:1.7;text-align:right"></div>
-      ${rec ? `<div style="margin-top:8px;font-size:11px;color:#666;text-align:right">رمز التحقق: <b dir="ltr" style="font-family:monospace;font-size:13px;color:#222">${pdHash(rec)}</b><br>${rec.by ? 'بواسطة ' + esc(rec.by) + ' · ' + esc(rec.date || '') : ''}${rec.printed ? '<br>انطبع ' + esc((rec.printed.at || '').slice(0, 10)) : ''}${rec.signed ? '<br>توقّع ' + esc((rec.signed.at || '').slice(0, 10)) + ' · رفعه ' + esc(rec.signed.by || '') : ''}</div>` : ''}</div></div></div>`;
+      ${rec ? `<div style="margin-top:8px;font-size:11px;color:#666;text-align:right">رمز التحقق: <b dir="ltr" style="font-family:monospace;font-size:13px;color:#222">${pdHash(rec)}</b><br>${rec.by ? 'بواسطة ' + esc(rec.by) + ' · ' + esc(rec.date || '') : ''}${rec.printed ? '<br>انطبع ' + esc((rec.printed.at || '').slice(0, 10)) : ''}${rec.signed ? '<br>توقّع ' + esc((rec.signed.at || '').slice(0, 10)) + ' · رفعه ' + esc(rec.signed.by || '') : ''}${rec.pdf ? `<br><a href="#" id="pdPdfOpen2" style="color:#1565c0">📎 مرفق: ${esc(rec.pdfName || 'PDF')}</a>` : ''}</div>` : ''}</div></div></div>`;
   const mark = () => { W.dirty = true; };
   const setAuto = (k, val) => { const e = $('#pd_' + k); if (!e || !val || locked) return; if (e.value && !W.auto.has(k) && e.value !== val) return; /* never overwrite a value the salesman picked */ e.value = val; W.auto.add(k); $('#pdA_' + k).hidden = false; };
   W.auto.forEach(k => { const e = $('#pdA_' + k); if (e) e.hidden = false; });
@@ -3444,6 +3444,8 @@ function pdEditor() {
       pop.addEventListener('mousedown', e => { const d = e.target.closest('[data-c]'); if (d) { e.preventDefault(); pick(d.dataset.c); } });
       inp.addEventListener('keydown', e => { const L3 = [...pop.querySelectorAll('[data-c]')]; if (pop.hidden || !L3.length) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, Math.min(L3.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); L3.forEach((z, i) => z.classList.toggle('hi', i === hi)); L3[hi].scrollIntoView({ block: 'nearest' }); } else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); pick(L3[hi].dataset.c); } else if (e.key === 'Escape') pop.hidden = true; }); }
     $('#pdSave').onclick = () => pdSave(false); $('#pdSaveNext').onclick = () => pdSave(true);
+    if ($('#pdPdfOpen')) $('#pdPdfOpen').onclick = () => pdPdfOpen(x); if ($('#pdPdfOpen2')) $('#pdPdfOpen2').onclick = e => { e.preventDefault(); pdPdfOpen(rec || x); };
+    if ($('#pdPdfDel')) $('#pdPdfDel').onclick = () => { delete x.pdf; delete x.pdfName; if (rec) { delete rec.pdf; delete rec.pdfName; save(); } render(); };
     if (!rec && W.des && !x.filling) setAuto('filling', PD_FILL[W.des]);
     if (!rec && s.type && !x.leaves) setAuto('leaves', PD_LEAVES[s.type]);
   }
@@ -3568,10 +3570,18 @@ const PD_CSS = `@page{size:A4;margin:10mm}*{box-sizing:border-box}body{font-fami
 .dg{width:100%;border-collapse:collapse;font-size:12px}.dg th{background:#fdebd5;width:20%;font-size:9px;font-weight:bold;text-align:right;padding:5px 8px;border:1px solid #f3d3b0}.dg th b{color:#d35400;font-size:11.5px}.dg td{width:30%;text-align:left;padding:4px 8px;border:1px solid #f3d3b0;background:#fff}.dg td small{display:block;font-size:9.5px;font-weight:bold}.dg td i{color:#bbb;font-style:normal}
 .sg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px}.sg div{border:1px solid #e5e5e5;background:#fff;padding:6px 10px;font-size:10px;text-align:center}.sg b{color:#d35400;font-size:12px}.sg span{display:block;border-bottom:1px solid #bbb;height:30px}
 .ft{text-align:center;font-size:9.5px;color:#555;background:#f5f5f5;padding:3px}`;
+const pdPdfOpen = x => { if (!x || !x.pdf) return; try { const b = atob(x.pdf.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); window.open(URL.createObjectURL(new Blob([u], { type: 'application/pdf' })), '_blank'); } catch (e) { amkToast('ما قدرت أفتح الملف'); } };
+async function pdPdfPages(x) { // the attached PDF as pictures, one per page, to print right after the approval sheet
+  try { const lib2 = await pdfLib(), b = atob(x.pdf.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    const doc = await lib2.getDocument({ data: u }).promise, out = [];
+    for (let n = 1; n <= Math.min(doc.numPages, 6); n++) { const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1.6 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; out.push(c.toDataURL('image/jpeg', .85)); }
+    return out; } catch (e) { return []; }
+}
 function pdPrint(only) {
   const L2 = pdList(), list = only != null ? [L2[only]] : L2; if (!list.length || !list[0]) return amkToast('ما في اعتمادات تنطبع');
   const by = ME ? ME.name || ME.username : '', at = new Date().toISOString(); let ch = 0; list.forEach(x => { if (!x.signed && !(x.printed && x.printed.hash === pdHash(x))) { x.printed = { hash: pdHash(x), at, by }; ch = 1; } }); if (ch) { save(); if (view.pdoors) setTimeout(render, 50); }
-  printDoc(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>اعتماد باب القواطع — ${esc(P.client || P.name || '')}</title><style>${PD_CSS}</style></head><body>${list.map(pdSheet).join('')}<script>setTimeout(()=>print(),700)<\/script></body></html>`, 'اعتماد-باب-القواطع-' + (only != null ? 'PD-' + list[0].no : 'الكل') + '-' + (P.number || ''));
+  (async () => { const parts = []; for (const x of list) { parts.push(pdSheet(x)); if (x.pdf) { const pages = await pdPdfPages(x); pages.forEach((img, i) => parts.push(`<div class="sh" style="display:flex;flex-direction:column"><div style="font:700 13px Tahoma;border-bottom:2px solid #2e3192;padding-bottom:4px;margin-bottom:6px">📎 مرفق اعتماد PD-${esc(String(x.no))} — ${esc(x.pdfName || '')} (صفحة ${i + 1}) / Attachment</div><img src="${img}" style="max-width:100%;max-height:250mm;object-fit:contain;margin:auto"></div>`)); } }
+    printDoc(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>اعتماد باب القواطع — ${esc(P.client || P.name || '')}</title><style>${PD_CSS}</style></head><body>${parts.join('')}<script>setTimeout(()=>print(),700)<\/script></body></html>`, 'اعتماد-باب-القواطع-' + (only != null ? 'PD-' + list[0].no : 'الكل') + '-' + (P.number || '')); })();
 }
 function newItemFlow() { const last = P.items[cur] || P.items[P.items.length - 1]; itemDialog(last ? Object.assign({ sys: last.sys, color: last.color, glass: last.glass, W: last.W, H: last.H }) : null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); }); }
 function bindDesign(it) {
