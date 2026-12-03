@@ -875,8 +875,10 @@
     const wall = !!sk.wall, t = sk.type;
     if (t === 'flat') {
       // dir: which way the water runs (the arrow): down (default, high side at the wall y = 0), up, right (high at x = 0), left
-      const dir = sk.dir || 'down', alongX = dir === 'left' || dir === 'right', L = +sk.L, W = +sk.W, a = (+sk.slope || 5) * Math.PI / 180, rise = (alongX ? L : W) * Math.tan(a), nx = Math.max(1, +sk.nx || 1), ny = Math.max(1, +sk.ny || 1);
-      const z = (x, y) => dir === 'up' ? rise * y / W : dir === 'right' ? rise * (1 - x / L) : dir === 'left' ? rise * x / L : rise * (1 - y / W), P = (x, y) => [x, y, z(x, y)];
+      const dir = sk.dir || 'down', alongX = dir === 'left' || dir === 'right', L = +sk.L, W = +sk.W, span = alongX ? L : W, byCm = sk.hHi != null && sk.hHi !== '', lo = byCm ? Math.max(0, +sk.hLo || 0) * 10 : 0, a = (+sk.slope || 5) * Math.PI / 180;
+      const rise = byCm ? Math.max(0, (+sk.hHi || 0) * 10 - lo) : span * Math.tan(a), nx = Math.max(1, +sk.nx || 1), ny = Math.max(1, +sk.ny || 1); // by cm: the high side and the low side heights (cm) instead of an angle
+      g.slopeDeg = Math.atan2(rise, span) * 180 / Math.PI; g.lo = lo;
+      const z = (x, y) => lo + (dir === 'up' ? rise * y / W : dir === 'right' ? rise * (1 - x / L) : dir === 'left' ? rise * x / L : rise * (1 - y / W)), P = (x, y) => [x, y, z(x, y)];
       g.dir = dir;
       const N = sk.lshape ? (() => { const nw = Math.min(+sk.lshape.nw || 0, L - 200), nh = Math.min(+sk.lshape.nh || 0, W - 200), c = sk.lshape.corner || 'RB';
         const x0 = c[0] === 'R' ? L - nw : 0, y0 = c[1] === 'B' ? W - nh : 0; return { x0, x1: x0 + nw, y0, y1: y0 + nh }; })() : null;
