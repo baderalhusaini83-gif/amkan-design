@@ -945,7 +945,7 @@ function savePO() {
 }
 // after the contract the drawing is frozen: only «يعدل المخطط بعد العقد» may change it, and every such change is flagged with the old and new value
 const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) && !can('editContract') && !salesLim(p));
-const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
+const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, discAmt: +p.discAmt || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
 const contractDiff = p => !!(p && p.contract && (JSON.stringify(p.items || []) !== p.contract.items || (p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money)));
 let limOK = null; // last saved state that passed the limited-edit rules
 const save = () => { if (!P || !ME || !canEditP(P)) return; if (!ACTIVE_ST.includes(P.status)) (P.items || []).forEach(fixNumSeries);
@@ -4436,16 +4436,18 @@ const secsHtml = (tpl, st, skip, tail) => {
 };
 const itemDesc = it => { const s = lib.sys[it.sys] || {}; return `${esc(it.name || 'مادة')} — ${esc(s.name || '')}${it.sky ? '' : ` <small>مقاس <bdi>${it.W} × ${it.H}</bdi> ملم</small>`}${it.shade && shadeName(it.shade) ? ` <small>· ${esc(shadeName(it.shade))}</small>` : ''}${it.curve ? ` <small>· كيرف مقوس R${it.curve.R} (الوتر ${it.curve.chord})</small>` : ''}${it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''}`; };
 // quotation money: whole dinars only (no fils) — every item price is rounded to the dinar; the discount is on the windows only; tax is optional (0 = not shown)
+// a discount as a fixed amount (د.ك) instead of a percentage: never more than what is left
+const discAmtOf = left => Math.max(0, Math.min(left, Math.round(+P.discAmt || 0)));
 function quoteCalc() {
   const rows = activeItems().map((it, i) => { const r = priced(it), u = Math.round(r.sale.total); return { it, i, r, u, line: u * (+it.qty || 1) }; });
   const sub = rows.reduce((a, x) => a + x.line, 0), winSub = rows.filter(x => itemCat(x.it) === 'win').reduce((a, x) => a + x.line, 0);
   const winDisc = Math.round(winSub * (+P.winDisc || 0) / 100), oldDisc = Math.round(sub * (+P.discount || 0) / 100); // oldDisc: the earlier discount on the whole total (old projects only)
-  const after = sub - winDisc - oldDisc, tax = Math.round(after * (+P.tax || 0) / 100);
-  return { rows, sub, winSub, winDisc, oldDisc, after, tax, net: after + tax };
+  const amtDisc = discAmtOf(sub - winDisc - oldDisc), after = sub - winDisc - oldDisc - amtDisc, tax = Math.round(after * (+P.tax || 0) / 100);
+  return { rows, sub, winSub, winDisc, oldDisc, amtDisc, after, tax, net: after + tax };
 }
 const totals = () => quoteCalc();
 // the money lines under a quotation / contract
-const moneyLines = q => [['المجموع', q.sub], q.winDisc ? [`خصم الشبابيك ${+P.winDisc}% (من ${kdw(q.winSub)} د.ك)`, -q.winDisc] : null, q.oldDisc ? [`خصم ${+P.discount}%`, -q.oldDisc] : null, q.tax ? [`ضريبة ${+P.tax}%`, q.tax] : null].filter(Boolean);
+const moneyLines = q => [['المجموع', q.sub], q.winDisc ? [`خصم الشبابيك ${+P.winDisc}% (من ${kdw(q.winSub)} د.ك)`, -q.winDisc] : null, q.oldDisc ? [`خصم ${+P.discount}%`, -q.oldDisc] : null, q.amtDisc ? ['خصم', -q.amtDisc] : null, q.tax ? [`ضريبة ${+P.tax}%`, q.tax] : null].filter(Boolean);
 const moneyTools = (id) => { const k = ptOf(P.oh); return `<label style="margin:0">جدول التسعير</label><select id="${id}Oh">${L.overheads.map((o, i) => `<option value="${i}" ${i === k ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}${k < 0 ? `<option value="c" selected>${esc(P.oh.name || 'جدول سابق')}</option>` : ''}</select>
     <label style="margin:0">ضريبة %</label><input id="${id}Tax" type="number" min="0" max="100" step="any" value="${+P.tax || 0}" style="width:58px">
     <button type="button" id="${id}More" title="خيارات" style="padding:2px 10px;opacity:.55">⋯</button>`; };
@@ -4533,8 +4535,8 @@ function cmpPrice(sysId) {
     if ((lib.sys[it.sys] || {}).type === 'Opening' && (lib.sys[sysId] || {}).type === 'Opening' && it.sys !== sysId) { x = JSON.parse(JSON.stringify(it)); x.sys = sysId; delete x.frameP; delete x.mullP; syncColor(x); }
     let r, u = 0; try { r = priced(x); u = Math.round(r.sale.total); if (checkRules(x, r).some(w => w.lvl === 'stop')) warn++; } catch (e) { u = NaN; }
     const line = u * (+it.qty || 1); sub += line; if (itemCat(x) === 'win') winSub += line; area += (+it.W || 0) * (+it.H || 0) / 1e6 * (+it.qty || 1); return { it, u, line }; });
-  const winDisc = Math.round(winSub * (+P.winDisc || 0) / 100), oldDisc = Math.round(sub * (+P.discount || 0) / 100), after = sub - winDisc - oldDisc, tax = Math.round(after * (+P.tax || 0) / 100);
-  return { lines, sub, winDisc, oldDisc, tax, net: after + tax, area, warn };
+  const winDisc = Math.round(winSub * (+P.winDisc || 0) / 100), oldDisc = Math.round(sub * (+P.discount || 0) / 100), amtDisc = discAmtOf(sub - winDisc - oldDisc), after = sub - winDisc - oldDisc - amtDisc, tax = Math.round(after * (+P.tax || 0) / 100);
+  return { lines, sub, winDisc, oldDisc, amtDisc, tax, net: after + tax, area, warn };
 }
 function renderCompare() {
   const op = sysList().filter(x => x.type === 'Opening'), st = P.cmp = P.cmp || {};
@@ -4551,7 +4553,7 @@ function renderCompare() {
       </tbody><tfoot class="cmpf">
         <tr><th></th><th>المجموع</th><th></th>${C.map(c => `<th class="n">${kdw(c.sub)}</th>`).join('')}</tr>
         ${C.some(c => c.winDisc) ? `<tr><th></th><th>خصم الشبابيك ${+P.winDisc}%</th><th></th>${C.map(c => `<th class="n">-${kdw(c.winDisc)}</th>`).join('')}</tr>` : ''}
-        ${C.some(c => c.oldDisc) ? `<tr><th></th><th>خصم ${+P.discount}%</th><th></th>${C.map(c => `<th class="n">-${kdw(c.oldDisc)}</th>`).join('')}</tr>` : ''}
+        ${C.some(c => c.oldDisc) ? `<tr><th></th><th>خصم ${+P.discount}%</th><th></th>${C.map(c => `<th class="n">-${kdw(c.oldDisc)}</th>`).join('')}</tr>` : ''}${C.some(c => c.amtDisc) ? `<tr><th></th><th>خصم</th><th></th>${C.map(c => `<th class="n">-${kdw(c.amtDisc)}</th>`).join('')}</tr>` : ''}
         ${C.some(c => c.tax) ? `<tr><th></th><th>ضريبة ${+P.tax}%</th><th></th>${C.map(c => `<th class="n">${kdw(c.tax)}</th>`).join('')}</tr>` : ''}
         <tr style="font-size:15px"><th></th><th>الإجمالي (د.ك)</th><th></th>${C.map(c => `<th class="n" style="${c.net === best ? 'color:#1b7f3b' : ''}">${kdw(c.net)}</th>`).join('')}</tr>
         <tr><th></th><th>متوسط سعر المتر المربع</th><th></th>${C.map(c => `<th class="n">${c.area ? kdw(Math.round(c.net / c.area * 10) / 10) : '—'}</th>`).join('')}</tr>
@@ -5822,7 +5824,7 @@ function renderRequest() {
   }
   const list = Object.values(rows); const by = { profile: 0, piece: 0, glass: 0, acc: 0 }; list.forEach(r => by[r.c] += r.q * r.u);
   const oh = P.oh; const sale = by.profile * (1 + oh.profile / 100) + by.piece * (1 + oh.acc / 100) + by.glass * (1 + oh.glass / 100) + by.acc * (1 + oh.acc / 100);
-  const disc = sale * (+P.discount || 0) / 100;
+  const disc = sale * (+P.discount || 0) / 100 + (+P.discAmt || 0);
   $('#main').innerHTML = `<section class="card"><h2>طلب تسعير — ${esc(P.name || '')}</h2>
     <div class="tools"><label style="margin:0">إطار زيادة السعر</label><select id="rOh">${L.overheads.map((o, i) => `<option value="${i}" ${o.profile === oh.profile && o.glass === oh.glass && o.acc === oh.acc ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}<option value="c">مخصص</option></select>${priceMode() === 'iwin' ? `<label style="margin:0" title="مثل iWinDoor: تكلفة تنضاف على كل متر ألمنيوم (مع الخرزة) قبل نسبة البروفيل">+ لكل متر ألمنيوم</label><input id="rMt" type="number" step="0.001" value="${iwMeter()}" style="width:70px">` : ''}
       <label style="margin:0">البروفيل %</label><input data-oh="profile" type="number" value="${oh.profile}" style="width:70px"><label style="margin:0">الإكسسوار %</label><input data-oh="acc" type="number" value="${oh.acc}" style="width:70px"><label style="margin:0">الزجاج %</label><input data-oh="glass" type="number" value="${oh.glass}" style="width:70px"></div>
@@ -5884,11 +5886,13 @@ function renderDraft() {
     ${xr ? `<h2>الإضافات (بروحها — مو داخلة في سعر المتر فوق)</h2><table><thead><tr><th>الإضافة</th><th>العدد</th><th>سعر الحبة</th><th>الإجمالي د.ك</th></tr></thead><tbody>${xr}</tbody></table>` : ''}
     ${sr ? `<h2>السكاي لايت</h2><table><thead><tr><th>المادة والنوع</th><th>العدد</th><th>المساحة الفعلية م²</th><th>سعر المتر</th><th>الإجمالي د.ك</th></tr></thead><tbody>${sr}</tbody></table>` : ''}
     <h2>المجموع</h2><table><tbody><tr><td>مجموع البنود</td><td class="n"><b>${kdw(q.sub)}</b></td></tr>${q.winDisc ? `<tr><td>خصم الشبابيك ${+P.winDisc}%</td><td class="n">-${kdw(q.winDisc)}</td></tr>` : ''}
-      <tr><td>الخصم % <span class="noprint">${canD ? `<input id="drD" type="number" min="0" max="100" step="any" value="${+P.discount || 0}" style="width:70px"> <small class="hint">يطبق على عرض السعر والعقد</small>` : ''}</span></td><td class="n">${q.oldDisc ? '-' + kdw(q.oldDisc) + ` (${+P.discount}%)` : '—'}</td></tr>
+      <tr><td>الخصم <span class="noprint">${canD ? `<select id="drDm" style="width:auto"><option value="p">نسبة %</option><option value="a" ${+P.discAmt ? 'selected' : ''}>مبلغ د.ك</option></select> <input id="drD" type="number" min="0" step="any" value="${+P.discAmt || +P.discount || 0}" style="width:90px"> <small class="hint">يطبق على عرض السعر والعقد</small>` : ''}</span></td><td class="n">${q.oldDisc ? '-' + kdw(q.oldDisc) + ` (${+P.discount}%)` : q.amtDisc ? '-' + kdw(q.amtDisc) + (q.sub ? ` (≈ ${+(q.amtDisc / q.sub * 100).toFixed(1)}%)` : '') : '—'}</td></tr>
       ${q.tax ? `<tr><td>ضريبة ${+P.tax}%</td><td class="n">${kdw(q.tax)}</td></tr>` : ''}<tr class="tot"><td>الصافي</td><td class="n" style="font-size:15px">${kdw(q.net)} د.ك</td></tr></tbody></table>
     <p style="margin-top:14px">أوافق على أسعار هذه المسودة ☐</p>
     <div class="drsig"><div>المبيعات: ${esc(P.ownerName || (ME && ME.name) || '')}</div><div>موافقة الإدارة / التوقيع</div></div></div>`;
-  if ($('#drD')) $('#drD').onchange = e => { P.discount = Math.max(0, Math.min(100, +e.target.value || 0)); save(); render(); };
+  const drSet = () => { const v = Math.max(0, +$('#drD').value || 0); // one kind of discount at a time: a percentage or an amount
+    if ($('#drDm').value === 'a') { delete P.discount; if (v) P.discAmt = Math.round(v); else delete P.discAmt; } else { delete P.discAmt; if (v) P.discount = Math.min(100, v); else delete P.discount; } save(); render(); };
+  if ($('#drD')) { $('#drD').onchange = drSet; $('#drDm').onchange = drSet; }
 }
 function renderPrint() {
   if (printView === 'draft' && !(can('prices') && can('quote'))) printView = 'shapes';
