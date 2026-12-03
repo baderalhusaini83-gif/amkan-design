@@ -663,7 +663,8 @@
     const hi = stack === 'L' ? 0 : n - 1, half = stack === 'L' ? n - 1 : 0;
     const ha = +d.halfAdd || 0, big = hw ? (net - hw - ha) / (n - 1.5) : (net - ha) / (n - .5); let ws = Array.from({ length: n }, (_, i) => i === hi ? (hw || big) : i === half ? big / 2 + ha : big);
     if (man && man.some(x => x > 0)) { // glass widths typed by hand: the empty ones share what is left (the end leaf counts half)
-      const fixed = man.reduce((a, x) => a + x, 0), wt = man.map((x, i) => x > 0 ? 0 : i === half ? .5 : 1), tw = wt.reduce((a, x) => a + x, 0), hA = man[half] > 0 ? 0 : ha, rest = net - fixed - hA;
+      man[half] = 0; // rule: the half (end) panel is never typed by hand — always half a big panel + halfAdd
+      const fixed = man.reduce((a, x) => a + x, 0), wt = man.map((x, i) => x > 0 ? 0 : i === half ? .5 : 1), tw = wt.reduce((a, x) => a + x, 0), hA = ha, rest = net - fixed - hA;
       ws = man.map((x, i) => x > 0 ? x : tw ? rest * wt[i] / tw + (i === half ? hA : 0) : 0);
       if (!tw && Math.abs(rest) > 1) out.warn.push(`مجموع عرض الألواح ${Math.round(fixed)} ${rest > 0 ? 'أقل' : 'أكثر'} من المطلوب ${Math.round(net)} بـ ${Math.abs(Math.round(rest))} ملم — خل وحدة فاضية تاخذ الباقي`);
       if (tw && rest / tw < 100) out.warn.push('الألواح اللي كتبتها أكبر من عرض المادة — صغّرها'); }

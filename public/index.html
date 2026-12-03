@@ -2411,14 +2411,14 @@ function flDialog(it) {
     () => { snap(it); it.tree = rd(); save(); render(); });
   let man = cfg.man ? cfg.man.slice() : [];
   const wsBox = () => { const n = Math.max(2, Math.min(16, +$('#lN').value || 2)), st = $('#lS').value; man = Array.from({ length: n }, (_, i) => man[i] || 0);
-    $('#lWs').innerHTML = man.map((x, i) => `<label style="margin:0;display:flex;flex-direction:column;align-items:center;font-size:10.5px">${i === (st === 'L' ? 0 : n - 1) ? 'الباب' : i === (st === 'L' ? n - 1 : 0) ? 'نصفية' : i + 1}<input data-lw="${i}" type="number" min="0" value="${x || ''}" placeholder="تلقائي" style="width:62px"></label>`).join('') + '<button type="button" id="lWr" title="رجّعها كلها تلقائي">↺</button>';
+    $('#lWs').innerHTML = man.map((x, i) => `<label style="margin:0;display:flex;flex-direction:column;align-items:center;font-size:10.5px">${i === (st === 'L' ? 0 : n - 1) ? 'الباب' : i === (st === 'L' ? n - 1 : 0) ? 'نصفية' : i + 1}${i === (st === 'L' ? n - 1 : 0) ? '<input disabled placeholder="قاعدة" title="اللوح النصفي يطلع بالقاعدة: نص اللوح الكبير + زيادة النصفي (من تخصيمات الفريم ليس)" style="width:62px">' : `<input data-lw="${i}" type="number" min="0" value="${x || ''}" placeholder="تلقائي" style="width:62px">`}</label>`).join('') + '<button type="button" id="lWr" title="رجّعها كلها تلقائي">↺</button>';
     document.querySelectorAll('[data-lw]').forEach(e => e.oninput = () => { man[+e.dataset.lw] = Math.max(0, +e.value || 0); pv(); }); $('#lWr').onclick = () => { man = []; wsBox(); pv(); }; };
   const rd = () => { const n = Math.max(2, Math.min(16, +$('#lN').value || 2)), o = { t: 'fl', n, stack: $('#lS').value, hw: Math.max(0, +$('#lH').value || 0) || undefined }; if (man.slice(0, n).some(x => x > 0)) o.ws = Array.from({ length: n }, (_, i) => man[i] || 0); return o; };
   const pv = () => { const x = Object.assign({}, it, { tree: rd() }), r = calc(x); $('#lInfo').textContent = [...new Map(r.glass.map(g => [g.label + g.w, `${g.label.includes('المفصلي') ? 'الباب' : g.label.includes('النصفي') ? 'النصفية' : 'الكبيرة'} ${g.w} × ${g.h}`])).values()].join(' — ') + (r.warn.length ? ' — ⚠ ' + r.warn.join(' / ') : ''); $('#lPrev').innerHTML = draw(x, { mini: true }); const sv = $('#lPrev svg'); if (sv) { sv.style.width = '100%'; sv.style.height = '100%'; } };
   ['#lN', '#lS'].forEach(id => $(id).addEventListener('input', () => { wsBox(); pv(); })); ['#lN', '#lS', '#lH'].forEach(id => { $(id).oninput = $(id).onchange = () => { if (id !== '#lH') wsBox(); pv(); }; }); wsBox(); pv();
 }
 function flDedDialog() {
-  const d = Object.assign({}, FL_DED, overrides.flDed || {});
+  const d = Eng.flDed();
   const row = (k, t, h) => fr(t, `<input id="fl_${k}" class="s" type="number" step="any" value="${d[k]}">`, h);
   winDlg('تخصيمات الفريم ليس',
     `<p class="hint" style="margin:0 0 6px">هذي الأرقام الافتراضية للشركة. أي تعديل هني ينحفظ ويصير هو الافتراضي لكل المشاريع. <button type="button" id="flDef" style="padding:0 8px">↺ رجّع أرقام الشركة</button></p>` +
@@ -6259,7 +6259,7 @@ if (overrides.flDed && +overrides.flDed.maxW === 800) { overrides.flDed.maxW = 1
 // Amkan's own frameless deductions (Dec 2026) are the defaults now; the half (end) leaf takes half a big leaf + halfAdd (it overlaps its neighbour)
 const FL_DED = { railDed: 77, sideDed: 70, baseDed: 81, gap: 3, glassH: 205, halfAdd: 58.5, maxW: 1000, minW: 600, maxH: 3300 };
 if (overrides.flDed && overrides.flDed.halfAdd == null) { if (+overrides.flDed.baseDed === 77) overrides.flDed.baseDed = 81; overrides.flDed.halfAdd = 58.5; store.set('amkan.over', overrides); } /* 3 × 805 + 461 on the 3793 sample */
-Eng.flDed = () => Object.assign({}, FL_DED, overrides.flDed || {}); // read live by the engine: a change in the deductions shows at once on the screen and every printout
+Eng.flDed = () => { const o = Object.assign({}, overrides.flDed || {}); if (o.halfAdd == null) { if (+o.baseDed === 77) o.baseDed = 81; o.halfAdd = FL_DED.halfAdd; } return Object.assign({}, FL_DED, o); }; // old saved settings (77, no half rule) are read as the company rule, whatever order the settings arrive in // read live by the engine: a change in the deductions shows at once on the screen and every printout
 function addFrameless(L) {
   if (L.profiles['ag-b15108']) return;
   const P = (id, name, H2, W, code) => { L.profiles[id] = { id, name, type: 'Other', producer: 'Albert Genau', H1: 0, H2, H3: 0, H4: 0, W, weight: 0, kerf: 5, minWaste: 300 }; L.parts.push({ id: 'part-' + id, profile: id, color: null, bar: 6000, price: 0, code }); };
