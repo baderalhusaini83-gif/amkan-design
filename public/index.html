@@ -1782,6 +1782,8 @@ const FRD = '<rect x="6.5" y="1.5" width="11" height="21" fill="#e4f2fc" stroke=
 const BL = d => `<path d="${d}" fill="none" stroke="#2b2bd0" stroke-width="1.2"/>`;
 const GR = d => `<path d="${d}" fill="none" stroke="#7d8b98" stroke-width="1.6"/>`;
 const TI = {
+  flHoles: '<rect x="5" y="2" width="14" height="20" fill="#bcd7ef" stroke="#3a8fd0"/><circle cx="8" cy="5" r="1.4" fill="#fff" stroke="#333"/><circle cx="16" cy="5" r="1.4" fill="#fff" stroke="#333"/><circle cx="8" cy="19" r="1.4" fill="#fff" stroke="#333"/><circle cx="16" cy="19" r="1.4" fill="#fff" stroke="#333"/>',
+  ioApp: '<path d="M2 9h6v6H2zM16 9h6v6h-6z" fill="#ddd" stroke="#777"/><path d="M8 14h8" stroke="#1f3d99" stroke-width="2.4"/><path d="M8 14v-7a7 7 0 0 1 7 7" fill="none" stroke="#ef6c00" stroke-dasharray="2 1.5"/>',
   gaSet: '<rect x="3" y="3" width="18" height="18" fill="#e8f6ff" stroke="#3a8fd0"/><path d="M5 19L19 5" stroke="#26c6da" stroke-width="4" opacity=".7"/><path d="M5 12L12 5" stroke="#ec407a" stroke-width="3" opacity=".7"/>',
   gApp: '<path d="M5 2h10l4 4v16H5z" fill="#fff" stroke="#3a8fd0"/><path d="M7 16L17 8" stroke="#26c6da" stroke-width="4" opacity=".7"/><path d="M8 20h8" stroke="#3a8fd0"/>',
   gReq: '<rect x="3" y="5" width="18" height="14" fill="#bfe3fa" stroke="#3a8fd0"/><path d="M3 9h18M8 9v10" stroke="#3a8fd0"/>',
@@ -3898,6 +3900,40 @@ function bindLt(L) {
       if (j && j.body) up(() => { L.body = j.body; if (j.subject) L.subject = j.subject; }); }
     catch (e) { amkToast('الصياغة الذكية ما اشتغلت هالمرة — النص التلقائي باقي'); b.disabled = false; b.textContent = '✨ صياغة ذكية'; } };
 }
+// ---------- frameless glass drilling sheet (ورقة تخريم زجاج الفريم ليس) for the glass factory: every panel size with its holes ----------
+// holes Ø20: 4 carrier holes on every panel (cx from the side, cy from top/bottom); the door (hinged) panel adds the lock hole at the bottom and two handle holes on its free edge
+const FLH_DEF = { d: 20, cx: 120, cy: 135, hx: 150, lx: 70, ly: 40, h1: 900, h2: 300 };
+const flh = () => Object.assign({}, FLH_DEF, overrides.flHoles || {});
+function flHolesDialog() {
+  const h = flh(), F = [['d', 'قطر الفتحة'], ['cx', 'فتحات الزوايا — بعدها عن الجنب'], ['cy', 'فتحات الزوايا — بعدها عن فوق وتحت'], ['hx', 'فتحات المسكة — بعدها عن حافة الباب'], ['h1', 'من فتحة القفل لأول فتحة مسكة'], ['h2', 'بين فتحتين المسكة'], ['lx', 'فتحة القفل — بعدها عن حافة الباب'], ['ly', 'فتحة القفل — بعدها عن تحت']];
+  winDlg('مقاسات تخريم زجاج الفريم ليس (ملم)', F.map(([k, t]) => fr(t, `<input id="fh_${k}" class="s" type="number" step="any" value="${h[k]}">`)).join('') + '<p class="hint">تنحفظ وتصير الافتراضية لكل المشاريع.</p>',
+    () => { const o = {}; F.forEach(([k]) => { o[k] = +$('#fh_' + k).value || 0; }); overrides.flHoles = o; store.set('amkan.over', overrides); render(); });
+}
+function renderFlHoles() {
+  const h = flh(), items = activeItems().filter(it => (lib.sys[it.sys] || {}).type === 'Frameless');
+  const sheet = it => { const r = calc(it), c = (r.cells || []).find(x => x.t === 'fl') || {}, q = +it.qty || 1, gl = r.glass, HH = gl.length ? Math.round(gl[0].h) : 0;
+    const grp = []; gl.forEach((g, i) => { const door = i === c.hi, w = Math.round(g.w * 10) / 10, k = (door ? 'D' : '') + w; const x = grp.find(z => z.k === k); if (x) x.n += q; else grp.push({ k, w, door, n: q, i }); });
+    grp.sort((a, b) => (b.door ? 1 : 0) - (a.door ? 1 : 0) || b.w - a.w);
+    const S = 0.13, gapX = 230, top = 70, Hs = HH * S, totW = grp.reduce((a, x) => a + x.w * S + gapX, 0) + 40; let x0 = 40, g = '';
+    const dim = (x1, y1, x2, y2, t, v) => `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#c62828" stroke-width="1"/><text x="${(x1 + x2) / 2 + (v ? -6 : 0)}" y="${(y1 + y2) / 2 + (v ? 0 : -4)}" font-size="13" text-anchor="middle" ${v ? `transform="rotate(-90 ${(x1 + x2) / 2 - 6} ${(y1 + y2) / 2})"` : ''} fill="#111">${t}</text>`;
+    for (const p of grp) { const W2 = p.w * S, hole = (cx, cy) => `<circle cx="${x0 + cx * S}" cy="${top + Hs - cy * S}" r="${h.d / 2 * S * 2.2}" fill="#fff" stroke="#111"/>`; // holes drawn a little bigger so they show on paper
+      g += `<text x="${x0 + W2 / 2}" y="${top - 30}" font-size="17" text-anchor="middle" font-weight="700">${p.n} PCS${p.door ? ' — DOOR' : ''}</text><rect x="${x0}" y="${top}" width="${W2}" height="${Hs}" fill="#bcd7ef" stroke="#111" stroke-width="1.5"/>`;
+      g += hole(h.cx, HH - h.cy) + hole(p.w - h.cx, HH - h.cy) + hole(h.cx, h.cy) + hole(p.w - h.cx, h.cy);
+      g += dim(x0, top + Hs + 28, x0 + W2, top + Hs + 28, p.w) + dim(x0 - 18, top, x0 - 18, top + Hs, HH, 1);
+      if (p.door) { const free = c.stack === 'R' ? h.hx : p.w - h.hx, lfx = c.stack === 'R' ? h.lx : p.w - h.lx, y1 = h.ly + h.h1, y2 = y1 + h.h2, ex = x0 + W2 + 16;
+        g += hole(lfx, h.ly) + hole(free, y1) + hole(free, y2);
+        g += dim(ex, top + Hs, ex, top + Hs - h.ly * S, h.ly, 1) + dim(ex + 14, top + Hs - h.ly * S, ex + 14, top + Hs - y1 * S, h.h1, 1) + dim(ex + 14, top + Hs - y1 * S, ex + 14, top + Hs - y2 * S, h.h2, 1);
+        g += `<text x="${x0 + free * S}" y="${top + Hs - y2 * S - 10}" font-size="11" text-anchor="middle" fill="#c62828">${h.hx}</text><text x="${x0 + lfx * S}" y="${top + Hs - h.ly * S - 10}" font-size="11" text-anchor="middle" fill="#c62828">${h.lx}</text>`; }
+      x0 += W2 + gapX; }
+    return `<div class="fhp"><svg viewBox="0 0 ${Math.max(totW, 700)} ${top + Hs + 60}" style="width:100%;height:auto">${g}</svg>
+      <div class="fhb"><table><tr><td>FILE NO :-</td><td>${esc(P.fileNo || '')}</td></tr><tr><td>CUSTOMER NAME :-</td><td>${esc((P.nameEn || P.client || P.name || '').toUpperCase())}</td></tr><tr><td>PROFILE :-</td><td>FRAMELESS — ${esc(inum(it))}${it.name ? ' ' + esc(it.name) : ''}</td></tr><tr><td>GLASS COLOR :-</td><td>${esc(it.glass || '')}</td></tr><tr><td>HOLES :-</td><td>Ø${h.d} MM</td></tr></table><div class="fhs">قسم التنفيذ<br>${esc(ME ? ME.name || '' : '')}</div></div></div>`; };
+  $('#main').innerHTML = `<style>.fhp{width:min(100%,1123px);margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:20px 26px;border:1px solid #111;font:13px Arial,sans-serif;direction:ltr;break-after:page}
+    .fhb{display:flex;justify-content:space-between;align-items:flex-end;margin-top:6px}.fhb table{border-collapse:collapse;width:auto}.fhb td{border:1px solid #c62828;padding:2px 10px;min-width:150px}.fhs{border:2px dashed #3f51b5;color:#3f51b5;padding:6px 18px;text-align:center;direction:rtl}
+    @page{size:A4 landscape}@media print{.fhp{box-shadow:none;margin:0;width:100%}}</style>
+    <div class="tools noprint"><button id="fhSet">⚙ مقاسات التخريم</button><span class="hint">ورقة لكل مادة فريم ليس. الألواح المتشابهة تنجمع بعددها. الفتحات Ø${h.d} ملم.</span></div>
+    ${items.length ? items.map(sheet).join('') : '<p class="hint">ما في فريم ليس بهالمشروع.</p>'}`;
+  $('#fhSet').onclick = flHolesDialog;
+}
 // ---------- installation side and opening direction (التركيب والفتح): asked on every door, folding, sliding and frameless item, drawn as a plan view, signed by the client, and watched after ----------
 const ioNeed = it => !it.sky && !it.plise && ['door', 'fold', 'slide', 'fl'].includes(itemCat(it)) || (itemCat(it) === 'pipe' && JSON.stringify(it.tree || {}).includes('"Door"'));
 const IO_M = { in: 'من الداخل', out: 'من الخارج', mid: 'بالوسط' }, IO_O = { in: 'للداخل', out: 'للخارج' };
@@ -4955,7 +4991,7 @@ function bindActs() {
     if (a === 'jimp') { jsonMode = 'project'; return $('#fJson').click(); }
     if (a === 'logout') return USERS.logout();
     if (a === 'print') return doPrint();
-    if (['req', 'quote', 'shapes', 'contract', 'compare', 'letters', 'gApp', 'gReq', 'ioApp'].includes(a)) { printView = a; return render(); }
+    if (['req', 'quote', 'shapes', 'contract', 'compare', 'letters', 'gApp', 'gReq', 'ioApp', 'flHoles'].includes(a)) { printView = a; return render(); }
     if (a === 'lt_chg' || a === 'lt_wait') { printView = 'letters'; letterNew(a === 'lt_chg' ? 'chg' : 'wait'); return render(); }
     if (a === 'cut' || a === 'glass' || a === 'po') { storeView = a; if (a === 'po') { poView = 'table'; poOnly = ''; } return render(); }
     if (PO_GRP[a]) { storeView = 'po'; poView = 'sheets'; poOnly = PO_GRP[a]; poCol = ''; poRec = ''; return render(); }
@@ -5530,14 +5566,14 @@ function rebindRequest() {
   $('#rD').onchange = e => { P.discount = Math.max(0, Math.min(100, +e.target.value || 0)); save(); render(); };
 }
 function renderPrint() {
-  if (!can('prices') && !['shapes', 'letters', 'gApp', 'gReq', 'ioApp'].includes(printView)) printView = 'shapes';
+  if (!can('prices') && !['shapes', 'letters', 'gApp', 'gReq', 'ioApp', 'flHoles'].includes(printView)) printView = 'shapes';
   if (printView === 'contract' && !can('quote')) printView = 'shapes';
   if (printView === 'req') printView = 'quote'; // طلب تسعير is retired: the price tables live on the quotation now
   if (printView === 'shapes' && !can('printShapes') && can('prices') && can('quote')) printView = 'quote';
-  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الاعتمادات', [['ioApp', 'التركيب واتجاه الفتح'], ['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
+  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الاعتمادات', [['ioApp', 'التركيب واتجاه الفتح'], ['flHoles', 'تخريم زجاج الفريم ليس'], ['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
   if (['shapes', 'contract'].includes(printView) && P.items.length && ioMissing().length) { const m = ioMissing(); $('#main').innerHTML = `<section class="card" style="max-width:680px;margin:30px auto"><h2>⚠ قبل الطباعة: التركيب واتجاه الفتح</h2><p>هالمواد ما انحدد لها التركيب (داخل / خارج / بالوسط) والفتح (للداخل / للخارج): <b>${m.map(x => esc(inum(x))).join('، ')}</b>.</p><p class="hint">هالنقطة سبب أغلب الهالك — لازم تنحدد لكل باب وفولدنق وسحاب وفريم ليس قبل ما يطلع المخطط للعميل.</p><button class="gr" id="ioGo">حددها الحين</button></section>`; $('#ioGo').onclick = () => { printView = 'ioApp'; render(); }; return bindActs(); }
   if (salesLim(P) && salesDue(P) > 0.0005 && ['shapes', 'gApp'].includes(printView)) { $('#main').innerHTML = `<section class="card" style="max-width:640px;margin:30px auto;text-align:center"><h2>🔒 طباعة الأشكال مقفولة</h2><p>فيه إضافات على المشروع بقيمة <b>${kd(salesAddAmt(P))}</b> د.ك (حسب أسعار النظام)، والمدفوع منها <b>${kd(Math.min(salesPaid(P), salesAddAmt(P)))}</b> د.ك.</p><p>بعد موافقة العميل ودفع الباقي <b>${kd(salesDue(P))}</b> د.ك، سجّل الدفعة من «المشروع ← المدفوعات» وتنفتح الطباعة على طول.</p>${can('payments') ? '<button id="slPay" class="gr">💰 تسجيل دفعة</button>' : ''}</section>`; if ($('#slPay')) $('#slPay').onclick = () => payDialog(); return bindActs(); }
-  ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq, ioApp: renderIoApp })[printView]();
+  ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq, ioApp: renderIoApp, flHoles: renderFlHoles })[printView]();
   bindActs();
 }
 function renderStore() {
