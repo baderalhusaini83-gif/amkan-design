@@ -834,7 +834,7 @@ function iwSale(it, r, oh) {
   let pr = 0, m = 0, cj = 0, gl = 0, ac = 0;
   for (const p of r.pieces || []) { if (!(+p.unit > 0)) { pr += +p.cost || 0; continue; } const mt = (+p.cost || 0) / +p.unit, pt = lib.part(p.prof, p.color || it.color), raw = pt ? ((L.parts || []).find(x => x.id === pt.id) || pt).price : p.unit; pr += mt * (+raw || 0); m += mt; }
   for (const c of r.conn || []) { if (/^pc:/.test(c.sk || '')) cj += (+c.n || 0) * iwCorner(); else ac += (+c.n || 0) * (+c.price || 0); }
-  for (const g of r.glass || []) { const gg = (L.glasses || []).find(x => x.name === g.name), raw = gg && !gg._alias ? +gg.price : lib.glassPrice(g.name); gl += (+g.charged || +g.area || 0) * (+raw || 0); }
+  for (const g of r.glass || []) { const gg = (L.glasses || []).find(x => x.name === g.name), raw = gg && !gg._alias ? +gg.price : lib.glassPrice(g.name); gl += (+g.charged || +g.area || 0) * ((+raw || 0) + (+g.over || 0)); } /* + the jumbo-sheet surcharge on panes bigger than the stock sheet */
   let xs = 0; for (const a of r.acc || []) { const S = /^x:/.test(a.sk || '') ? saleOf(a.sk) : null; if (S != null) xs += (+a.n || 1) * S; /* our own extras (closers, central lock, keyed handle…): at their sale price */ else ac += (+a.n || 1) * (a.iw != null ? +a.iw : +a.price || 0); }
   let gs = 0; for (const g of r.iwGas || []) { const pt = lib.part(g.prof, it.color), raw = pt ? ((L.parts || []).find(x => x.id === pt.id) || pt).price : 0; gs += g.m * iwGasF() * (+raw || 0); } // gaskets: by the metre, priced like aluminium
   const P2 = (pr + cj + gs + m * iwMeter()) * (1 + (+oh.profile || 0) / 100), G2 = gl * (1 + (+oh.glass || 0) / 100), A2 = ac * (1 + (+oh.acc || 0) / 100);
