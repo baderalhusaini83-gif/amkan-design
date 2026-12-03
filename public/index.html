@@ -542,7 +542,7 @@ const ownsP = p => !!ME && (!p.owner || p.owner === ME.id);
 const shareOf = p => (p && Array.isArray(p.shared) ? p.shared : []).find(x => ME && x.id === ME.id);
 const canSeeP = p => ownsP(p) || can('seeAll') || !!shareOf(p);
 const canEditP = p => (ownsP(p) || can('editAll') || (shareOf(p) || {}).level === 'edit') && can('design');
-const canShareP = p => ownsP(p) || (ME && ME.role === 'admin');
+const canShareP = p => ownsP(p) || (ME && ME.role === 'admin') || can('editAll'); // the design department works on everyone's projects, so it can bring colleagues in too
 const visibleProjects = () => Object.values(store.get('amkan.projects', {})).filter(canSeeP).sort((a, b) => (b.updated || 0) - (a.updated || 0));
 
 // local users (this browser only): salted PBKDF2 hashes, never plain passwords
@@ -1048,6 +1048,9 @@ function draw(it, opts = {}) {
         g += `<path d="M${sx} ${sy}h${sw}v${sh}h${-sw}zM${sx + t} ${sy + t}v${by - sy - t}h${sw - 2 * t}v${-(by - sy - t)}z" fill-rule="evenodd" style="${alu}"/>`;
         g += `<path d="M${sx} ${sy}l${t} ${t}M${sx + sw} ${sy}l${-t} ${t}M${sx + t} ${by}V${sy + sh}M${sx + sw - t} ${by}V${sy + sh}M${sx + t} ${by}H${sx + sw - t}" style="${ST}"/>`;
         g += glassR(sx + t, sy + t, sw - 2 * t, by - sy - t) + ring(sx + t, sy + t, sw - 2 * t, by - sy - t, t * .32);
+      } else if (it.shape && it.shape.type === 'poly' && !c.path.length) { // shaped single leaf: the sash and its bead follow the outline (slanted, curved…)
+        const pr = (a, b) => `<path d="${shapeD(it, a)} ${shapeD(it, b)}" fill-rule="evenodd" style="${alu}"/>`;
+        g += glassR(sx + t, sy + t, sw - 2 * t, sh - 2 * t) + pr(sx, sx + t) + pr(sx + t, sx + t * 1.32);
       } else g += ring(sx, sy, sw, sh, t) + glassR(sx + t, sy + t, sw - 2 * t, sh - 2 * t) + ring(sx + t, sy + t, sw - 2 * t, sh - 2 * t, t * .32);
       const gx0 = sx + t, gy0 = sy + t, gx1 = sx + sw - t, gy1 = sy + sh - (kv ? t + kv : t),
         _gb = (glassBox[c.path.join('.')] = { x0: gx0, y0: gy0, x1: gx1, y1: gy1 }), gmx = (gx0 + gx1) / 2, gmy = (gy0 + gy1) / 2;
@@ -1353,6 +1356,11 @@ function draw(it, opts = {}) {
     const xs = [0, W, ...r.mull.filter(m => m.dir === 'V').map(m => m.at)], ys = [0, H, ...r.mull.filter(m => m.dir === 'H').map(m => Y(m.at))];
     gd = xs.map(x => `<path d="M${x} ${-E}V${E}" style="${gs}"/>`).join('') + ys.map(y => `<path d="M${-E} ${y}H${E}" style="${gs}"/>`).join('');
   }
+  // glass approval: every pane gets its glass group's highlighter stripe (like the coloured markers on the approval sheets)
+  if (opts.ga && P && P.gApp && P.items.includes(it)) { const gl = r.glass || [];
+    for (const c of r.cells || []) { if (!(c.t === 'fix' || c.t === 'wing') || !c.r) continue; const g1 = gl.find(x => x.path === c.path.join('.')); if (!g1) continue;
+      const grp = gaGroupOf(it, g1); if (!grp) continue; const x0 = c.r.x0, x1 = c.r.x1, yb = Y(c.r.y0), yt = Y(c.r.y1), w = x1 - x0, h = yb - yt, sw = Math.max(25, Math.min(w, h) * .13);
+      g += `<path d="M${x0 + w * .12} ${yb - h * .18}L${x1 - w * .12} ${yt + h * .18}" style="stroke:${grp.color};stroke-width:${sw};stroke-linecap:round;opacity:.55;pointer-events:none"/>`; } }
   g += '<!--HANDLES-->';
   // dimensions (iWinDoor style: black lines, number sits on the line)
   if (big && !opts.nodim) {
@@ -1422,7 +1430,7 @@ function draw(it, opts = {}) {
   }
   const u = opts.uid || '';
   const defs = `<defs>${shaped ? `<clipPath id="cp${uq}"><path d="${shapeD(it, fH * .97, r.notch)}"/></clipPath>` : ''}<pattern id="frost${u}" width="${U / 90}" height="${U / 90}" patternUnits="userSpaceOnUse"><rect width="${U / 90}" height="${U / 90}" fill="rgba(238,242,246,.86)"/><circle cx="${U / 360}" cy="${U / 360}" r="${U / 900}" fill="rgba(120,135,150,.55)"/><circle cx="${U / 140}" cy="${U / 170}" r="${U / 1100}" fill="rgba(120,135,150,.45)"/><circle cx="${U / 200}" cy="${U / 110}" r="${U / 1000}" fill="rgba(120,135,150,.5)"/></pattern><pattern id="sp${u}" width="${U / 60}" height="${U / 60}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${U / 60}" height="${U / 60}" fill="#7d8996"/><path d="M0 0V${U / 60}" stroke="#93a0ad" stroke-width="${U / 140}"/></pattern><pattern id="sh${u}" width="${U / 45}" height="${U / 45}" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><path d="M0 0V${U / 45}" stroke="#c0392b" stroke-width="${U / 400}"/></pattern><linearGradient id="lv${u}" x1="0" y1="0" x2="0" y2="1">${(() => { const sh = shadeOf(it); return sh ? `<stop offset="0" stop-color="${hexMix(sh[1], '#ffffff', .35)}"/><stop offset=".55" stop-color="${sh[1]}"/><stop offset="1" stop-color="${sh[0]}"/>` : '<stop offset="0" stop-color="#eef0f2"/><stop offset=".55" stop-color="#b9bfc5"/><stop offset="1" stop-color="#7c848b"/>'; })()}</linearGradient><linearGradient id="hg${u}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f7f8f9"/><stop offset=".5" stop-color="#d9dcdf"/><stop offset="1" stop-color="#a6abb1"/></linearGradient><linearGradient id="alu${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${shadeOf(it) ? shadeOf(it)[0] : 'var(--alu1)'}"/><stop offset=".5" stop-color="${shadeOf(it) ? shadeOf(it)[1] : 'var(--alu2)'}"/><stop offset="1" stop-color="${shadeOf(it) ? shadeOf(it)[0] : 'var(--alu1)'}"/></linearGradient><linearGradient id="gl${u}" x1="0" y1="0" x2=".35" y2="1">${(() => { const gs = glassShade(it.glass); return `<stop offset="0" stop-color="${gs[0]}"/><stop offset=".55" stop-color="${gs[1]}"/><stop offset="1" stop-color="${gs[2]}"/>`; })()}</linearGradient></defs>`;
-  { const hs = []; g = g.replace(/<!--h\{-->([\s\S]*?)<!--\}h-->/g, (m, x) => { hs.push(x); return ''; }); g = g.replace('<!--HANDLES-->', `<g style="pointer-events:none">${hs.join('')}</g>`); }
+  { const hs = []; g = g.replace(/<!--h\{-->([\s\S]*?)<!--\}h-->/g, (m, x) => { hs.push(x); return ''; }); g = g.replace('<!--HANDLES-->', `<g style="pointer-events:none"${it.shape && it.shape.type && !cwS ? ` clip-path="url(#cp${uq})"` : ''}>${hs.join('')}</g>`); }
   return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="رسم ${W}×${H}">${defs}${gd}${g}</svg>`;
 }
 // pipe screen drawing: dark pipes, open background, door leaves outlined with a handle
@@ -1757,6 +1765,9 @@ const FRD = '<rect x="6.5" y="1.5" width="11" height="21" fill="#e4f2fc" stroke=
 const BL = d => `<path d="${d}" fill="none" stroke="#2b2bd0" stroke-width="1.2"/>`;
 const GR = d => `<path d="${d}" fill="none" stroke="#7d8b98" stroke-width="1.6"/>`;
 const TI = {
+  gaSet: '<rect x="3" y="3" width="18" height="18" fill="#e8f6ff" stroke="#3a8fd0"/><path d="M5 19L19 5" stroke="#26c6da" stroke-width="4" opacity=".7"/><path d="M5 12L12 5" stroke="#ec407a" stroke-width="3" opacity=".7"/>',
+  gApp: '<path d="M5 2h10l4 4v16H5z" fill="#fff" stroke="#3a8fd0"/><path d="M7 16L17 8" stroke="#26c6da" stroke-width="4" opacity=".7"/><path d="M8 20h8" stroke="#3a8fd0"/>',
+  gReq: '<rect x="3" y="5" width="18" height="14" fill="#bfe3fa" stroke="#3a8fd0"/><path d="M3 9h18M8 9v10" stroke="#3a8fd0"/>',
   wait: '<circle cx="12" cy="12" r="9" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.6"/><path d="M9.5 8v8M14.5 8v8" stroke="#ef6c00" stroke-width="2.4"/>',
   letters: '<path d="M3 6h18v13H3z" fill="#fff" stroke="#3a8fd0"/><path d="M3 6l9 7 9-7" fill="none" stroke="#3a8fd0"/>',
   lt_chg: '<path d="M5 2h10l4 4v16H5z" fill="#fff" stroke="#3a8fd0"/><path d="M8 10h8M8 14h8M8 18h5" stroke="#3a8fd0"/><circle cx="17" cy="18" r="4" fill="#18a018"/><path d="M17 16v4M15 18h4" stroke="#fff" stroke-width="1.4"/>',
@@ -1914,6 +1925,7 @@ function designRibbon(sliding, cw) {
   h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>` + RB('hAll', 'عرضي على الكل'));
   h += GRP('لوحة', `<div class="g2">${RS('g22') + RS('v3') + RS('g33') + RS('h3')}</div>`);
   h += GRP('ديكور', RB('deco', 'ديكور داخل الجام') + RB('fanM', 'فتحة شفاط'));
+  if (P) { const G = gaGroups(); h += GRP('اعتماد الزجاج', `<div class="g2" style="grid-template-columns:repeat(${Math.min(4, Math.max(1, Math.ceil(G.length / 2)))},auto)">${G.map(x => `<button data-tool="ga:${x.id}" class="${tool === 'ga:' + x.id ? 'on' : ''}" title="لوّن الجامة: ${esc(x.name)} — اضغط على الجام بالرسم (مرة ثانية = يرجع تلقائي)" style="width:34px;height:26px"><span style="display:block;width:22px;height:14px;border-radius:3px;background:${x.color};margin:auto"></span></button>`).join('')}</div>` + RB('gaSet', 'المجموعات')); }
   h += GRP('الحشوة', `<div class="g2">${RS('fillGlass') + RS('fillSheet') + RS('fillDummy') + RS('fillLouver') + RS('fillPipe')}</div>`) + GRP('رش رملي', RB('frost', 'جامة') + RB('frostAll', 'كل المادة'));
   h += GRP('اقتران', `<div class="g2" style="grid-template-columns:auto">${RS('flip') + RS('del')}</div><div class="g2" style="grid-template-columns:auto">${RS('eq') + RS('eqg')}</div>`);
   h += GRP('نافذة/شباك', RP(['turnR', 'turnL'], 'بحالة واحدة') + RP(['ttR', 'ttL'], 'حالتان') + RP(['tilt', 'tiltS'], 'إمالة') + RP(['fix'], 'الثابت') + RP(['slide2'], 'سحاب'));
@@ -2148,6 +2160,7 @@ function bindFigure(it, upd) {
       return upd();
     }
     if (tool === 'deco') { if (n.t === 'fix' || n.t === 'wing' || n.t === 'panel' || n.t === 'slide' || n.t === 'fold' || n.t === 'fl') decoDialog(it, path, upd); return; }
+    if (tool.startsWith('ga:')) { snap(it); redo.length = 0; gaPaint(it, path, tool.slice(3)); return upd(); }
     if (tool === 'hAll') { hAllAt(it, +it.H - svgPt(svg, e).y); tool = 'sel'; selC = null; return upd(); }
     if (tool !== 'sel') { if (applyTool(it, path, svgPt(svg, e))) {
       // keep the cell that was just changed selected, so the small toolbar (flip / delete) acts on it straight away
@@ -2655,13 +2668,14 @@ function shapeDialog(base, onOk) {
     else if (kind === 'semi') { it.shape = { type: 'arch', hs: Math.max(0, Math.round(it.H - it.W / 2)) }; $('#sHS').value = it.shape.hs; }
     else it.shape = { type: 'arch', hs: Math.max(100, Math.min(+$('#sHS').value || it.H, it.H - 1)) };
   };
-  const prm = () => { const k = kind.startsWith('p:') ? kind.slice(2) : '', d = k && Eng.SHAPE_LIB[k]; // the numbers this outline needs (offset, side height, radius, chamfer)
+  let prmDirty = false;
+  const prm = fresh => { const k = kind.startsWith('p:') ? kind.slice(2) : '', d = k && Eng.SHAPE_LIB[k]; if (fresh && it.shape) it.shape = { type: it.shape.type }; // the numbers this outline needs (offset, side height, radius, chamfer)
     $('#sPrm').innerHTML = d ? d[2].map(([key, lbl, f]) => fr(lbl, `<input data-sp="${key}" class="s" type="number" inputmode="numeric" value="${it.shape && it.shape.k === k && it.shape[key] ? it.shape[key] : f(+$('#sW').value || it.W, +$('#sH').value || it.H)}">`)).join('') : '';
-    document.querySelectorAll('#sPrm [data-sp]').forEach(e => e.oninput = e.onchange = () => prev()); };
+    document.querySelectorAll('#sPrm [data-sp]').forEach(e => e.oninput = e.onchange = () => { prmDirty = true; prev(); }); };
   const prev = () => { read(); const pl = kind.startsWith('p:'); document.querySelectorAll('[data-shp]').forEach(b => b.classList.toggle('on', b.dataset.shp === kind)); $('#sHSrow').style.display = $('#sRiseRow').style.display = kind === 'round' || kind === 'L' || pl ? 'none' : ''; $('#sLrow').style.display = kind === 'L' ? '' : 'none'; $('#sRise').disabled = kind === 'semi'; $('#sRrow').style.display = kind === 'round' ? '' : 'none'; $('#sHS').disabled = kind === 'semi'; $('#shPrev').innerHTML = draw(it, { uid: 'sp', noguide: 1, nosub: 1 }); const sv = $('#shPrev svg'); if (sv) { sv.style.width = '100%'; sv.style.height = '100%'; } };
   ['#sLc', '#sLw', '#sLh'].forEach(id => $(id).oninput = $(id).onchange = () => { dirtyL = true; prev(); });
   if (edit) bindEditBtns();
-  document.querySelectorAll('[data-shp]').forEach(b => b.onclick = () => { if (b.dataset.shp === 'L' || kind === 'L') { dirtyL = true; if (b.dataset.shp !== 'L') it.tree = { t: 'fix' }; } kind = b.dataset.shp; link('#sH'); prm(); prev(); });
+  document.querySelectorAll('[data-shp]').forEach(b => b.onclick = () => { if (b.dataset.shp === 'L' || kind === 'L') { dirtyL = true; if (b.dataset.shp !== 'L') it.tree = { t: 'fix' }; } kind = b.dataset.shp; prmDirty = false; link('#sH'); prm(true); prev(); });
   // the three heights are linked: change any one and the others follow (total = side + radius/rise)
   const v = id => +$(id).value || 0, setv = (id, x) => { if (document.activeElement !== $(id)) $(id).value = Math.round(x); };
   const link = id => {
@@ -2671,7 +2685,7 @@ function shapeDialog(base, onOk) {
     else { if (id === '#sRise') setv('#sHS', v('#sH') - v('#sRise')); else if (id === '#sHS') setv('#sRise', v('#sH') - v('#sHS')); else setv('#sRise', v('#sH') - v('#sHS')); }
   };
   ['#sSys', '#sHS', '#sR', '#sRS', '#sRise'].forEach(id => $(id).oninput = $(id).onchange = () => { link(id); prev(); });
-  ['#sW', '#sH'].forEach(id => $(id).oninput = $(id).onchange = () => { if (kind === 'L') dirtyL = true; link(id); prev(); });
+  ['#sW', '#sH'].forEach(id => $(id).oninput = $(id).onchange = () => { if (kind === 'L') dirtyL = true; if (kind.startsWith('p:') && !prmDirty) prm(true); link(id); prev(); });
   ['#sSh', '#sG'].forEach(id => $(id).onchange = () => prev());
   prm(); prev();
 }
@@ -2746,7 +2760,7 @@ function costDialog(it) {
 
 // ---------- design view ----------
 let selC = null, selM = null, armedClick = false, selH = null, selPane = null; // selH: which leaf of a double leaf (L/R), selPane: which pane of a leaf split by a bar
-const dOpts = (bad) => ({ bad, sel: selM ? null : selC, selH, selM, noleaf: true, nodim: !view.dims, nosub: !view.sub, noguide: !view.guides });
+const dOpts = (bad) => ({ ga: 1, bad, sel: selM ? null : selC, selH, selM, noleaf: true, nodim: !view.dims, nosub: !view.sub, noguide: !view.guides });
 function renderDesign() {
   if (view.plan) return renderPlan();
   if (view.facade) return renderFacade();
@@ -3550,6 +3564,7 @@ function bindDesign(it) {
     if (k === 'foldDed') return foldDedDialog();
     if (k === 'skyTop' || k === 'sky3d') { view.sky3d = k === 'sky3d' ? 1 : 0; store.set('amkan.view', view); return render(); }
     if (k === 'note') return noteDialog(it);
+    if (k === 'gaSet') return gaGroupsDialog();
     if (k === 'plise') return pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'sky' || k === 'skyEdit') { const last = P.items[cur] || {}; return skyDialog(k === 'skyEdit' ? it : { color: last.color, glass: last.glass }, n => { if (k === 'skyEdit') { snap(it); Object.assign(it, n); } else { P.items.push(n); cur = P.items.length - 1; } selC = null; selM = null; tool = 'sel'; save(); render(); }); }
     if (k === 'box') { const last = P.items[cur] || {}; return itemDialog({ sys: last.sys, color: last.color, glass: last.glass, W: 600, H: 800, box: { depth: 250, back: true }, name: 'صندوق' }, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); }); }
@@ -3665,6 +3680,104 @@ function quoteSysLine(it) {
   const sy = lib.sys[it.sys], c = L.colors.find(x => x.id === it.color);
   const brand = sy && sy.type === 'TwoRailSliding' ? '' : 'Giesse';
   return [sy ? sy.name : '', brand, c ? c.name : ''].filter(Boolean).join(' - ');
+}
+// ---------- glass approval (اعتماد الزجاج) and the glass order to the glass company (طلب زجاج) ----------
+// groups = kinds of glass the client approved (outer/inner pane, colour, sandblast, spacer); every pane belongs to one group — by its glass name, or painted in the design with the group's highlighter
+const GA_COL = ['#26c6da', '#ec407a', '#c6ff00', '#ffb300', '#7e57c2', '#66bb6a', '#ff7043', '#8d6e63'];
+const GA_ACK = 'يقرّ العميل ويوافق بموجب هذا الاعتماد إقراراً نهائياً بأن اللون النهائي للزجاج قد تم اختياره من قبله بناءً على العينة المعتمدة، وقد يختلف عن اللون المذكور في العقد الأصلي أو الرسومات، كما تم شرح جميع التفاصيل المتعلقة باللون من قبل استشاري المبيعات، وبناءً عليه يتعهد بعدم الاعتراض أو المطالبة بأي تعديل أو تعويض مستقبلاً، وتُخلي مسؤولية الشركة من أي تبعات ناتجة عن هذا الاختيار.\nكما يقرّ العميل ويوافق على أن مدة توريد وتركيب الزجاج تُحتسب وتبدأ من تاريخ الانتهاء من تركيب الألمنيوم في الموقع بشكل كامل وجاهزيته، وذلك وفقاً لما هو متفق عليه في بنود العقد، ولا تُحتسب أي مدة قبل ذلك.';
+const inum = it => String(it.num || (P.items.indexOf(it) + 1));
+const gaKey = (it, g) => it.id + '|' + (g.path || '') + (g.pi != null ? '|' + g.pi : '');
+function gaGroups() { // the project's glass groups; first time: one group per glass name used in the drawings (+ one for sandblasted panes)
+  P.gApp = P.gApp || { groups: [], panes: {}, adj: {} }; const A = P.gApp;
+  const used = [...new Set(activeItems().flatMap(it => { try { return calc(it).glass.map(g => g.name + (g.frost ? '|frost' : '')); } catch (e) { return []; } }))];
+  for (const u of used) if (!A.groups.some(x => x.auto === u)) { const [nm, fr] = u.split('|'); A.groups.push({ id: 'g' + Math.random().toString(36).slice(2, 7), auto: u, name: nm + (fr ? ' + رش رمل' : ''), glass: nm, color: GA_COL[A.groups.length % GA_COL.length], spacer: (/(\d+)\s*mm\s*\+|\+\s*(\d+)\s*mm/i.exec(nm) || [])[2] || '', price: '' }); }
+  return A.groups;
+}
+function gaGroupOf(it, g) { const A = P.gApp; if (!A) return null; const id = A.panes[gaKey(it, g)]; return (id && A.groups.find(x => x.id === id)) || A.groups.find(x => x.auto === g.name + (g.frost ? '|frost' : '')) || null; }
+const gaSize = (it, g) => { const a = (P.gApp.adj || {})[gaKey(it, g)]; return { w: a && a.w ? +a.w : g.w, h: a && a.h ? +a.h : g.h }; }; // mm; the approver can correct a pane by hand
+const cm = v => (Math.round(v) / 10).toFixed(1).replace(/\.0$/, '');
+function gaRows() { // every pane of every active item with its group and size
+  gaGroups(); const rows = [];
+  activeItems().forEach(it => { let r; try { r = calc(it); } catch (e) { return; } r.glass.forEach(g => { const grp = gaGroupOf(it, g), z = gaSize(it, g); rows.push({ it, g, grp, w: z.w, h: z.h, q: +it.qty || 1, key: gaKey(it, g) }); }); });
+  return rows;
+}
+function gaGroupsDialog() {
+  const G = gaGroups();
+  const row = (x, i) => `<tr><td><input type="color" data-gc="${i}" value="${x.color}" style="width:38px;padding:0"></td><td><input data-gn="${i}" value="${esc(x.name)}" style="width:250px"></td><td><select data-gg="${i}"><option value="">—</option>${L.glasses.filter(g => !glassHidden(g.name) || g.name === x.glass).map(g => `<option ${g.name === x.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></td><td><input data-gs="${i}" value="${esc(x.spacer || '')}" style="width:50px" placeholder="مم"></td><td><input data-gp="${i}" type="number" step="0.001" value="${esc(x.price || '')}" style="width:70px" placeholder="د.ك/م²"></td><td><button type="button" data-gx="${i}" style="color:#c62828">×</button></td></tr>`;
+  winDlg('مجموعات الزجاج (للاعتماد وطلب الزجاج)', `<p class="hint" style="margin-top:0">كل مجموعة = نوع زجاج يعتمده العميل (مثلاً: DS Steel Grey من برا + شفاف من داخل). الجامات تروح لمجموعتها حسب نوع الزجاج بالرسمة، وتقدر تلوّن أي جامة بمجموعة ثانية من التصميم ← «اعتماد الزجاج».</p>
+    <table><thead><tr><th>اللون</th><th>الاسم بالاعتماد</th><th>الزجاج بالبرنامج</th><th>الفراغ</th><th>سعر المصنع</th><th></th></tr></thead><tbody id="gaT">${G.map(row).join('')}</tbody></table><button type="button" id="gaAdd" style="margin-top:6px">+ مجموعة</button>`,
+    () => { document.querySelectorAll('[data-gn]').forEach(e => { const x = G[+e.dataset.gn]; x.name = e.value.trim() || x.name; x.color = $(`[data-gc="${e.dataset.gn}"]`).value; x.glass = $(`[data-gg="${e.dataset.gn}"]`).value; x.spacer = $(`[data-gs="${e.dataset.gn}"]`).value.trim(); x.price = $(`[data-gp="${e.dataset.gn}"]`).value; }); save(); render(); }, { ok: 'حفظ', wide: 1 });
+  $('#gaAdd').onclick = () => { G.push({ id: 'g' + Math.random().toString(36).slice(2, 7), name: 'مجموعة ' + (G.length + 1), glass: '', color: GA_COL[G.length % GA_COL.length], spacer: '', price: '' }); $('#gaT').insertAdjacentHTML('beforeend', row(G[G.length - 1], G.length - 1)); };
+  document.querySelectorAll('[data-gx]').forEach(b => b.onclick = () => { const i = +b.dataset.gx, x = G[i]; for (const k in P.gApp.panes) if (P.gApp.panes[k] === x.id) delete P.gApp.panes[k]; G.splice(i, 1); save(); $('#dlg').close(); gaGroupsDialog(); });
+}
+function gaPaint(it, path, gid) { // the highlighter: every pane of this cell to group gid (click again = back to the automatic group)
+  const r = calc(it), A = P.gApp; let ch = 0;
+  r.glass.filter(g => g.path === path.join('.')).forEach(g => { const k = gaKey(it, g); if (A.panes[k] === gid) delete A.panes[k]; else A.panes[k] = gid; ch++; });
+  return ch;
+}
+function gaFans() { const out = {}; activeItems().forEach(it => (function w(n) { if (!n) return; if (+n.fan) (out[n.fan] = out[n.fan] || []).push(inum(it)); (n.kids || []).forEach(w); })(it.tree)); return out; }
+function renderGlassApp() {
+  const rows = gaRows(), G = P.gApp.groups.filter(x => rows.some(r => r.grp === x)), fans = gaFans(), dt = new Date().toLocaleDateString('en-GB');
+  const nums = x => [...new Set(rows.filter(r => r.grp === x).map(r => String(inum(r.it))))].sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0) || a.localeCompare(b)).join(' - ');
+  const per = 4, AI = activeItems(), pages = []; for (let k = 0; k < AI.length; k += per) pages.push(AI.slice(k, k + per));
+  const card = it => { const rs = rows.filter(r => r.it === it), agg = {}; rs.forEach(r => { const k = cm(r.w) + ' × ' + cm(r.h) + '|' + (r.grp ? r.grp.id : ''); (agg[k] = agg[k] || { r, n: 0 }).n += r.q; });
+    return `<div class="gac"><div class="gah"><b>${esc(inum(it))}</b> ${esc(it.name || '')} <small>${it.W} × ${it.H} · العدد ${it.qty || 1}</small></div><div class="gad">${draw(it, { ga: 1, nosub: 1, noguide: true, sky3d: false, uid: 'ga' + it.id })}</div>
+      <div class="gas">${Object.entries(agg).map(([k, v]) => `<span dir="ltr" style="text-align:left"><i style="background:${v.r.grp ? v.r.grp.color : '#ccc'}"></i>${k.split('|')[0]} = ${v.n} Ps</span>`).join('')}</div></div>`; };
+  $('#main').innerHTML = `<style>
+    .gap{width:min(100%,794px);min-height:1123px;margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:26px 34px;font:13.5px/1.7 Tahoma,Arial,sans-serif;direction:rtl}
+    .gap .hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1f3d99;padding-bottom:6px}.gap .hd b{font-size:17px;color:#1f3d99;display:block}.gap .hd img{height:54px}
+    .gap h1{text-align:center;background:#f3f6a8;padding:4px;margin:12px 0}.gap table.gi{width:100%;border-collapse:collapse;margin-bottom:10px}.gap table.gi td{border:1px solid #555;padding:3px 8px}
+    .gag{margin:10px 0}.gag b{padding:2px 8px;border-radius:3px}.gag div{font-weight:700;direction:ltr;text-align:right;margin:4px 0 0;padding:2px 8px;border-radius:3px}
+    .gack{font-size:12.5px;white-space:pre-wrap;margin-top:16px}.gsig{display:flex;justify-content:space-between;margin-top:28px}.gsig div{width:40%;border-top:1px solid #555;text-align:center;padding-top:4px}
+    .gagrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.gac{border:1px solid #c9ccd2;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;height:470px}.gah{background:#f4f6fa;padding:4px 8px;font-size:12.5px}.gad{flex:1;min-height:0;padding:4px}.gad svg{width:100%;height:100%}
+    .gas{display:flex;flex-direction:column;gap:2px;padding:4px 10px;border-top:1px solid #e3e6eb;font-size:12.5px;font-weight:700}.gas i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-left:6px;vertical-align:-1px}
+    @media print{.gap{box-shadow:none;margin:0;width:100%;min-height:0;break-after:page;padding:8mm 10mm}}
+  </style>
+  <div class="tools noprint"><button id="gaG">🎨 مجموعات الزجاج</button><label style="margin:0">نص الإقرار</label><input id="gaAck" value="${esc(overrides.gAck || GA_ACK)}" style="width:380px"><button id="gaAckR" title="رجّع النص الأصلي">↺</button><span class="hint">لوّن الجامات من التصميم ← «اعتماد الزجاج». المقاسات بالسنتيمتر وتنحسب من تخصيم الزجاج للنظام.</span></div>
+  <div class="gap"><div class="hd"><div><b>${CO_NAME}</b><small dir="ltr">${CO_EN}</small></div><img src="logo.jpg" alt="امكان"></div>
+    <h1>اعتماد زجاج</h1>
+    <table class="gi"><tr><td>التاريخ: <b dir="ltr">${dt}</b></td><td>رقم الملف: <b dir="ltr">${esc(P.fileNo || '')}</b></td></tr><tr><td colspan="2">اسم العميل: <b>${esc(P.client || P.name || '')}</b></td></tr><tr><td colspan="2">العنوان: <b>${esc(P.address || '')}</b></td></tr></table>
+    <p style="font-weight:700">بناءً على طلب العميل، تم اعتماد الزجاج التالي:</p>
+    ${G.map((x, i) => `<div class="gag"><b style="background:${x.color}55">${i + 1}. ${esc(x.name)}${x.spacer ? ` — فراغ ${esc(x.spacer)} مم` : ''}</b><div style="background:${x.color}33">( ${nums(x)} )</div></div>`).join('')}
+    ${Object.keys(fans).length ? Object.entries(fans).map(([z, n]) => `<p style="background:#fff59d;font-weight:700;padding:2px 8px">يوجد فتحات شفاط مقاس ${z} انش في الشبابيك أرقام ( ${n.join(' - ')} )</p>`).join('') : '<p class="hint">لا يوجد فتحات شفاط.</p>'}
+    <div class="gsig"><div>الطرف الأول<br><b>${CO_NAME}</b></div><div>الطرف الثاني (العميل)<br><b>${esc(P.client || '')}</b></div></div>
+    <div class="gack">${esc(overrides.gAck || GA_ACK)}</div></div>
+  ${pages.map(pg => `<div class="gap"><div class="hd"><div><b>اعتماد زجاج — الرسومات</b><small>${esc(P.client || P.name || '')} · ملف ${esc(P.fileNo || '')}</small></div><img src="logo.jpg" alt="امكان"></div><div class="gagrid" style="margin-top:10px">${pg.map(card).join('')}</div>
+    <p style="font-size:11.5px;margin-top:10px">تعتبر هذه القياسات تفصيلية، وفي حال وجود أي فروقات بالسقف أو الرخام يتم تعبئتها بالسيليكون. في حال وجود زجاج قياسه أكثر من متر مربع قد يكون هناك اهتزاز. يتم الالتزام بجميع الرسومات حسب المخطط، وفي حال التغيير سيتم احتساب تكلفة إضافية.</p><div class="gsig"><div>توقيع العميل</div><div>المصمم</div></div></div>`).join('')}`;
+  $('#gaG').onclick = gaGroupsDialog;
+  $('#gaAck').onchange = () => { const v = $('#gaAck').value.trim(); if (v && v !== GA_ACK.replace(/\n/g, ' ')) overrides.gAck = v; else delete overrides.gAck; store.set('amkan.over', overrides); render(); };
+  $('#gaAckR').onclick = () => { delete overrides.gAck; store.set('amkan.over', overrides); render(); };
+}
+function renderGlassReq() {
+  const rows = gaRows(), G = P.gApp.groups.filter(x => rows.some(r => r.grp === x)), A = P.gApp; A.req = A.req || {};
+  const no = A.req.no || `GR-${new Date().getFullYear()}-${String(P.fileNo || P.number || '').slice(-5)}`, co = A.req.co || poVendor('الزجاج') || '';
+  let tq = 0, tm = 0;
+  const block = (x, bi) => { const agg = {}; rows.filter(r => r.grp === x).forEach(r => { const k = inum(r.it) + '|' + cm(r.h) + '|' + cm(r.w); (agg[k] = agg[k] || { r, n: 0 }).n += r.q; });
+    const ls = Object.values(agg), m2 = l => l.r.w * l.r.h / 1e6 * l.n, pr = +x.price || 0, sum = ls.reduce((a, l) => a + m2(l), 0); tq += ls.reduce((a, l) => a + l.n, 0); tm += sum;
+    return `<div class="grb"><div class="grh">Block #${bi + 1}</div><div class="grs"><b>Selected items:</b> <span style="border:1px solid ${x.color};background:${x.color}22">${esc(x.name)}${x.spacer ? ' — SP ' + esc(x.spacer) + 'mm' : ''}${pr ? ` (${pr.toFixed(3)} KWD/m²)` : ''}</span></div>
+      <table class="grt"><thead><tr><th>#</th><th>No.</th><th>Length (cm)</th><th>Width (cm)</th><th>Qty</th><th>Meters</th><th>Gap</th><th>Price</th><th>Notes</th></tr></thead><tbody>
+      ${ls.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(inum(l.r.it))}</td><td>${cm(l.r.h)}</td><td>${cm(l.r.w)}</td><td>${l.n}</td><td>${m2(l).toFixed(3)}</td><td>${esc(x.spacer || '')}</td><td>${pr ? (pr * m2(l)).toFixed(3) : ''}</td><td>${l.r.g.frost ? 'SANDBLAST' : ''}${l.r.g.bent ? ' BENT R' + l.r.g.bent : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="4">Total</td><td>${ls.reduce((a, l) => a + l.n, 0)}</td><td>${sum.toFixed(3)}</td><td></td><td>${pr ? (pr * sum).toFixed(3) : ''}</td><td></td></tr></tfoot></table></div>`; };
+  const body = G.map(block).join('');
+  $('#main').innerHTML = `<style>
+    .grp{width:min(100%,794px);margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:24px 30px;font:12.5px/1.5 Arial,Tahoma,sans-serif;direction:ltr}
+    .grp .hd{display:flex;justify-content:space-between;align-items:center}.grp .hd img{height:50px}.grp h1{background:linear-gradient(90deg,#3949ab,#5c6bc0);color:#fff;text-align:center;padding:8px;border-radius:4px;font-size:18px;margin:10px 0}
+    .grp .inf{display:grid;grid-template-columns:150px 1fr;gap:2px 10px;margin-bottom:10px}.grp .inf b{color:#1f3d99}
+    .grb{border:1px solid #9fa8da;border-radius:6px;margin:10px 0;overflow:hidden}.grh{background:#283593;color:#fff;padding:4px 10px;font-weight:700}.grs{padding:6px 10px}.grs span{display:inline-block;border-radius:12px;padding:1px 10px;margin:2px}
+    .grt{width:100%;border-collapse:collapse}.grt th{background:#1e88e5;color:#fff;padding:4px}.grt td{border-bottom:1px solid #e3e6eb;text-align:center;padding:3px}.grt tfoot td{font-weight:700;background:#e8eaf6}
+    .grtot{display:flex;justify-content:space-around;background:linear-gradient(90deg,#3949ab,#5c6bc0);color:#fff;border-radius:6px;padding:10px;font-size:15px}.grsig{display:flex;justify-content:space-between;margin-top:40px}.grsig div{width:40%;border-top:1px solid #555;text-align:center;padding-top:4px}
+    @media print{.grp{box-shadow:none;margin:0;width:100%}}
+  </style>
+  <div class="tools noprint"><label style="margin:0">رقم الطلب</label><input id="grNo" value="${esc(no)}" dir="ltr" style="width:200px"><label style="margin:0">شركة الزجاج</label><input id="grCo" value="${esc(co)}" style="width:220px"><button id="gaG2">🎨 مجموعات الزجاج والأسعار</button><span class="hint">الطول × العرض بالسنتيمتر من تخصيم الزجاج. الجامات المتشابهة بنفس البند تنجمع.</span></div>
+  <div class="grp"><div class="hd"><img src="logo.jpg" alt="AMKAN"><div style="text-align:right"><b>amkan international company for aluminium work</b><br><small>Address: Amghara Industrial Block 4 - Building 213</small></div></div>
+    <h1>Glass Request<br><small style="font-size:12px">${esc(no)}</small></h1>
+    <div class="inf"><span>Date</span><b>${new Date().toLocaleDateString('en-GB')}</b><span>Created By</span><b>${esc(ME ? ME.name || ME.username : '')}</b><span>Company Name</span><b>${esc(co)}</b><span>Customer Name</span><b>${esc(P.client || P.name || '')}</b><span>File Number</span><b>${esc(P.fileNo || '')}</b><span>Project Address</span><b>${esc(P.address || '')}</b></div>
+    ${body || '<p>ما في زجاج.</p>'}
+    <div class="grtot"><span>Total Quantity<br><b>${tq}</b></span><span>Total Meters<br><b>${tm.toFixed(3)}</b></span></div>
+    <div class="grsig"><div>Sender's Signature</div><div>Receiver's Signature</div></div></div>`;
+  $('#grNo').onchange = () => { A.req.no = $('#grNo').value.trim(); save(); render(); };
+  $('#grCo').onchange = () => { A.req.co = $('#grCo').value.trim(); save(); render(); };
+  $('#gaG2').onclick = gaGroupsDialog;
 }
 // ---------- project letters (كتب): internal (to a department) or external (to the client), drafted from the project itself ----------
 // «إضافات وتعديلات»: what changed on the drawing after the contract (from the change log) + item notes; «القطع المتوقفة»: items marked ⏸ because the site is not ready
@@ -4141,6 +4254,18 @@ const rubOf = sysName => { const o = (overrides.rubber || {})[sysName]; return o
 const cylOf = sysName => { const o = (overrides.cyl || {})[sysName]; return o || CYL_DEF[sysName] ? Object.assign({}, CYL_DEF[sysName], o) : null; };
 const glassThick = nm => { let t = 0; String(nm || '').replace(/(\d+(?:\.\d+)?)(?:-\d+(?:\.\d+)?)?\s*(?:mm|مم|ملم)?/gi, (m, a) => { t += +a; return m; }); return t; }; // 6mmclr+20mm+6mm → 32
 const glassRubCode = (rule, nm) => { const t = glassThick(nm); for (const part of String(rule || '').split(/[,،\n]/)) { const [a, b] = part.split(':').map(x => x && x.trim()); if (a && b && (a === '*' || Math.abs(+a - t) < .01)) return b; } return 'GLASS RUBBER ?'; };
+// glass deduction per system (mm per side), measured from the company's glass approval sheets (iWinDoor glass sizes): F = at the frame, M = at a mullion/transom, doorB = door bottom at the floor; extra = taken off every glass width and height on top
+const GD_DEF = {
+  'AMKAN': { fixF: 32, fixM: 20, sashF: 85.5, sashM: 72.5, doorF: 85.5, doorM: 72.5, doorB: 85.5, extra: 0 },
+  'AMKAN MODERN (C55)': { fixF: 43.5, fixM: 23.5, sashF: 93.5, sashM: 72.5, doorF: 93.5, doorM: 72.5, doorB: 93.5, extra: 0 },
+  'Diva': { fixF: 30, fixM: 17, sashF: 66, sashM: 53, doorF: 97, doorM: 84, doorB: 97, extra: 0 },
+  'Balexco-45 Series Windows': { fixF: 32.5, fixM: 19.5, sashF: 85, sashM: 72, doorF: 85, doorM: 72, doorB: 85, extra: 0 },
+  'Balexco-45 Series Doors': { fixF: 32.5, fixM: 19.5, sashF: 85, sashM: 72, doorF: 85, doorM: 72, doorB: 85, extra: 0 },
+  'Balexco-45N Series': { fixF: 32.5, fixM: 19.5, sashF: 85, sashM: 72, doorF: 85, doorM: 72, doorB: 85, extra: 0 },
+  'Balexco-BIG': { fixF: 45, fixM: 20, sashF: 97.5, sashM: 72.5, doorF: 97.5, doorM: 72.5, doorB: 97.5, extra: 0 } };
+const GD_F = [['fixF', 'ثابت — عند الإطار'], ['fixM', 'ثابت — عند القاطع'], ['sashF', 'درفة — عند الإطار'], ['sashM', 'درفة — عند القاطع'], ['doorF', 'باب — عند الإطار'], ['doorM', 'باب — عند القاطع'], ['doorB', 'باب — تحت (الأرض)'], ['extra', 'خصم إضافي (عرض وطول)']];
+const gdOf = n => { const o = (overrides.glassDed || {})[n]; return o || GD_DEF[n] ? Object.assign({}, GD_DEF[n], o) : null; };
+Eng.glassDed = s => { const g = gdOf(s.name); return g && !g.off ? g : null; };
 Eng.rubber = (s, item) => { const r = rubOf(s.name); return r ? Object.assign({}, r, { glass: glassRubCode(r.glass, item.glass), glassD: r.glassD ? glassRubCode(r.glassD, item.glass) : '' }) : null; };
 const silCfg = () => Object.assign({ m: 8, code: 'SILICONE' }, overrides.sil); // metres of glass edge one tube covers
 const rubName = c => c === 'GLASS RUBBER ?' ? 'ربل زجاج — سماكة الجام مو محددة بالإعدادات' : RUB_NM[c] || '';
@@ -4463,6 +4588,11 @@ function renderLib() {
     <div class="scroll"><table><thead><tr><th>اسم الجدول</th><th class="n">البروفيل %</th><th class="n">الإكسسوار %</th><th class="n">الزجاج %</th><th>الافتراضي</th><th></th></tr></thead><tbody>
     ${L.overheads.map((o, i) => `<tr><td><input data-pt="${i}" data-f="name" value="${esc(o.name)}" style="width:min(320px,50vw)"></td>${['profile', 'acc', 'glass'].map(f => `<td class="n"><input data-pt="${i}" data-f="${f}" type="number" step="any" value="${+o[f]}" style="width:80px"></td>`).join('')}<td><input type="radio" name="ptDef" data-ptdef="${i}" ${o.def ? 'checked' : ''}></td><td><button data-ptdel="${i}" ${L.overheads.length < 2 ? 'disabled' : ''}>×</button></td></tr>`).join('')}
     </tbody></table></div><button id="ptAdd" class="gr" style="margin-top:8px">+ جدول جديد</button></section>
+  <section class="card" style="margin-bottom:12px"><h2>تخصيم الزجاج لكل نظام</h2>
+    <p class="hint" style="margin-top:0">مقاس الجام = مقاس الخانة (من نص القاطع أو حافة الإطار) ناقص التخصيم من كل جهة: عند الإطار أو عند القاطع، حسب نوع الجام (ثابت / درفة / باب)، وبعدين ينقص «الخصم الإضافي» من العرض والطول. القيم بالملم، مأخوذة من نماذج اعتماد الزجاج (مقاسات iWinDoor). نظام فاضي = الحساب القديم.</p>
+    <div class="scroll"><table><thead><tr><th>النظام</th>${GD_F.map(([, t]) => `<th style="font-size:11.5px">${t}</th>`).join('')}<th>شغال</th></tr></thead><tbody>
+    ${sysList().filter(x => x.type === 'Opening').map(x => { const g = gdOf(x.name) || {}; return `<tr><td>${esc(x.name)}</td>${GD_F.map(([k]) => `<td><input data-gd="${esc(x.name)}" data-k="${k}" type="number" step="0.5" value="${g[k] ?? ''}" style="width:62px" dir="ltr"></td>`).join('')}<td><input type="checkbox" data-gdon="${esc(x.name)}" ${gdOf(x.name) && !g.off ? 'checked' : ''}></td></tr>`; }).join('')}
+    </tbody></table></div></section>
   <section class="card" style="margin-bottom:12px"><h2>أكواد الربل والسلندرات</h2>
     <p class="hint" style="margin-top:0">تطلع بطلب الشراء وجدول القص بكودها. الربل بالمتر (محيط الضلفة / الجام)، والسلندر حبة لكل قفل باب + حبة للقفل المركزي. ربل الزجاج: اكتب سماكة الجام الكاملة ثم الكود، مثل <span dir="ltr">32:3MM, 28:5MM</span>، أو <span dir="ltr">*:3.5MM</span> لكل السماكات.</p>
     <div class="scroll"><table><thead><tr><th>النظام</th>${RUB_F.map(([, t]) => `<th>${t}</th>`).join('')}<th>سلندر عادي</th><th>سلندر قفل مركزي</th></tr></thead><tbody>
@@ -4533,6 +4663,8 @@ function renderLib() {
   <section class="card"><h2>الإكسسوارات (Giesse)</h2><div class="scroll"><table class="stack"><thead><tr><th>النوع</th><th>طريقة الحساب</th><th class="n">قصير</th><th class="n">متوسط</th><th class="n">طويل</th><th class="n">سعر ثابت</th></tr></thead><tbody>${L.accessories.map(a => `<tr><td>${esc(a.name)}</td><td>${a.calc === 'ThreeHeightRange' ? 'حسب الارتفاع' : 'سعر ثابت'}</td>${['short', 'medium', 'long', 'set'].map(k => `<td class="n"><input data-o="acc:${a.id}:${k}" type="number" step="0.01" value="${overrides['acc:' + a.id + ':' + k] ?? a[k]}" style="width:80px;min-height:34px;padding:4px 6px"></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
   $('#lq').onchange = e => { store.set('amkan.libq', e.target.value); render(); };
   libTabs();
+  document.querySelectorAll('[data-gd]').forEach(e => e.onchange = () => { const n = e.dataset.gd; overrides.glassDed = overrides.glassDed || {}; const o = overrides.glassDed[n] = Object.assign({}, overrides.glassDed[n]); if (e.value === '') delete o[e.dataset.k]; else o[e.dataset.k] = +e.value; store.set('amkan.over', overrides); if (typeof calcCache !== 'undefined' && calcCache.clear) calcCache.clear(); });
+  document.querySelectorAll('[data-gdon]').forEach(e => e.onchange = () => { const n = e.dataset.gdon; overrides.glassDed = overrides.glassDed || {}; overrides.glassDed[n] = Object.assign({}, overrides.glassDed[n], { off: !e.checked }); store.set('amkan.over', overrides); if (typeof calcCache !== 'undefined' && calcCache.clear) calcCache.clear(); render(); });
   document.querySelectorAll('[data-rub],[data-cyl]').forEach(e => e.onchange = () => { const key = e.dataset.rub ? 'rubber' : 'cyl', sn = e.dataset.rub || e.dataset.cyl; overrides[key] = overrides[key] || {}; overrides[key][sn] = Object.assign({}, overrides[key][sn], { [e.dataset.k]: e.value.trim() }); store.set('amkan.over', overrides); if (typeof calcCache !== 'undefined' && calcCache.clear) calcCache.clear(); });
   ['#silM', '#silC'].forEach(q => { const e = $(q); if (e) e.onchange = () => { overrides.sil = { m: +$('#silM').value || 8, code: $('#silC').value.trim() || 'SILICONE' }; store.set('amkan.over', overrides); }; });
   { const e = $('#psC'); if (e) e.onchange = () => { const v = e.value.trim(); const x12 = overrides.extras.find(y => y.id === 'x12'); if (v === '') delete overrides.pushAcc; else { overrides.pushAcc = +v; if (x12) x12.price = +v; } store.set('amkan.over', overrides); lib = Eng.makeLib(L, overrides); render(); }; }
@@ -4728,7 +4860,7 @@ function bindActs() {
     if (a === 'jimp') { jsonMode = 'project'; return $('#fJson').click(); }
     if (a === 'logout') return USERS.logout();
     if (a === 'print') return doPrint();
-    if (['req', 'quote', 'shapes', 'contract', 'compare', 'letters'].includes(a)) { printView = a; return render(); }
+    if (['req', 'quote', 'shapes', 'contract', 'compare', 'letters', 'gApp', 'gReq'].includes(a)) { printView = a; return render(); }
     if (a === 'lt_chg' || a === 'lt_wait') { printView = 'letters'; letterNew(a === 'lt_chg' ? 'chg' : 'wait'); return render(); }
     if (a === 'cut' || a === 'glass' || a === 'po') { storeView = a; if (a === 'po') { poView = 'table'; poOnly = ''; } return render(); }
     if (PO_GRP[a]) { storeView = 'po'; poView = 'sheets'; poOnly = PO_GRP[a]; poCol = ''; poRec = ''; return render(); }
@@ -5303,12 +5435,12 @@ function rebindRequest() {
   $('#rD').onchange = e => { P.discount = Math.max(0, Math.min(100, +e.target.value || 0)); save(); render(); };
 }
 function renderPrint() {
-  if (!can('prices') && printView !== 'shapes' && printView !== 'letters') printView = 'shapes';
+  if (!can('prices') && !['shapes', 'letters', 'gApp', 'gReq'].includes(printView)) printView = 'shapes';
   if (printView === 'contract' && !can('quote')) printView = 'shapes';
   if (printView === 'req') printView = 'quote'; // طلب تسعير is retired: the price tables live on the quotation now
   if (printView === 'shapes' && !can('printShapes') && can('prices') && can('quote')) printView = 'quote';
-  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
-  ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters })[printView]();
+  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الزجاج', [['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
+  ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq })[printView]();
   bindActs();
 }
 function renderStore() {

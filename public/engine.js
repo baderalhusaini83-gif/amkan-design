@@ -267,7 +267,7 @@
       const ed = shapeEdges(W, H, sh), len = e2 => e2.p.reduce((a2, p, i) => i ? a2 + Math.hypot(p[0] - e2.p[i - 1][0], p[1] - e2.p[i - 1][1]) : 0, 0);
       const dir = (e2, end) => { const p = e2.p, a2 = end ? p[p.length - 2] : p[0], b2 = end ? p[p.length - 1] : p[1]; return Math.atan2(b2[1] - a2[1], b2[0] - a2[0]); };
       const cut = (e1, e2) => { let t = Math.abs(dir(e2, false) - dir(e1, true)) * 180 / Math.PI; if (t > 180) t = 360 - t; const m = Math.round((180 - t) / 2); return Math.abs(m - 90) <= 3 ? 90 : Math.abs(m - 45) <= 1 ? 45 : m; }; // half the inside angle
-      const n2 = ed.length;
+      const n2 = ed.length; out._pc = ed.map((e2, i) => e2.arc ? 'مقوس' : (k => k.map(x => x === 90 ? '90' : x).join('/'))([cut(ed[(i - 1 + n2) % n2], e2), cut(e2, ed[(i + 1) % n2])]));
       if (n2 === 1) { add(frame, len(ed[0]) + weld, 1, 'مقوس', 'إطار مقوس (حلقة)'); out.bend = (out.bend || 0) + len(ed[0]); }
       else ed.forEach((e2, i) => { const pv = ed[(i - 1 + n2) % n2], nx = ed[(i + 1) % n2], L2 = len(e2), a1 = cut(pv, e2), a2 = cut(e2, nx);
         if (e2.arc) { add(frame, L2 + weld, 1, 'مقوس', 'إطار مقوس'); out.bend = (out.bend || 0) + L2; }
@@ -310,13 +310,22 @@
     }
     const ded = e => e === 'frame' ? fH : e === 'mull' ? mH / 2 : 0; // 'floor' (door bottom) and 'none' (no frame) = 0
 
+    // a shaped (poly) item that is one single leaf or pane: sash and beads follow the outline too — one piece per side, scaled to the inset outline
+    const polyOne = sh && sh.type === 'poly' && item.tree && (item.tree.t === 'wing' || item.tree.t === 'fix') && !item.tree.pair;
+    const perim = q => q.reduce((a2, p, i) => a2 + Math.hypot(q[(i + 1) % q.length][0] - p[0], q[(i + 1) % q.length][1] - p[1]), 0);
+    function polyPieces(prof, off, role) {
+      if (!prof) return; const ed = shapeEdges(W, H, sh), k = perim(shapePoly(W, H, sh, off)) / Math.max(1, perim(shapePoly(W, H, sh, 0)));
+      ed.forEach((e2, i) => { const L2 = e2.p.reduce((a2, p, j) => j ? a2 + Math.hypot(p[0] - e2.p[j - 1][0], p[1] - e2.p[j - 1][1]) : 0, 0) * k;
+        add(prof, L2 + (role === 'خرزة' ? 0 : weld), 1, (out._pc || [])[i] || '45/45', role + (e2.arc ? ' مقوسة' : '')); if (e2.arc) out.bend = (out.bend || 0) + L2; });
+    }
     function glazing(cw, ch, label, path, pi, door) {
       const bd0 = bead ? 2 * Math.max(0, (bead.H2 || 0) - 2) : 0;
       const gw = cw - bd0 + 2 * BITE - gTol, gh = ch - bd0 + 2 * BITE - gTol;
       out.glass.push(Object.assign({ name: item.glass, w: Math.round(gw), h: Math.round(gh), label, path: path ? path.join('.') : '' }, pi != null ? { pi } : {}));
       const bd = bead ? 2 * Math.max(0, (bead.H2 || 0) - 2) : 0;
-      add(bead, cw - bd, 2, '45/45', 'خرزة');
-      add(bead, ch - bd, 2, '45/45', 'خرزة');
+      if (polyOne && (!path || !path.length)) polyPieces(bead, (W - cw) / 2 + bd / 2, 'خرزة');
+      else { add(bead, cw - bd, 2, '45/45', 'خرزة');
+      add(bead, ch - bd, 2, '45/45', 'خرزة'); }
       addGasket('InnerGlazingBead', 2 * (gw + gh));
       if (RB) { rub(door && RB.glassD ? RB.glassD : RB.glass, 2 * (gw + gh), 'زجاج'); out.sil = (out.sil || 0) + 2 * (gw + gh) / 1000; } // outside of the glass: silicone, no rubber
     }
@@ -326,8 +335,9 @@
     const kickP = (kickO && lib.prof[kickO]) || lib.pick(s.id, ['PaKhor', 'Threshold']) || lib.kickFallback || null;
     function sash(p, sw, sh, fn, kick, path, inner, cell) {
       const useKick = kick && kickP;
-      add(p, sw + weld, useKick ? 1 : 2, '45/45', 'ضلفة');
-      add(p, sh + (useKick ? weld / 2 : weld), 2, useKick ? '45/90' : '45/45', 'ضلفة');
+      if (polyOne && !useKick && (!path || !path.length)) polyPieces(p, (W - sw) / 2, 'ضلفة');
+      else { add(p, sw + weld, useKick ? 1 : 2, '45/45', 'ضلفة');
+      add(p, sh + (useKick ? weld / 2 : weld), 2, useKick ? '45/90' : '45/45', 'ضلفة'); }
       addGasket('OuterSash', 2 * (sw + sh));
       addGasket('MiddleSash', 2 * (sw + sh));
       if (RB) { const dr = /Door/.test(fn || ''); rub(RB.frame, 2 * (sw + sh), 'إطار'); rub(dr ? RB.sashD : RB.sashW, 2 * (sw + sh), 'ضلفة'); rub(RB.water, 2 * (sw + sh), 'ماء'); if (dr) rub(RB.floor, sw, 'تحت الباب'); }
@@ -978,6 +988,12 @@
     for (const f in agg) out.conn.push({ name: FILL_N[f] + ' بدل الزجاج (م²)', code: FILL_CODE[f], n: Math.round(agg[f] * 100) / 100, price: lib.cwPrice ? lib.cwPrice('fill' + f[0].toUpperCase() + f.slice(1)) : 0, sk: 'cwp:fill' + f[0].toUpperCase() + f.slice(1) });
   }
   function finish(lib, item, out, ctx) {
+    // glass sizes by the company's deduction table (per system): every pane = its opening minus a deduction per side (frame / mullion / floor), by pane kind (fixed, sash, door), minus the system's extra
+    { const s0 = lib.sys[item.sys], GD = s0 && s0.type === 'Opening' && api.glassDed ? api.glassDed(s0) : null;
+      if (GD && !(item.shape && item.shape.type) && !item.curve) for (const g of out.glass) {
+        if (g.pi != null || g.fill) continue; const c = (out.cells || []).find(x => x.path && x.path.join('.') === g.path && !x.half && (x.t === 'fix' || x.t === 'wing')); if (!c || !c.r) continue;
+        const k = c.t === 'fix' ? 'fix' : /Door/.test(c.fn || '') ? 'door' : 'sash', d = e2 => e2 === 'frame' ? +GD[k + 'F'] || 0 : e2 === 'mull' ? +GD[k + 'M'] || 0 : e2 === 'floor' ? +GD.doorB || 0 : 0, x = +GD.extra || 0;
+        g.w = Math.round((c.r.x1 - c.r.x0) - d(c.r.L) - d(c.r.R) - x); g.h = Math.round((c.r.y1 - c.r.y0) - d(c.r.T) - d(c.r.B) - x); g.ded = 1; } }
     // window bent along a round wall (كيرف): every horizontal member and every pane follows the radius. Horizontal = its length grows when the item gets wider
     if (item.curve && +item.curve.R > 0 && !(ctx && ctx.noCurve) && out.pieces.length) {
       const f = 1.5, sc = n => { if (!n || typeof n !== 'object') return n; const m = Object.assign({}, n); if (m.t === 'split' && m.dir === 'V' && m.at) m.at = m.at.map(x => +x * f); if (m.inner && m.inner.dir === 'V') m.inner = Object.assign({}, m.inner, { at: m.inner.at.map(x => +x * f) }); if (m.kids) m.kids = m.kids.map(sc); return m; };

@@ -285,7 +285,7 @@ async function apiRoute(req, res, route) {
       // after the contract: the signed snapshot can't be touched, the drawing stays as signed and the status can't go back — unless «editContract»
       if (old && old.contract) { if (me.role !== 'admin') p.contract = old.contract;
         if (ACTIVE.includes(old.status) && !can(me, 'editContract')) { p.items = old.items; for (const k of ['oh', 'winDisc', 'discount', 'tax']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.contractChg) p.contractChg = old.contractChg; else delete p.contractChg; if (!ACTIVE.includes(p.status)) p.status = old.status; } }
-      if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin')) p.shared = old.shared; /* only the owner shares */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ }
+      if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin' || can(me, 'editAll'))) p.shared = old.shared; /* the owner, the manager or the design department (edits everyone's drawings) share */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ }
       else { p.owner = me.id; p.ownerName = me.name; }
       writeJSON(projFile(id), p); return send(res, 200, { ok: 1 });
     }
