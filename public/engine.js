@@ -554,7 +554,7 @@
 
   // ---------- frameless sliding glass wall (فريم ليس — Albert Genau): top track, rails per leaf, no vertical profiles between leaves ----------
   function flCfg(item, s) {
-    const t = item.tree && item.tree.t === 'fl' ? item.tree : null, W = +item.W, d = (s && s.fl) || {};
+    const t = item.tree && item.tree.t === 'fl' ? item.tree : null, W = +item.W, d = (api.flDed && api.flDed()) || (s && s.fl) || {};
     let n0 = 2; if (!(t && +t.n)) { const mx = +d.maxW || 1000, base = +d.baseDed || 90, gp = +d.gap || 3; while (n0 < 16 && (W - base - gp * (n0 - 1)) / (n0 - .5) > mx) n0++; } /* auto leaves: the fewest whose big leaf fits the max width (the end leaf is half) */
     const n = Math.max(2, Math.min(16, t && +t.n ? +t.n : n0));
     return { n, stack: t && t.stack === 'R' ? 'R' : 'L', hw: t && +t.hw > 0 ? +t.hw : 0, man: t && Array.isArray(t.ws) && t.ws.length === n ? t.ws.map(x => +x > 0 ? +x : 0) : null };
@@ -655,7 +655,7 @@
   }
 
   function computeFrameless(lib, item, s, out, ctx) {
-    const W = +item.W, H = +item.H, d = s.fl || {}, { n, stack, hw, man } = flCfg(item, s);
+    const W = +item.W, H = +item.H, d = (api.flDed && api.flDed()) || s.fl || {}, { n, stack, hw, man } = flCfg(item, s);
     const add = (id, len, cnt, ang, role) => { if (lib.prof[id] && len > 0 && cnt > 0) out.pieces.push({ prof: id, len: Math.round(len), n: cnt, ang, role }); };
     add('ag-b15108', W, 1, '90/90', 'المسار العلوي');
     const gap = +d.gap || 3, net = W - (+d.baseDed || 90) - gap * (n - 1);
@@ -887,25 +887,35 @@
       const xs = spread(L, nx, N ? [N.x0, N.x1].filter(v => v > 0 && v < L) : []);
       const ys = spread(W, ny, N ? [N.y0, N.y1].filter(v => v > 0 && v < W) : []);
       const cell = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < ys.length - 1 && !(N && (xs[i] + xs[i + 1]) / 2 > N.x0 && (xs[i] + xs[i + 1]) / 2 < N.x1 && (ys[j] + ys[j + 1]) / 2 > N.y0 && (ys[j] + ys[j + 1]) / 2 < N.y1);
-      // rafters: along the slope at every x line, merged where continuous
+      // bars the designer deleted (sk.del = ['v:i:j' rafter piece on x line i in row j, 'h:i:j' purlin piece on y line j in column i]): the panes on both sides become one big pane
+      const del = new Set(sk.del || []), inner = (k, a, b) => a && b && del.has(k); // only a bar between two glass panes can go
       for (let i = 0; i < xs.length; i++) {
         let start = null; const edge = (j) => cell(i - 1, j) !== cell(i, j);
         for (let j = 0; j <= ys.length - 1; j++) {
-          const on = j < ys.length - 1 && (cell(i - 1, j) || cell(i, j));
+          const on = j < ys.length - 1 && (cell(i - 1, j) || cell(i, j)) && !inner('v:' + i + ':' + j, cell(i - 1, j), cell(i, j));
           if (on && start == null) start = j;
-          if ((!on || j === ys.length - 1) && start != null) { const e = on ? j + 1 : j; seg([P(xs[i], ys[start]), P(xs[i], ys[e])], 'mul', edge(start) ? 'رافتر طرفي' : 'رافتر (عمود)'); g.anchors += 2; start = null; }
+          if ((!on || j === ys.length - 1) && start != null) { const e2 = on ? j + 1 : j; seg([P(xs[i], ys[start]), P(xs[i], ys[e2])], 'mul', edge(start) ? 'رافتر طرفي' : 'رافتر (عمود)'); g.anchors += 2; start = null; }
         }
+        for (let j = 0; j < ys.length - 1; j++) if (cell(i - 1, j) && cell(i, j)) g.keys = (g.keys || []).concat([{ k: 'v:' + i + ':' + j, a: P(xs[i], ys[j]), b: P(xs[i], ys[j + 1]), off: del.has('v:' + i + ':' + j) }]);
       }
       // purlins / transoms between rafters
       for (let j = 0; j < ys.length; j++) for (let i = 0; i < xs.length - 1; i++) {
         const up = cell(i, j - 1), dn = cell(i, j); if (!up && !dn) continue;
+        if (up && dn) { const k = 'h:' + i + ':' + j; g.keys = (g.keys || []).concat([{ k, a: P(xs[i], ys[j]), b: P(xs[i + 1], ys[j]), off: del.has(k) }]); if (del.has(k)) continue; }
         const onWall = wall && j === 0;
         seg([P(xs[i], ys[j]), P(xs[i + 1], ys[j])], 'tr', onWall ? 'لوح على الحائط' : up && dn ? 'عرضي (ترانزوم)' : 'عرضي طرفي', { between: 1, wall: onWall });
         if (onWall) g.flash += xs[i + 1] - xs[i];
         g.joints += 2;
       }
-      for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) if (cell(i, j))
-        g.panes.push({ poly: [P(xs[i], ys[j]), P(xs[i + 1], ys[j]), P(xs[i + 1], ys[j + 1]), P(xs[i], ys[j + 1])], w: xs[i + 1] - xs[i], h: D3(P(0, ys[j]), P(0, ys[j + 1])) });
+      // panes: cells joined across deleted bars (union-find); a joined group is cut as its bounding rectangle
+      const id = (i, j) => j * (xs.length - 1) + i, par = {}, fnd = a => par[a] === a ? a : (par[a] = fnd(par[a]));
+      for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) if (cell(i, j)) par[id(i, j)] = id(i, j);
+      const join = (a, b) => { const ra = fnd(a), rb = fnd(b); if (ra !== rb) par[ra] = rb; };
+      for (const k of del) { const [t2, i, j] = k.split(':'), I = +i, J = +j;
+        if (t2 === 'v' && cell(I - 1, J) && cell(I, J)) join(id(I - 1, J), id(I, J)); if (t2 === 'h' && cell(I, J - 1) && cell(I, J)) join(id(I, J - 1), id(I, J)); }
+      const grp = {}; for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) if (cell(i, j)) (grp[fnd(id(i, j))] = grp[fnd(id(i, j))] || []).push([i, j]);
+      for (const cs of Object.values(grp)) { const i0 = Math.min(...cs.map(c => c[0])), i1 = Math.max(...cs.map(c => c[0])) + 1, j0 = Math.min(...cs.map(c => c[1])), j1 = Math.max(...cs.map(c => c[1])) + 1;
+        g.panes.push({ poly: [P(xs[i0], ys[j0]), P(xs[i1], ys[j0]), P(xs[i1], ys[j1]), P(xs[i0], ys[j1])], w: xs[i1] - xs[i0], h: D3(P(0, ys[j0]), P(0, ys[j1])), big: cs.length > 1, odd: cs.length !== (i1 - i0) * (j1 - j0) }); }
     } else if (t === 'pyr') {
       const L = +sk.L, W = +sk.W, Hh = +sk.rise || 800, n = Math.max(1, +sk.n || 1);
       const A = wall ? [L / 2, 0, Hh] : [L / 2, W / 2, Hh];
