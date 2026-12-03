@@ -827,7 +827,8 @@ function cornerAngle(it, r) { if (!it.cornerG || it.cornerSide !== 'A' || r._can
 // glass (m²) by the glass %, hardware sets by the accessory %. Our own sale rules (door table, sale price list, KHF sets…) are not used then.
 // Sliding / curtain wall / folding / pipes / skylights / boxes keep their price per m².
 const priceMode = () => { const o = OVR(); return o === overrides ? (o.priceMode || 'iwin') : (o.priceMode || 'legacy'); }; // a signed contract keeps the way it was priced
-const iwMeter = () => OVR().iwMeter != null && OVR().iwMeter !== '' ? +OVR().iwMeter : 0.351; // KD cost per metre of aluminium (iWinDoor adds it on every bar, bead included)
+const iwMeter = () => OVR().iwMeter != null && OVR().iwMeter !== '' ? +OVR().iwMeter : 0; // KD cost per metre of aluminium (iWinDoor adds it on every bar, bead included)
+const iwGasF = () => OVR().iwGasF != null && OVR().iwGasF !== '' ? +OVR().iwGasF : 1.095; // iWinDoor counts about 9.5% more gasket than the bare perimeters (checked on a 61-item project)
 const iwCorner = () => { const pc = Object.values(L.pieces || {}).find(x => x.type === 'CornerJoin' && /^corner joint$/i.test(String(x.name || '').trim()) && !String(x.code || '').trim()); return pc ? +pc.price || 0 : 0.5; };
 function iwSale(it, r, oh) {
   let pr = 0, m = 0, cj = 0, gl = 0, ac = 0;
@@ -835,8 +836,9 @@ function iwSale(it, r, oh) {
   for (const c of r.conn || []) { if (/^pc:/.test(c.sk || '')) cj += (+c.n || 0) * iwCorner(); else ac += (+c.n || 0) * (+c.price || 0); }
   for (const g of r.glass || []) { const gg = (L.glasses || []).find(x => x.name === g.name), raw = gg && !gg._alias ? +gg.price : lib.glassPrice(g.name); gl += (+g.charged || +g.area || 0) * (+raw || 0); }
   for (const a of r.acc || []) ac += (+a.n || 1) * (a.iw != null ? +a.iw : +a.price || 0);
-  const P2 = (pr + cj + m * iwMeter()) * (1 + (+oh.profile || 0) / 100), G2 = gl * (1 + (+oh.glass || 0) / 100), A2 = ac * (1 + (+oh.acc || 0) / 100);
-  r.iw = { meters: m, profile: pr, corners: cj, perMetre: m * iwMeter(), glass: gl, acc: ac };
+  let gs = 0; for (const g of r.iwGas || []) { const pt = lib.part(g.prof, it.color), raw = pt ? ((L.parts || []).find(x => x.id === pt.id) || pt).price : 0; gs += g.m * iwGasF() * (+raw || 0); } // gaskets: by the metre, priced like aluminium
+  const P2 = (pr + cj + gs + m * iwMeter()) * (1 + (+oh.profile || 0) / 100), G2 = gl * (1 + (+oh.glass || 0) / 100), A2 = ac * (1 + (+oh.acc || 0) / 100);
+  r.iw = { meters: m, profile: pr, corners: cj, gaskets: gs, perMetre: m * iwMeter(), glass: gl, acc: ac };
   return { profile: P2, glass: G2, acc: A2, total: P2 + G2 + A2 };
 }
 const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);

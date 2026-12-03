@@ -290,7 +290,8 @@
     const RB = api.rubber ? api.rubber(s, item) : null; out.rub = [];
     const rub = (code, mm, where) => { if (code && mm > 0) out.rub.push({ code, m: mm / 1000, where }); };
     const gaskets = RB ? [] : s.gaskets.map(g => ({ g, p: lib.prof[g.profile] })).filter(x => x.p);
-    const addGasket = (type, perim) => { for (const { g, p } of gaskets) if (g.type === type && g.factor > 0) add(p, perim * g.factor, 1, '—', 'جلدة'); };
+    const gasIw = s.gaskets.map(g => ({ g, p: lib.prof[g.profile] })).filter(x => x.p); out.iwGas = []; // iWinDoor's own gasket list: kept for the iWinDoor price even when Amkan's rubber list replaces it
+    const addGasket = (type, perim) => { for (const { g, p } of gaskets) if (g.type === type && g.factor > 0) add(p, perim * g.factor, 1, '—', 'جلدة'); for (const { g, p } of gasIw) if (g.type === type && g.factor > 0 && perim > 0) out.iwGas.push({ prof: p.id, name: p.name, m: perim * g.factor / 1000 }); };
     addGasket('Frame', (fr('T') ? W : 0) + (fr('B') ? W : 0) + (fr('L') ? H : 0) + (fr('R') ? H : 0));
     corners(frame, fCorners);
 
