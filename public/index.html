@@ -807,7 +807,7 @@ function boxSale(it, r) { if (!r.box) return; const b = boxSaleCfg(), m2 = (+it.
 const pipeFillRate = () => OVR().pipeFillRate != null && OVR().pipeFillRate !== '' ? +OVR().pipeFillRate : 100;
 // pipes standing in an aluminium door/window instead of glass: added at 100 KD per m² of the pane they fill
 function pipeFillSale(it, r) { if (!(r.pipeFillM2 > 0) || r.areaSale) return; const v = r.pipeFillM2 * pipeFillRate(); r.pipeFillSale = v; r.sale = { profile: r.sale.profile, glass: r.sale.glass, acc: r.sale.acc + v, total: r.sale.total + v }; }
-const meshRate = () => Math.max(35, OVR().meshRate != null && OVR().meshRate !== '' ? +OVR().meshRate || 0 : 35); // never under 35 KD / m²
+const meshRate = () => Math.max(meshMin(), OVR().meshRate != null && OVR().meshRate !== '' ? +OVR().meshRate || 0 : 35); // never under the screen minimum
 // fly screen (منخل): on the item's opening sashes — 35 KD per m² (window/door leaves at their size; a sliding cell gets one leaf: its area ÷ number of leaves)
 const meshM2 = r => (r.cells || []).reduce((a, c) => { const w = (c.r.x1 - c.r.x0) / 1e3, h = (c.r.y1 - c.r.y0) / 1e3; return a + (c.t === 'wing' ? w * h : c.t === 'slide' ? w * h / (+c.n || 2) : 0); }, 0);
 function meshSale(it, r) { if (!it.mesh) return; const m2 = meshM2(r), v = m2 * meshRate(); r.mesh = { m2, sale: v }; r.sale = Object.assign({}, r.sale, { acc: r.sale.acc + v, total: r.sale.total + v }); }
@@ -849,8 +849,14 @@ function iwSale(it, r, oh) {
 const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
   if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r); }
   if (it.sky) { const sp = skyPrice(it.sky); r.skyP = sp; r.sale = { profile: 0, glass: 0, acc: 0, total: sp.total }; }
-  else fixAdds(it, r);
+  else { curveGlassSale(it, r); fixAdds(it, r); }
   return r; };
+// curved glass (كيرف — a window bent along a round wall): its glass sells by the m² at its own rate (750 KD), in place of the normal glass price
+const curveGlassRate = () => OVR().curveGlass != null && OVR().curveGlass !== '' ? +OVR().curveGlass || 0 : 750;
+function curveGlassSale(it, r) { if (!it.curve) return; const bent = (r.glass || []).filter(g => g.bent), all = (r.glass || []); if (!bent.length) return;
+  const m2 = bent.reduce((t, g) => t + (+g.charged || +g.area || 0), 0), cB = bent.reduce((t, g) => t + (+g.cost || 0), 0), cA = all.reduce((t, g) => t + (+g.cost || 0), 0) || 1;
+  const normal = r.areaSale ? cB * (1 + (+((P && P.oh) || {}).glass || 0) / 100) : (r.sale.glass || 0) * cB / cA; // what these panes already cost in the sale (the m² price of sliding / CW holds the glass)
+  const v = m2 * curveGlassRate(), d = v - normal; r.curveG = { m2, rate: curveGlassRate(), sale: v }; r.sale = Object.assign({}, r.sale, { glass: (r.sale.glass || 0) + d, total: r.sale.total + d }); }
 // fixed additions on the sale price, per piece: a corner (L) window +150 KD (carried by its first face), an arched window +20 KD
 const cornerAdd = () => OVR().cornerAdd != null && OVR().cornerAdd !== '' ? +OVR().cornerAdd || 0 : 150, archAdd = () => OVR().archAdd != null && OVR().archAdd !== '' ? +OVR().archAdd || 0 : 20;
 const isArch = it => !!it.shape && (it.shape.type === 'arch' || it.shape.type === 'poly' && ((Eng.SHAPE_LIB[it.shape.k] || [])[0] === 'a'));
@@ -2572,8 +2578,8 @@ function foldDedDialog() {
 // ---------- pleated insect screen (منخل بليسيه) — Emre «Junior» system: F1 frame 18.5×35, F2 sash 19.8×50.3, 19 mm pleated mesh ----------
 // a stand-alone item: it.plise = { leaves: 1|2, mesh: 'grey'|'black', sp: 250|300 (cord spacing mm) }. Costs and the sale rate are set by the manager on «قواعد أسعار البيع».
 const PLISE_LIM = { 1: { w: [600, 1600], h: [1000, 3000] }, 2: { w: [1600, 3600], h: [1200, 3000] } };
-const MESH_MIN = 35; // company rule: a square metre of insect screen (منخل) never sells under 35 KD
-const PLISE_DEF = { kasa: 0, kanat: 0, mesh: 0, cord: 0, tape: 0, magnet: 0, set: 0, rate: MESH_MIN, min: 0 };
+const meshMin = () => OVR().meshMin != null && OVR().meshMin !== '' ? +OVR().meshMin || 0 : 35; // company rule: a square metre of insect screen (منخل) never sells under this (35 KD) — the manager changes it on «قواعد أسعار البيع»
+const PLISE_DEF = { kasa: 0, kanat: 0, mesh: 0, cord: 0, tape: 0, magnet: 0, set: 0, rate: 35, min: 0 };
 const pliseCfg = () => Object.assign({}, PLISE_DEF, OVR().plise || {});
 const pliseWarn = it => { const p = it.plise || {}, l = PLISE_LIM[p.leaves === 2 ? 2 : 1], W = +it.W, H = +it.H, w = [];
   if (W < l.w[0] || W > l.w[1]) w.push(`العرض لازم بين ${l.w[0]} و ${l.w[1]} ملم ${p.leaves === 2 ? 'للدبل' : 'للدرفة الوحدة'}`);
@@ -2597,7 +2603,7 @@ function pliseCalc(it) {
   return { pieces: [], glass: [], acc, conn: [], cells: [], mull: [], warn, doorBottom: null, frameSides: [], rub: [], sil: 0, weight: 0, plise: { parts, lines, n },
     cost: { profile: 0, glass: 0, acc: Math.round(total * 1000) / 1000, total: Math.round(total * 1000) / 1000 } };
 }
-function pliseSale(it) { const c = pliseCfg(), m2 = (+it.W || 0) * (+it.H || 0) / 1e6, sv = saleOf('plise:sale'), rate = Math.max(MESH_MIN, sv != null ? +sv : +c.rate || 0);
+function pliseSale(it) { const c = pliseCfg(), m2 = (+it.W || 0) * (+it.H || 0) / 1e6, sv = saleOf('plise:sale'), rate = Math.max(meshMin(), sv != null ? +sv : +c.rate || 0);
   const t = Math.max(m2 * rate, +c.min || 0); return { profile: 0, glass: 0, acc: 0, total: Math.round(t * 1000) / 1000 }; }
 function drawPlise(it, opts = {}) {
   const p = it.plise || {}, n = p.leaves === 2 ? 2 : 1, W = +it.W || 1000, H = +it.H || 2000, big = !opts.mini, f = 35, s = 50, U = Math.max(W, H);
@@ -2762,7 +2768,7 @@ function itemDialog(base, onOk) {
     fr('صندوق بعمق', `<input id="dBoxD" class="s" type="number" min="0" step="10" value="${(it.box && it.box.depth) || ''}" placeholder="بدون">`, 'لصندوق كهرباء وغيره: العمق اللي يحتاجه الموقع بالملم. الجوانب تنحسب شيت ألمنيوم. فاضي = مادة عادية') +
     `<div class="fr"><label></label><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input type="checkbox" id="dBoxB" ${!it.box || it.box.back !== false ? 'checked' : ''}> الصندوق له ظهر (لوح من ورا)</label></div>` +
     (srCustom().filter(x => x.rule === 'manual' && !x.off).length ? `<div class="fr"><label>إضافات</label><span style="display:flex;flex-direction:column;gap:4px">${srCustom().filter(x => x.rule === 'manual' && !x.off).map(x => { const e = (it.extras || []).find(z => z.id === x.id); return `<label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input data-dex="${esc(x.id)}" type="number" min="0" step="1" value="${e ? e.n : 0}" style="width:60px">${esc(x.name)} <small class="hint">(${saleOf('x:' + x.id) ?? 0} د.ك للحبة)</small></label>`; }).join('')}</span></div>` : '') +
-    `<div class="fr"><label>كيرف</label><span style="display:flex;flex-direction:column;gap:4px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input type="checkbox" id="dCv" ${it.curve ? 'checked' : ''}>مقوّس على جدار دائري (البروفايل الأفقي والزجاج ينحنون)</label>
+    `<div class="fr"><label>كيرف</label><span style="display:flex;flex-direction:column;gap:4px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input type="checkbox" id="dCv" ${it.curve ? 'checked' : ''}>مقوّس على جدار دائري (البروفايل الأفقي والزجاج ينحنون)${can('prices') ? ` — الزجاج المقوس ${curveGlassRate()} د.ك / م²` : ''}</label>
       <span id="dCvB" style="display:${it.curve ? 'flex' : 'none'};gap:6px;align-items:center;flex-wrap:wrap">الوتر <input id="dCvC" class="s" type="number" style="width:80px" value="${(it.curve && it.curve.chord) || it.W}"> عمق القوس <input id="dCvD" class="s" type="number" style="width:70px" value="${(it.curve && it.curve.depth) || Math.round(it.W * .15)}"> <small id="dCvI" class="hint"></small></span></span></div>` +
     `<div class="fr"><label>منخل</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input type="checkbox" id="dMesh" ${it.mesh ? 'checked' : ''}>منخل على الدرف اللي تفتح (${meshRate()} د.ك / م²)</label></div>` +
     `<div id="dCwB" style="display:none">${fr('أسفل الكيرتن', `<select id="dCwNoB"><option value="">عرضي تحت — إلا تحت الأبواب (الباب على الأرض)</option><option value="keep" ${it.cwKeepB ? 'selected' : ''}>عرضي تحت حتى تحت الأبواب</option><option value="1" ${it.cwNoB ? 'selected' : ''}>بدون عرضي تحت — راس وجنبين بس</option></select>`)}</div>` +
@@ -6066,7 +6072,7 @@ function renderErp() {
 }
 // ======================= قواعد أسعار البيع: every fixed sale rule on one page for the manager — with defaults, reset, and who changed what =======================
 // a signed contract keeps the rules of the day it was signed (contract.saleRules), so a price change here never moves a signed price
-const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'cornerAdd', 'archAdd'];
+const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'cornerAdd', 'archAdd', 'meshMin', 'curveGlass'];
 const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); o.priceMode = overrides.priceMode || 'iwin'; if (overrides.iwMeter != null) o.iwMeter = overrides.iwMeter; return o; };
 const SR_SALE_X = [['x:x24', 'قفل باب ثلاثي (زيادة على سعر الباب)'], ['x:x9', 'مسكة عادية مع مفتاح'], ['x:x10', 'مسكة مربعة'], ['x:x11', 'مسكة مربعة مع مفتاح'], ['x:x7', 'دفاش خارجي'], ['x:x8', 'دفاش داخلي'], ['x:x22', 'دفاش مخفي'], ['x:x25', 'قفل مركزي — لكل درفة باب'], ['x:x27', 'مسكة مركزية — لكل درفة شباك'], ['x:x23', 'قفل لسان عادي'], ['glass:10mm سيكوريت مفرد', 'زجاج 10 ملم سيكوريت مفرد (د.ك / م²)']];
 function srRules() { /* [group, id, label, unit, default, read, write] */
@@ -6087,6 +6093,8 @@ function srRules() { /* [group, id, label, unit, default, read, write] */
   R.push(['الصندوق', 'box:deep', 'العمق اللي يعتبر «عميق» من فوقه', 'ملم', 300, () => num(ov('boxSale', 'deep')), setOv('boxSale', 'deep')]);
   R.push(['إضافات بالحبة', 'corner', 'شباك زاوية L (على الزاوية كلها)', 'د.ك', 150, () => num(ov('cornerAdd')), setOv('cornerAdd')]);
   R.push(['إضافات بالحبة', 'arch', 'شباك بقوس', 'د.ك / حبة', 20, () => num(ov('archAdd')), setOv('archAdd')]);
+  R.push(['إضافات بالمتر', 'meshMin', 'المنخل والبليسيه — أقل سعر للمتر', 'د.ك / م²', 35, () => num(ov('meshMin')), setOv('meshMin')]);
+  R.push(['إضافات بالمتر', 'curveG', 'زجاج كيرف (مقوس على جدار دائري)', 'د.ك / م²', 750, () => num(ov('curveGlass')), setOv('curveGlass')]);
   R.push(['إضافات بالمتر', 'mesh', 'المنخل', 'د.ك / م²', 35, () => num(ov('meshRate')), setOv('meshRate')]);
   R.push(['إضافات بالمتر', 'deco', 'ديكور داخل الجام (الافتراضي)', 'د.ك / م²', 10, () => num(ov('decoRate')), setOv('decoRate')]);
   R.push(['إضافات بالمتر', 'push:rate', 'بوش أوت — المادة كلها', 'د.ك / م²', 70, () => num(ov('pushSale', 'rate')), setOv('pushSale', 'rate')]);
