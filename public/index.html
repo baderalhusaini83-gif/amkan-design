@@ -5328,6 +5328,13 @@ function clientMemory(selfId, q) {
     ${same.length ? `<b>👤 هالعميل تعاملنا معاه قبل (${same.length})</b><table class="rpt" style="width:100%;font-size:12px;margin-top:4px"><thead><tr><th>المشروع</th><th>التاريخ</th><th>الحالة</th>${money ? '<th class="n">القيمة</th><th class="n">خصم</th>' : ''}<th>الموظف</th></tr></thead><tbody>${same.slice(0, 8).map(row).join('')}</tbody></table>` : ''}
     ${inArea.length ? `<div style="margin-top:${same.length ? 6 : 0}px"><b>📍 ${inArea.length} مشروع ثاني بمنطقة ${esc(area)}</b> <small class="hint">— منها ${inArea.filter(x => ACTIVE_ST.includes(x.status)).length} عقد</small></div>` : ''}</div>`;
 }
+// «الروضة قطعة 4 شارع 11 جادة 2 منزل 22» → its parts (the sales system keeps the address as one line)
+function addrParse(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); const o = { area: '', block: '', street: '', ave: '', house: '' }; if (!t) return o;
+  const B = '(?:^|[\\s،,])', V = '\\s*:?\\s*([0-9\\u0660-\\u0669A-Za-z]+)';
+  const K = { block: '(?:قطعة|ق\\.?|block)', street: '(?:شارع|ش\\.?|street|st\\.?)', ave: '(?:جادة|ج\\.?|avenue)', house: '(?:منزل|م\\.?|قسيمة|بيت|house)' };
+  for (const k in K) { const m = new RegExp(B + K[k] + V, 'i').exec(t); if (m) o[k] = m[1]; }
+  const cut = new RegExp(B + '(?:' + Object.values(K).join('|') + ')' + V, 'i').exec(t); o.area = (cut ? t.slice(0, cut.index) : t).replace(/[،,\-–\s]+$/, '').trim();
+  return o; }
 function projectDialog(isNew) {
   const p = isNew ? newProject() : P;
   if (isNew) p.name = 'المشروع ' + p.number;
@@ -5378,7 +5385,11 @@ function projectDialog(isNew) {
     const set = (k, v) => { const e = $(`#dlg [data-pf="${k}"]`); if (e && v != null && v !== '') { e.value = v; e.dispatchEvent(new Event('input')); } };
     const fill = c => { // fill the form from a sales-system customer and link the project to it
       set('client', c.name); set('nameEn', c.name_en); if (c.mobile) set('mobile', c.mobile); set('phone', c.phone); set('civil', c.civil_id); set('paci', c.paci); set('fileNo', c.file_no);
-      set('addrArea', c.area || c.address); set('addrBlock', c.block); set('addrStreet', c.street); set('addrAve', c.avenue); set('addrHouse', c.house);
+      // the sales system's customer address is where he LIVES (عنوان السكن); the project address comes from his project there, if any
+      const pa = addrParse(c.project_address != null ? c.project_address : ''), ha = addrParse(c.home_address != null ? c.home_address : (c.project_address == null ? c.address : ''));
+      if (c.project_address != null) { set('addrArea', pa.area); set('addrBlock', pa.block); set('addrStreet', pa.street); set('addrAve', pa.ave); set('addrHouse', pa.house); }
+      else { set('addrArea', c.area || c.address); set('addrBlock', c.block); set('addrStreet', c.street); set('addrAve', c.avenue); set('addrHouse', c.house); } // older sales system
+      if (ha.area) { set('homeArea', ha.area); set('homeBlock', ha.block); set('homeStreet', ha.street); set('homeAve', ha.ave); set('homeHouse', ha.house); const hs = $('#hmSame'); if (hs) { hs.checked = false; hs.dispatchEvent(new Event('change')); } }
       const ct = (c.contracts || [])[0]; djPick = { customer_id: c.id, contract_id: ct ? ct.id : null, t: Date.now() };
       $('#djR').innerHTML = `<p style="color:#2e7d32;margin:6px 0">✓ انربط بـ «${esc(c.name || '')}»${ct ? ' — عقد ' + esc(String(ct.number || ct.id)) : ''}${c.address ? ' · ' + esc(c.address) : ''}. البيانات انعبت تحت.</p>`; };
     const show = (list, head) => { found = list;

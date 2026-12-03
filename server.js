@@ -332,7 +332,11 @@ async function apiRoute(req, res, route) {
         for (const k of PT) if (old && !same(old[k], p[k])) log.push({ t: Date.now(), who, k, from: old[k] ?? null, to: p[k] ?? null });
         const n0 = old && old.contract ? old.contract.net : null, n1 = p.contract ? p.contract.net : null; if ((old || p.contract) && !same(n0, n1)) log.push({ t: Date.now(), who, k: 'contract.net', from: n0, to: n1 });
         if (log.length) p.moneyLog = log.slice(-500); else delete p.moneyLog; }
-      writeJSON(projFile(id), p); return send(res, 200, { ok: 1 });
+      writeJSON(projFile(id), p);
+      // a project linked to a sales-system customer: keep its line on the customer's page current (status, and the contract value for who sees prices)
+      if (DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '')))
+        djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null } }).catch(() => {});
+      return send(res, 200, { ok: 1 });
     }
     if (req.method === 'DELETE') {
       if (!old) return send(res, 200, { ok: 1 });
