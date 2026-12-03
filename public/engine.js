@@ -2,6 +2,113 @@
 (function (root) {
   const BITE = 8; // glass bite into rebate per side (mm) — calibrate against iWinDoor
 
+
+  // ---- non-rectangle outlines (iWinDoor «Non-rectangle shape» gallery): every shape is a list of edges, straight or curved, counter-clockwise from the bottom-left (mm, y up)
+  const SHAPE_LIB = {
+    // group, Arabic name, params [key, label, default(W,H)]
+    qR: ['q', 'مايل يمين', [['a', 'الإزاحة فوق يمين', (W) => Math.round(W * .3)]]],
+    qL: ['q', 'مايل يسار', [['a', 'الإزاحة فوق يسار', (W) => Math.round(W * .3)]]],
+    qPar: ['q', 'متوازي أضلاع', [['a', 'الإزاحة', (W) => Math.round(W * .25)]]],
+    qInv: ['q', 'شبه منحرف مقلوب', [['a', 'الإزاحة تحت من كل جهة', (W) => Math.round(W * .15)]]],
+    trap: ['q', 'شبه منحرف', [['a', 'الإزاحة فوق من كل جهة', (W) => Math.round(W * .15)]]],
+    rakeR: ['q', 'راس مايل (يمين أعلى)', [['hs', 'ارتفاع الجانب اليسار', (W, H) => Math.round(H * .65)]]],
+    rakeL: ['q', 'راس مايل (يسار أعلى)', [['hs', 'ارتفاع الجانب اليمين', (W, H) => Math.round(H * .65)]]],
+    diamond: ['q', 'معيّن', []],
+    qArchL: ['a', 'ربع قوس يسار', [['hs', 'ارتفاع الجانب اليسار', (W, H) => Math.round(H * .6)]]],
+    qArchR: ['a', 'ربع قوس يمين', [['hs', 'ارتفاع الجانب اليمين', (W, H) => Math.round(H * .6)]]],
+    gothic: ['a', 'قوس مدبب', [['hs', 'ارتفاع الجانب', (W, H) => Math.round(H * .6)]]],
+    ell: ['a', 'قوس بيضاوي', [['hs', 'ارتفاع الجانب', (W, H) => Math.round(H * .7)]]],
+    dome: ['a', 'قبة بدون جوانب', []],
+    f4: ['f', 'كل الزوايا مدورة', [['r', 'نصف قطر الزاوية', (W, H) => Math.round(Math.min(W, H) * .2)]]],
+    fB: ['f', 'زوايا تحت مدورة', [['r', 'نصف قطر الزاوية', (W, H) => Math.round(Math.min(W, H) * .25)]]],
+    fL: ['f', 'زوايا يسار مدورة', [['r', 'نصف قطر الزاوية', (W, H) => Math.round(Math.min(W, H) * .25)]]],
+    fR: ['f', 'زوايا يمين مدورة', [['r', 'نصف قطر الزاوية', (W, H) => Math.round(Math.min(W, H) * .25)]]],
+    fTL: ['f', 'زاوية فوق يسار مدورة', [['r', 'نصف قطر الزاوية', (W, H) => Math.round(Math.min(W, H) * .35)]]],
+    fTR: ['f', 'زاوية فوق يمين مدورة', [['r', 'نصف قطر الزاوية', (W, H) => Math.round(Math.min(W, H) * .35)]]],
+    pill: ['f', 'كبسولة (جوانب مدورة)', []],
+    gable: ['c', 'جملون (راس مثلث)', [['hs', 'ارتفاع الجانب', (W, H) => Math.round(H * .65)]]],
+    cT: ['c', 'زاويتين فوق مشطوفة', [['c', 'مقاس الشطفة', (W, H) => Math.round(Math.min(W, H) * .2)]]],
+    c4: ['c', 'كل الزوايا مشطوفة', [['c', 'مقاس الشطفة', (W, H) => Math.round(Math.min(W, H) * .15)]]],
+    cTL: ['c', 'شطفة فوق يسار', [['c', 'مقاس الشطفة', (W, H) => Math.round(Math.min(W, H) * .3)]]],
+    cTR: ['c', 'شطفة فوق يمين', [['c', 'مقاس الشطفة', (W, H) => Math.round(Math.min(W, H) * .3)]]],
+    cBL: ['c', 'شطفة تحت يسار', [['c', 'مقاس الشطفة', (W, H) => Math.round(Math.min(W, H) * .3)]]],
+    cBR: ['c', 'شطفة تحت يمين', [['c', 'مقاس الشطفة', (W, H) => Math.round(Math.min(W, H) * .3)]]],
+    circle: ['o', 'دائرة / بيضاوي', []],
+    halfB: ['o', 'نص دائرة تحت', []],
+    segT: ['o', 'قطعة دائرة فوق', []],
+    segB: ['o', 'قطعة دائرة تحت', []],
+    lens: ['o', 'عدسة', []],
+    qcL: ['o', 'ربع دائرة (المركز يسار)', []],
+    qcR: ['o', 'ربع دائرة (المركز يمين)', []],
+    tri: ['t', 'مثلث متساوي الساقين', []],
+    triR: ['t', 'مثلث قائم يمين', []],
+    triL: ['t', 'مثلث قائم يسار', []],
+    triX: ['t', 'مثلث مايل', [['a', 'مكان الراس من اليسار', (W) => Math.round(W * .7)]]],
+    triD: ['t', 'مثلث مقلوب', []]
+  };
+  function shapeEdges(W, H, sh) {
+    const k = sh.k, P = SHAPE_LIB[k] || ['', '', []], v = key => { const d = (P[2].find(x => x[0] === key) || [])[2]; const x = sh[key] != null && sh[key] !== '' ? +sh[key] : d ? d(W, H) : 0; return x; };
+    const E = [], L = (a, b) => E.push({ p: [a, b], arc: false });
+    const A = (cx, cy, rx, ry, a0, a1, n) => { n = n || Math.max(12, Math.round(Math.abs(a1 - a0) / 4)); const p = []; for (let i = 0; i <= n; i++) { const t = (a0 + (a1 - a0) * i / n) * Math.PI / 180; p.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]); } E.push({ p, arc: true }); };
+    const poly = pts => pts.forEach((p, i) => L(p, pts[(i + 1) % pts.length]));
+    const cl = (x, a, b) => Math.max(a, Math.min(b, x));
+    const a = v('a'), hs = cl(v('hs'), 1, H - 1), r = cl(v('r'), 1, Math.min(W, H) / 2), c = cl(v('c'), 1, Math.min(W, H) / 2);
+    switch (k) {
+      case 'qR': poly([[0, 0], [W, 0], [W - cl(a, 0, W - 50), H], [0, H]]); break;
+      case 'qL': poly([[0, 0], [W, 0], [W, H], [cl(a, 0, W - 50), H]]); break;
+      case 'qPar': { const d = cl(a, 0, W - 50); poly([[0, 0], [W - d, 0], [W, H], [d, H]]); break; }
+      case 'qInv': { const d = cl(a, 0, W / 2 - 25); poly([[d, 0], [W - d, 0], [W, H], [0, H]]); break; }
+      case 'trap': { const d = cl(a, 0, W / 2 - 25); poly([[0, 0], [W, 0], [W - d, H], [d, H]]); break; }
+      case 'rakeR': poly([[0, 0], [W, 0], [W, H], [0, hs]]); break;
+      case 'rakeL': poly([[0, 0], [W, 0], [W, hs], [0, H]]); break;
+      case 'diamond': poly([[W / 2, 0], [W, H / 2], [W / 2, H], [0, H / 2]]); break;
+      case 'qArchL': L([0, 0], [W, 0]); L([W, 0], [W, H]); A(W, hs, W, H - hs, 90, 180); L([0, hs], [0, 0]); break;
+      case 'qArchR': L([0, 0], [W, 0]); L([W, 0], [W, hs]); A(0, hs, W, H - hs, 0, 90); L([0, H], [0, 0]); break;
+      case 'gothic': { const ry = (H - hs) / Math.sin(Math.PI / 3); L([0, 0], [W, 0]); L([W, 0], [W, hs]); A(0, hs, W, ry, 0, 60); A(W, hs, W, ry, 120, 180); L([0, hs], [0, 0]); break; }
+      case 'ell': L([0, 0], [W, 0]); L([W, 0], [W, hs]); A(W / 2, hs, W / 2, H - hs, 0, 180); L([0, hs], [0, 0]); break;
+      case 'dome': L([0, 0], [W, 0]); A(W / 2, 0, W / 2, H, 0, 180); break;
+      case 'f4': L([r, 0], [W - r, 0]); A(W - r, r, r, r, -90, 0); L([W, r], [W, H - r]); A(W - r, H - r, r, r, 0, 90); L([W - r, H], [r, H]); A(r, H - r, r, r, 90, 180); L([0, H - r], [0, r]); A(r, r, r, r, 180, 270); break;
+      case 'fB': L([r, 0], [W - r, 0]); A(W - r, r, r, r, -90, 0); L([W, r], [W, H]); L([W, H], [0, H]); L([0, H], [0, r]); A(r, r, r, r, 180, 270); break;
+      case 'fL': L([r, 0], [W, 0]); L([W, 0], [W, H]); L([W, H], [r, H]); A(r, H - r, r, r, 90, 180); L([0, H - r], [0, r]); A(r, r, r, r, 180, 270); break;
+      case 'fR': L([0, 0], [W - r, 0]); A(W - r, r, r, r, -90, 0); L([W, r], [W, H - r]); A(W - r, H - r, r, r, 0, 90); L([W - r, H], [0, H]); L([0, H], [0, 0]); break;
+      case 'fTL': L([0, 0], [W, 0]); L([W, 0], [W, H]); L([W, H], [r, H]); A(r, H - r, r, r, 90, 180); L([0, H - r], [0, 0]); break;
+      case 'fTR': L([0, 0], [W, 0]); L([W, 0], [W, H - r]); A(W - r, H - r, r, r, 0, 90); L([W - r, H], [0, H]); L([0, H], [0, 0]); break;
+      case 'pill': { const R = Math.min(W, H) / 2; if (W >= H) { L([R, 0], [W - R, 0]); A(W - R, R, R, R, -90, 90); L([W - R, H], [R, H]); A(R, R, R, R, 90, 270); } else { A(R, H - R, R, R, 0, 180); L([0, H - R], [0, R]); A(R, R, R, R, 180, 360); L([W, R], [W, H - R]); } break; }
+      case 'gable': poly([[0, 0], [W, 0], [W, hs], [W / 2, H], [0, hs]]); break;
+      case 'cT': poly([[0, 0], [W, 0], [W, H - c], [W - c, H], [c, H], [0, H - c]]); break;
+      case 'c4': poly([[c, 0], [W - c, 0], [W, c], [W, H - c], [W - c, H], [c, H], [0, H - c], [0, c]]); break;
+      case 'cTL': poly([[0, 0], [W, 0], [W, H], [c, H], [0, H - c]]); break;
+      case 'cTR': poly([[0, 0], [W, 0], [W, H - c], [W - c, H], [0, H]]); break;
+      case 'cBL': poly([[c, 0], [W, 0], [W, H], [0, H], [0, c]]); break;
+      case 'cBR': poly([[0, 0], [W - c, 0], [W, c], [W, H], [0, H]]); break;
+      case 'circle': A(W / 2, H / 2, W / 2, H / 2, -90, 270, 90); break;
+      case 'halfB': A(W / 2, H, W / 2, H, 180, 360); L([W, H], [0, H]); break;
+      case 'segT': case 'segB': { const R = (W * W / 4 + H * H) / (2 * H), t = Math.asin(Math.min(1, W / 2 / R)) * 180 / Math.PI;
+        if (k === 'segT') { L([0, 0], [W, 0]); A(W / 2, H - R, R, R, 90 - t, 90 + t); } else { A(W / 2, R, R, R, 270 - t, 270 + t); L([W, H], [0, H]); } break; }
+      case 'lens': { const h = H / 2, R = (W * W / 4 + h * h) / (2 * h), t = Math.asin(Math.min(1, W / 2 / R)) * 180 / Math.PI; A(W / 2, R, R, R, 270 - t, 270 + t); A(W / 2, H - R, R, R, 90 - t, 90 + t); break; }
+      case 'qcL': L([0, 0], [W, 0]); A(0, 0, W, H, 0, 90); L([0, H], [0, 0]); break;
+      case 'qcR': L([0, 0], [W, 0]); L([W, 0], [W, H]); A(W, 0, W, H, 90, 180); break;
+      case 'tri': poly([[0, 0], [W, 0], [W / 2, H]]); break;
+      case 'triR': poly([[0, 0], [W, 0], [W, H]]); break;
+      case 'triL': poly([[0, 0], [W, 0], [0, H]]); break;
+      case 'triX': poly([[0, 0], [W, 0], [cl(a, 0, W), H]]); break;
+      case 'triD': poly([[W / 2, 0], [W, H], [0, H]]); break;
+      default: poly([[0, 0], [W, 0], [W, H], [0, H]]);
+    }
+    return E;
+  }
+  // the outline as one closed point list (counter-clockwise), and the same outline moved in by o mm (frame width, glass line…)
+  function shapePoly(W, H, sh, o) {
+    const pts = []; for (const e of shapeEdges(W, H, sh)) for (let i = 0; i < e.p.length - 1; i++) pts.push(e.p[i]);
+    const q = pts.filter((p, i) => { const n = pts[(i + 1) % pts.length]; return Math.hypot(n[0] - p[0], n[1] - p[1]) > .01; });
+    let ar = 0; q.forEach((p, i) => { const n = q[(i + 1) % q.length]; ar += p[0] * n[1] - n[0] * p[1]; }); if (ar < 0) q.reverse();
+    if (!o) return q;
+    const N = q.length, ln = i => { const a = q[i], b = q[(i + 1) % N], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l; return { p: [a[0] + nx * o, a[1] + ny * o], d: [dx / l, dy / l] }; };
+    return q.map((_, i) => { const A1 = ln((i - 1 + N) % N), B1 = ln(i), den = A1.d[0] * B1.d[1] - A1.d[1] * B1.d[0];
+      if (Math.abs(den) < 1e-6) return [q[i][0] + (B1.p[0] - q[i][0]), q[i][1] + (B1.p[1] - q[i][1])];
+      const t = ((B1.p[0] - A1.p[0]) * B1.d[1] - (B1.p[1] - A1.p[1]) * B1.d[0]) / den; return [A1.p[0] + A1.d[0] * t, A1.p[1] + A1.d[1] * t]; });
+  }
+
   function makeLib(L, overrides) {
     overrides = overrides || {};
     const prof = L.profiles;
@@ -155,6 +262,16 @@
       add(frame, hs + lip * (has('B') + has('T')) + weld, 2, '45/90', 'إطار');
       add(frame, arc + 2 * lip + weld, 1, 'مقوس', 'إطار مقوس');
       out.bend = (out.bend || 0) + arc;
+    } else if (sh && sh.type === 'poly') {
+      // any outline from the gallery: one frame piece per side, mitred at half the corner angle; curved sides are bent pieces
+      const ed = shapeEdges(W, H, sh), len = e2 => e2.p.reduce((a2, p, i) => i ? a2 + Math.hypot(p[0] - e2.p[i - 1][0], p[1] - e2.p[i - 1][1]) : 0, 0);
+      const dir = (e2, end) => { const p = e2.p, a2 = end ? p[p.length - 2] : p[0], b2 = end ? p[p.length - 1] : p[1]; return Math.atan2(b2[1] - a2[1], b2[0] - a2[0]); };
+      const cut = (e1, e2) => { let t = Math.abs(dir(e2, false) - dir(e1, true)) * 180 / Math.PI; if (t > 180) t = 360 - t; const m = Math.round((180 - t) / 2); return Math.abs(m - 90) <= 3 ? 90 : Math.abs(m - 45) <= 1 ? 45 : m; }; // half the inside angle
+      const n2 = ed.length;
+      if (n2 === 1) { add(frame, len(ed[0]) + weld, 1, 'مقوس', 'إطار مقوس (حلقة)'); out.bend = (out.bend || 0) + len(ed[0]); }
+      else ed.forEach((e2, i) => { const pv = ed[(i - 1 + n2) % n2], nx = ed[(i + 1) % n2], L2 = len(e2), a1 = cut(pv, e2), a2 = cut(e2, nx);
+        if (e2.arc) { add(frame, L2 + weld, 1, 'مقوس', 'إطار مقوس'); out.bend = (out.bend || 0) + L2; }
+        else add(frame, L2 + weld, 1, (a1 === 90 ? '90' : a1) + '/' + (a2 === 90 ? '90' : a2), 'إطار'); });
     } else if (sh && sh.type === 'round') {
       // rounded top corners (radius R) with a straight head between them
       const R = Math.min(+sh.r || 0, W / 2, H);
@@ -861,6 +978,15 @@
     for (const f in agg) out.conn.push({ name: FILL_N[f] + ' بدل الزجاج (م²)', code: FILL_CODE[f], n: Math.round(agg[f] * 100) / 100, price: lib.cwPrice ? lib.cwPrice('fill' + f[0].toUpperCase() + f.slice(1)) : 0, sk: 'cwp:fill' + f[0].toUpperCase() + f.slice(1) });
   }
   function finish(lib, item, out, ctx) {
+    // window bent along a round wall (كيرف): every horizontal member and every pane follows the radius. Horizontal = its length grows when the item gets wider
+    if (item.curve && +item.curve.R > 0 && !(ctx && ctx.noCurve) && out.pieces.length) {
+      const f = 1.5, sc = n => { if (!n || typeof n !== 'object') return n; const m = Object.assign({}, n); if (m.t === 'split' && m.dir === 'V' && m.at) m.at = m.at.map(x => +x * f); if (m.inner && m.inner.dir === 'V') m.inner = Object.assign({}, m.inner, { at: m.inner.at.map(x => +x * f) }); if (m.kids) m.kids = m.kids.map(sc); return m; };
+      let B = null; try { B = compute(lib, Object.assign({}, item, { W: +item.W * f, tree: sc(item.tree) }), Object.assign({}, ctx, { noCurve: 1 })); } catch (e) {}
+      const R = Math.round(+item.curve.R);
+      if (B && B.pieces.length === out.pieces.length) out.pieces.forEach((p, i) => { const q = B.pieces[i]; if (q && q.prof === p.prof && q.len - p.len > 20) { p.ang = 'مقوس'; p.role = (p.role || '') + ` (مقوس R${R})`; out.bend = (out.bend || 0) + p.len * p.n; } });
+      else out.warn.push('الكيرف: ما قدرت أحدد القطع الأفقية — راجع قائمة القص');
+      for (const g of out.glass) { g.label = (g.label || '') + ' — زجاج مقوس R' + R; g.bent = R; }
+    }
     { const at = p => { let nd = item.tree; if (p == null || p === '') return nd; for (const i of String(p).split('.')) { if (!nd || !nd.kids) return null; nd = nd.kids[+i]; } return nd; }; for (const g of out.glass) { const nd = at(g.path); if (nd && nd.frost) { g.frost = 1; if (!/رش رملي/.test(g.label || '')) g.label = (g.label || '') + ' — رش رملي'; } } } // sandblasted panes (رش رملي): same glass price, marked for the glass order
     { const fans = {}; (function walk(nd) { if (!nd || typeof nd !== 'object') return; if (+nd.fan) fans[nd.fan] = (fans[nd.fan] || 0) + 1; (nd.kids || []).forEach(walk); })(item.tree); // exhaust fan holes (فتحة شفاط) cut in the glass
       for (const f in fans) out.conn.push({ name: `فتحة شفاط ${f} انش بالزجاج`, n: fans[f], price: lib.cwPrice ? lib.cwPrice('fan' + f) : 0, sk: 'cwp:fan' + f }); }
@@ -1005,6 +1131,6 @@
     return proj;
   }
 
-  const api = { flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
+  const api = { SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
   if (typeof module !== 'undefined') module.exports = api; else root.Eng = api;
 })(this);
