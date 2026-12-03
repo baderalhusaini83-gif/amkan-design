@@ -100,7 +100,7 @@ const MONEY = ['saved', 'payments', 'discount', 'winDisc'];
 const ACTIVE = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
 // price settings: who has neither «prices» nor «cost» gets the settings without any cost or selling price in them
 const seesMoney = u => can(u, 'prices') || can(u, 'cost');
-const MONEY_KEYS = ['sale', 'pushAcc', 'priceTables', 'skyPr', 'decoRate', 'areaSale', 'erpBasis', 'erpLink'], MONEY_PFX = /^(acc|cwp|glass|jumbo|khfp|part|pc|erpn):/;
+const MONEY_KEYS = ['sale', 'pushAcc', 'priceTables', 'skyPr', 'decoRate', 'areaSale', 'erpBasis', 'erpLink', 'plise'], MONEY_PFX = /^(acc|cwp|glass|jumbo|khfp|part|pc|erpn):/;
 const isMoneyKey = k => MONEY_KEYS.includes(k) || MONEY_PFX.test(k);
 function noMoney(o) { const c = {}; for (const k in o) if (!isMoneyKey(k)) c[k] = o[k];
   const zero = a => Array.isArray(a) ? a.map(x => x && typeof x === 'object' ? Object.assign({}, x, { price: 0 }) : x) : a;

@@ -665,7 +665,7 @@ const addrText = p => p.addrBlock || p.addrStreet || p.addrHouse ? [p.addrArea, 
 const newProject = () => ({ owner: ME ? ME.id : '', ownerName: ME ? ME.name : '', id: 'p' + Date.now(), number: String(Date.now()).slice(-8), status: 'طلب تسعير', stT: { 'طلب تسعير': Date.now() }, name: '', phone: '', address: '', date: localDay(Date.now()), oh: (o => ({ name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }))(L.overheads.find(o => o.def) || L.overheads[0]), discount: 0, items: [blankItem()] });
 const sysOk = id => !!lib.sys[id];
 const sysList = () => L.systems.filter(s => !s.hidden).sort((a, b) => a.sort - b.sort);
-const calc = it => Eng.compute(lib, it, { saved: P.saved });
+const calc = it => it.plise ? pliseCalc(it) : Eng.compute(lib, it, { saved: P.saved });
 // skylights are sold per m² of their footprint (plan) area, with a fixed minimum price under 3 m²
 const SKY_PR = { flat: { rate: 80, min: 240 }, pyr: { rate: 120, min: 750 }, dome: { rate: 120, min: 750 } };
 const skyDef = t => Object.assign({}, SKY_PR[t] || SKY_PR.flat, ((typeof overrides !== 'undefined' && overrides.skyPr) || {})[t] || {});
@@ -782,19 +782,19 @@ const areaSmall = () => { const o = OVR().areaSmall || {}; return { m2: o.m2 != 
 function cornerAngle(it, r) { if (!it.cornerG || it.cornerSide !== 'A' || r._cang) return; r._cang = 1; const m = (+it.H || 0) / 1000, pr = lib.cwPrice ? +lib.cwPrice('cornerAng') || 0 : 0;
   (r.conn = r.conn || []).push({ name: 'زاوية 5×5 على زاوية الشباك من برا (بلون الألمنيوم)', code: 'H-4602', n: Math.round(m * 100) / 100, unit: 'م', price: pr, sk: 'cwp:cornerAng' });
   r.cost = Object.assign({}, r.cost, { acc: r.cost.acc + m * pr, total: r.cost.total + m * pr }); }
-const priced = it => { const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
+const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
   if (it.sky) { const sp = skyPrice(it.sky); r.skyP = sp; r.sale = { profile: 0, glass: 0, acc: 0, total: sp.total }; }
   return r; };
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
 // curtain wall, skylight, pipes and folding have their own letter series (CW1, SKY1, PIPE1, FOLD1…) outside the normal 1, 2, 3 numbering
-const NUM_PFX = { cw: 'CW', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD' };
+const NUM_PFX = { cw: 'CW', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL' };
 const numPfx = it => it ? NUM_PFX[itemCat(it)] || '' : '';
 const nextNum = it => { const pf = numPfx(it); if (pf) { const re = new RegExp('^' + pf + '(\\d+)$', 'i'); return pf + (P.items.reduce((m, x) => { const g = re.exec(String(x.num || '').trim()); return g ? Math.max(m, +g[1]) : m; }, 0) + 1); }
   return String(P.items.reduce((m, x, i) => { const n = String(x.num || (numPfx(x) ? '' : i + 1)).trim(); return /^\d+$/.test(n) ? Math.max(m, +n) : m; }, 0) + 1); }; // an item with no number shows its place in the list, so count that too
 const activeItems = () => P.items.filter(x => !x.hold);
 let multiSel = new Set();
 // change history (سجل التعديلات): every save compares the items with the last saved copy and notes who added, removed or changed what
-const itemSig = it => JSON.stringify([it.W, it.H, it.qty, it.sys, it.glass, it.shade || '', it.color, it.tree, it.sky || null, it.shape || null, it.pipe || null, !!it.hold, it.num, it.name]);
+const itemSig = it => JSON.stringify([it.W, it.H, it.qty, it.sys, it.glass, it.shade || '', it.color, it.tree, it.sky || null, it.plise || null, it.shape || null, it.pipe || null, !!it.hold, it.num, it.name]);
 const LOG_F = [['W', 'العرض'], ['H', 'الارتفاع'], ['qty', 'العدد'], ['sys', 'النظام'], ['glass', 'الزجاج'], ['shade', 'اللون'], ['tree', 'الشكل'], ['sky', 'السكاي لايت'], ['shape', 'الشكل'], ['pipe', 'البايبات'], ['hold', 'هولد'], ['num', 'الرقم'], ['name', 'الاسم']];
 let lastSaved = null; // { projectId, items: { id: copy } }
 function logChanges() {
@@ -898,6 +898,7 @@ const biL = (x, ar, en, mode) => { if (window.I18N && I18N.lang === 'en') return
   return `<tspan x="${x}" dy="${d1}" text-anchor="middle">${ar}</tspan><tspan x="${x}" dy="1.35em" text-anchor="middle" style="font-size:.78em" direction="ltr" unicode-bidi="embed">${en}</tspan>`; };
 function draw(it, opts = {}) {
   if (it.sky) return drawSky(it, opts);
+  if (it.plise) return drawPlise(it, opts);
   if ((lib.sys[it.sys] || {}).type === 'Pipes') return drawPipes(it, opts);
   const r = calc(it), W = +it.W, H = +it.H, s = lib.sys[it.sys] || {};
   const pf = t => lib.pick(it.sys, t);
@@ -1765,6 +1766,7 @@ const TI = {
   deco: '<rect x="3" y="3" width="18" height="18" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.4"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#fff" stroke-width="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#9aa1a8" stroke-width=".5"/>',
   skyTop: '<rect x="3" y="3" width="18" height="18" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.6"/><path d="M3 3L21 21M21 3L3 21" stroke="#4a4f55" stroke-width="1.2"/>',
   sky3d: '<path d="M3 9L12 4L21 9L12 14Z" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.3"/><path d="M3 9L12 20L21 9M12 14V20" fill="none" stroke="#4a4f55" stroke-width="1.3"/><path d="M12 23v-2" stroke="#e07b00" stroke-width="2"/>',
+  plise: '<rect x="3" y="3" width="18" height="18" fill="none" stroke="#555" stroke-width="1.6"/><path d="M5 4v16M7 4v16M9 4v16M11 4v16" stroke="#8d9096" stroke-width="1.2"/><rect x="12" y="4" width="2.2" height="16" fill="#555"/><path d="M5 9h7M5 15h7" stroke="#555" stroke-width=".7" stroke-dasharray="1 1"/>',
   sky: '<path d="M2 19L12 6L22 19z" fill="#bfe3fa" stroke="#3a8fd0" stroke-width="1.3"/><path d="M12 6V19M7 12.5l1.5 6.5M17 12.5l-1.5 6.5" stroke="#3a8fd0" stroke-width=".9"/><circle cx="19" cy="4.5" r="2.2" fill="#f5b400"/>',
   skyEdit: '<path d="M2 19L12 6L22 19z" fill="#bfe3fa" stroke="#3a8fd0" stroke-width="1.3"/><path d="M12 6V19M7 12.5l1.5 6.5M17 12.5l-1.5 6.5" stroke="#3a8fd0" stroke-width=".9"/><circle cx="19" cy="4.5" r="2.2" fill="#f5b400"/>',
   box: '<path d="M4 8l5-5h11v13l-5 5H4z" fill="#bfe3fa" stroke="#3a8fd0"/><path d="M4 8h11v13M15 8l5-5" fill="none" stroke="#3a8fd0"/>',
@@ -1875,7 +1877,7 @@ function slIco(code, size) {
 }
 function designRibbon(sliding, cw) {
   const d = sliding ? 'disabled title="غير متاح بنظام السحاب"' : '';
-  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد'));
+  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد'));
   { const ci = P && P.items[cur]; if (ci && !ci.cornerG && !ci.sky) h += GRP('العرض', RB('i3d', view.i3d ? 'رسم 2D' : 'منظور 3D') + RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); else h += GRP('العرض', RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); if (ci && ci.cornerG) h += GRP('زاوية L', RB('c3d', view.c3d === 0 ? 'منظور 3D' : 'رسم الوجه') + RB('cFace', 'الوجه الثاني') + RB('cEdit', 'المقاسات')); }
   h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>`);
   h += GRP('لوحة', `<div class="g2">${RS('g22') + RS('v3') + RS('g33') + RS('h3')}</div>`);
@@ -2350,6 +2352,76 @@ function foldDedDialog() {
     row('gW', 'تخصيم الزجاج بالعرض', 'عرض الزجاج = عرض الدرفة − هذا الرقم') + row('gH', 'تخصيم الزجاج بالارتفاع') + row('side', 'ينقص من طول الشرشوب السفلي من كل جهة'),
     () => { const o = {}; for (const k in FOLD_DED) o[k] = +$('#fd_' + k).value || 0; overrides.foldDed = o; store.set('amkan.over', overrides); const fs = lib.sys['fold-jy80']; if (fs) fs.fold = Object.assign({}, FOLD_DED, o); render(); });
 }
+// ---------- pleated insect screen (منخل بليسيه) — Emre «Junior» system: F1 frame 18.5×35, F2 sash 19.8×50.3, 19 mm pleated mesh ----------
+// a stand-alone item: it.plise = { leaves: 1|2, mesh: 'grey'|'black', sp: 250|300 (cord spacing mm) }. Costs and the sale rate are set by the manager on «قواعد أسعار البيع».
+const PLISE_LIM = { 1: { w: [600, 1600], h: [1000, 3000] }, 2: { w: [1600, 3600], h: [1200, 3000] } };
+const PLISE_DEF = { kasa: 0, kanat: 0, mesh: 0, cord: 0, tape: 0, magnet: 0, set: 0, rate: 0, min: 0 };
+const pliseCfg = () => Object.assign({}, PLISE_DEF, OVR().plise || {});
+const pliseWarn = it => { const p = it.plise || {}, l = PLISE_LIM[p.leaves === 2 ? 2 : 1], W = +it.W, H = +it.H, w = [];
+  if (W < l.w[0] || W > l.w[1]) w.push(`العرض لازم بين ${l.w[0]} و ${l.w[1]} ملم ${p.leaves === 2 ? 'للدبل' : 'للدرفة الوحدة'}`);
+  if (H < l.h[0] || H > l.h[1]) w.push(`الارتفاع لازم بين ${l.h[0]} و ${l.h[1]} ملم`);
+  return w; };
+function pliseCalc(it) {
+  const p = it.plise || {}, n = p.leaves === 2 ? 2 : 1, W = +it.W || 0, H = +it.H || 0, c = pliseCfg(), sp = +p.sp || 250;
+  const m = v => Math.round(v) / 1000, lines = Math.ceil(H / sp) + 1;
+  const parts = [
+    { name: 'فريم Junior F1 (18.5×35)', n: m(2 * (W + H)), unit: 'م', price: +c.kasa, sk: 'plise:kasa', cut: `2 × ${W} + 2 × ${H} ملم` },
+    { name: 'درفة Junior F2 (19.8×50.3)', n: m(n * H), unit: 'م', price: +c.kanat, sk: 'plise:kanat', cut: `${n} × ${H} ملم` },
+    { name: `تول بليسيه 19 ملم — ${p.mesh === 'black' ? 'أسود' : 'رمادي'}`, n: Math.round(W * H / 1e4) / 100, unit: 'م²', price: +c.mesh, sk: 'plise:mesh' },
+    { name: `حبل بليسيه (${lines} خط كل ${sp / 10} سم)`, n: m(lines * (W + 300)), unit: 'م', price: +c.cord, sk: 'plise:cord' },
+    { name: 'شريط (Şerit) تحت', n: m(W), unit: 'م', price: +c.tape, sk: 'plise:tape' },
+    ...(n === 2 ? [{ name: 'مغناطيس — أطراف الدبل', n: m(2 * H), unit: 'م', price: +c.magnet, sk: 'plise:magnet' }] : []),
+    { name: 'سِت إكسسوار (زوايا، عجل ×2، شد حبل ×2، زاوية تركيب ×2، كلبس ×8)', n, unit: 'سِت', price: +c.set, sk: 'plise:set' },
+  ];
+  const acc = parts.map(x => ({ name: `${x.name} — ${x.n} ${x.unit}${x.cut ? ' (' + x.cut + ')' : ''}`, n: x.n, price: x.price, sk: x.sk, fixed: true }));
+  const total = acc.reduce((s, a) => s + a.n * a.price, 0), warn = pliseWarn(it);
+  if (parts.some(x => !x.price)) warn.push('أسعار البليسيه ناقصة — المدير يحطها من الإعدادات ← قواعد أسعار البيع');
+  return { pieces: [], glass: [], acc, conn: [], cells: [], mull: [], warn, doorBottom: null, frameSides: [], rub: [], sil: 0, weight: 0, plise: { parts, lines, n },
+    cost: { profile: 0, glass: 0, acc: Math.round(total * 1000) / 1000, total: Math.round(total * 1000) / 1000 } };
+}
+function pliseSale(it) { const c = pliseCfg(), m2 = (+it.W || 0) * (+it.H || 0) / 1e6, sv = saleOf('plise:sale'), rate = sv != null ? +sv : +c.rate;
+  const t = Math.max(m2 * rate, +c.min || 0); return { profile: 0, glass: 0, acc: 0, total: Math.round(t * 1000) / 1000 }; }
+function drawPlise(it, opts = {}) {
+  const p = it.plise || {}, n = p.leaves === 2 ? 2 : 1, W = +it.W || 1000, H = +it.H || 2000, big = !opts.mini, f = 35, s = 50, U = Math.max(W, H);
+  const col = ralHex(it.shade) || (/^#[0-9a-f]{6}$/i.test(it.shade || '') ? it.shade : '#3a3a3a'), mesh = p.mesh === 'black' ? '#2b2b2b' : '#8d9096';
+  let g = `<rect x="0" y="0" width="${W}" height="${H}" fill="${col}"/><rect x="${f}" y="${f}" width="${W - 2 * f}" height="${H - 2 * f}" fill="#f4f6f8"/>`;
+  const leafW = (W - 2 * f) / n, open = 0.62; // drawn about two-thirds closed so the pleats show
+  for (let k = 0; k < n; k++) {
+    const fromL = n === 2 ? k === 0 : true, x0 = f + k * leafW, pl = leafW * open, mx0 = fromL ? x0 : x0 + leafW - pl, sx = fromL ? x0 + pl : x0 + leafW - pl - s;
+    const step = Math.max(14, pl / 26); let z = '';
+    for (let x = 0; x < pl - 1; x += step) z += `<line x1="${mx0 + x}" y1="${f}" x2="${mx0 + x}" y2="${H - f}" stroke="${mesh}" stroke-width="${step * .45}" stroke-opacity=".55"/>`;
+    g += `<rect x="${mx0}" y="${f}" width="${pl}" height="${H - 2 * f}" fill="${mesh}" fill-opacity=".18"/>${z}<rect x="${sx}" y="${f}" width="${s}" height="${H - 2 * f}" fill="${col}"/>`;
+    const lines = Math.ceil(H / (+p.sp || 250)); for (let i = 1; i < lines; i++) { const y = f + (H - 2 * f) * i / lines; g += `<line x1="${mx0}" y1="${y}" x2="${mx0 + pl}" y2="${y}" stroke="#555" stroke-width="${U / 900}" stroke-dasharray="${U / 120} ${U / 160}"/>`; }
+  }
+  const fs = U / 22, lab = (x, y, t, r) => `<text x="${x}" y="${y}" font-size="${fs}" text-anchor="middle" fill="#2e3192" ${r ? `transform="rotate(-90 ${x} ${y})"` : ''} style="font-family:Tahoma">${t}</text>`;
+  const dims = big ? `<line x1="0" y1="${H + U * .06}" x2="${W}" y2="${H + U * .06}" stroke="#2e3192" stroke-width="${U / 500}"/>${lab(W / 2, H + U * .06 + fs * 1.2, W)}<line x1="${-U * .06}" y1="0" x2="${-U * .06}" y2="${H}" stroke="#2e3192" stroke-width="${U / 500}"/>${lab(-U * .06 - fs * .4, H / 2, H, 1)}${lab(W / 2, -U * .05, `منخل بليسيه ${n === 2 ? 'دبل' : 'درفة وحدة'}`)}` : '';
+  const pad = big ? U * .14 : U * .03;
+  return `<svg viewBox="${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="منخل بليسيه">${g}${dims}</svg>`;
+}
+function pliseDialog(base, onOk) {
+  const edit = !!(base && base.id), last = P.items[cur] || {}, it = Object.assign(blankItem(), edit ? base : { shade: last.shade || 'RAL 9005', color: last.color, W: 900, H: 2100 });
+  it.tree = { t: 'fix' }; const p = it.plise = Object.assign({ leaves: 1, mesh: 'grey', sp: 250 }, it.plise || {});
+  const num = (id, v) => `<input id="${id}" class="s" type="number" inputmode="numeric" value="${Math.round(v)}">`;
+  const seg = (name, cur2, opts) => `<span style="display:flex;gap:6px;flex-wrap:wrap">${opts.map(([v, t]) => `<label style="margin:0;display:flex;gap:4px;align-items:center;color:inherit;border:1px solid var(--line);border-radius:14px;padding:3px 10px;cursor:pointer"><input type="radio" name="${name}" value="${v}" ${String(cur2) === String(v) ? 'checked' : ''}>${t}</label>`).join('')}</span>`;
+  winDlg(edit ? 'تعديل المنخل البليسيه' : 'منخل بليسيه جديد',
+    `<p class="hint" style="margin:0 0 8px">نظام Junior (الصغير). درفة وحدة: عرض 60–160 سم وارتفاع 1–3 م. دبل: عرض 1.6–3.6 م وارتفاع 1.2–3 م.</p>` +
+    fr('الدرف', seg('plL', p.leaves, [[1, 'درفة وحدة'], [2, 'دبل (درفتين)']])) +
+    fr('العرض × الارتفاع (ملم)', `<span style="display:flex;gap:6px;align-items:center">${num('plW', it.W)} × ${num('plH', it.H)}</span>`) +
+    fr('لون التول', seg('plM', p.mesh, [['grey', 'رمادي'], ['black', 'أسود']])) +
+    fr('مسافة الحبال', seg('plS', p.sp, [[250, '25 سم'], [300, '30 سم']])) +
+    fr('لون الألمنيوم', `<select id="plSh">${shadeOpts(it.shade).replace(/<option value="custom"[^>]*>[^<]*<\/option>/, '')}</select>`) +
+    fr('المكان / الاسم', `<input id="plN" value="${esc(it.name || '')}" placeholder="مثلاً: باب الحديقة">`) +
+    fr('العدد', num('plQ', it.qty || 1)) + `<p id="plWarn" style="color:#c62828;margin:6px 0 0;font-size:13px"></p>`,
+    () => {
+      const v = s => +($(s).value || 0), r = nm => (document.querySelector(`input[name="${nm}"]:checked`) || {}).value;
+      p.leaves = +r('plL') === 2 ? 2 : 1; p.mesh = r('plM') === 'black' ? 'black' : 'grey'; p.sp = +r('plS') === 300 ? 300 : 250;
+      it.W = v('#plW'); it.H = v('#plH'); it.qty = Math.max(1, v('#plQ') || 1); it.name = $('#plN').value.trim(); it.shade = $('#plSh').value; if (typeof syncColor === 'function') syncColor(it);
+      const w = pliseWarn(it); if (w.length) { $('#plWarn').textContent = '⚠ ' + w.join(' · '); return false; }
+      if (!it.num) it.num = nextNum(it); onOk(it);
+    });
+  const chk = () => { const t = Object.assign({}, it, { W: +$('#plW').value, H: +$('#plH').value, plise: { leaves: +((document.querySelector('input[name="plL"]:checked') || {}).value) === 2 ? 2 : 1 } }); $('#plWarn').textContent = pliseWarn(t).length ? '⚠ ' + pliseWarn(t).join(' · ') : ''; };
+  document.querySelectorAll('#dlg input').forEach(e => e.addEventListener('input', chk)); chk();
+}
 function skyDialog(base, onOk) {
   const it = Object.assign(blankItem(), base || {}), edit = !!(base && base.id); defShade(it, base);
   const skNum = it.num || nextNum(Object.assign({}, it, { sky: it.sky || {} }));
@@ -2625,7 +2697,7 @@ function renderDesign() {
   if (!P.items.length) {
     $('#ribbon').innerHTML = designRibbon(false);
     $('#main').innerHTML = `<div class="dz"><div class="lh"><b>قائمة المواد</b></div><div class="tb2"></div><div class="list"></div><div class="fig" id="fig"><div class="hintbar" style="left:50%;top:45%;bottom:auto;transform:translateX(-50%);font-size:14px">اضغط «مستطيل» من الشريط فوق عشان تضيف أول مادة</div></div><div class="sbar"></div></div>`;
-    document.querySelectorAll('#ribbon [data-tool]').forEach(b => b.onclick = () => { if (b.dataset.tool === 'rect') newItemFlow(); else if (b.dataset.tool === 'sky') skyDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'imp') $('#fIwd').click(); });
+    document.querySelectorAll('#ribbon [data-tool]').forEach(b => b.onclick = () => { if (b.dataset.tool === 'rect') newItemFlow(); else if (b.dataset.tool === 'sky') skyDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'plise') pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'imp') $('#fIwd').click(); });
     return;
   }
   if (!P.items[cur]) cur = 0;
@@ -2759,7 +2831,7 @@ const fcNo = x => x ? String(x.num || (numPfx(x) ? '' : P.items.indexOf(x) + 1))
 // ======================= مخطط البيت: a scanned 2D house plan with every drawing placed at its place, to scale =======================
 let plArm = null, plSel = null, plCal = null; /* plArm: {k:'i'|'p', id} waiting for a click on the plan · plCal: calibration points being picked */
 const plList = () => (P.plans = Array.isArray(P.plans) ? P.plans : []);
-const plItems = () => P.items.filter(x => !x.hold && !x.sky);
+const plItems = () => P.items.filter(x => !x.hold && !x.sky && !x.plise);
 const plS = F => (F.w / 16000) * (+F.k || 1); /* no calibration: the plan width is taken as ~16 m and «حجم الرسومات» scales every drawing together */
 const plWmm = pin => { if (pin.k === 'p') { const d = pdList().find(z => z.id === pin.id); return d ? +d.wd || 900 : 0; } const it = P.items.find(z => z.id === pin.id); return it ? +it.W || 0 : 0; };
 const plLabel = pin => { if (pin.k === 'p') { const d = pdList().find(z => z.id === pin.id); return d ? 'PD-' + d.no : '?'; } return fcNo(P.items.find(z => z.id === pin.id)) || '?'; };
@@ -3402,7 +3474,7 @@ function bindDesign(it) {
     if (ev.shiftKey) { const a = Math.min(cur, +e.dataset.i), b = Math.max(cur, +e.dataset.i); multiSel = new Set(P.items.slice(a, b + 1).map(y => y.id)); return render(); }
     multiSel.clear(); cur = +e.dataset.i; selC = null; selM = null; render();
   });
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { cur = +b.dataset.go; const x = P.items[cur]; render(); (x.sky ? skyDialog : x.shape && x.shape.type ? shapeDialog : itemDialog)(x, n => { const nW = n.W, nH = n.H; snap(x); n.W = x.W; n.H = x.H; Object.assign(x, n); resize(x, nW, nH); upd(); }); });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { cur = +b.dataset.go; const x = P.items[cur]; render(); (x.sky ? skyDialog : x.plise ? pliseDialog : x.shape && x.shape.type ? shapeDialog : itemDialog)(x, n => { const nW = n.W, nH = n.H; snap(x); n.W = x.W; n.H = x.H; Object.assign(x, n); resize(x, nW, nH); upd(); }); });
   document.querySelectorAll('#ribbon [data-tool]').forEach(b => b.onclick = () => {
     armedClick = false; const k = b.dataset.tool;
     if (k === 'rect') return newItemFlow();
@@ -3418,6 +3490,7 @@ function bindDesign(it) {
     if (k === 'foldSet') return foldDialog(it);
     if (k === 'foldDed') return foldDedDialog();
     if (k === 'skyTop' || k === 'sky3d') { view.sky3d = k === 'sky3d' ? 1 : 0; store.set('amkan.view', view); return render(); }
+    if (k === 'plise') return pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'sky' || k === 'skyEdit') { const last = P.items[cur] || {}; return skyDialog(k === 'skyEdit' ? it : { color: last.color, glass: last.glass }, n => { if (k === 'skyEdit') { snap(it); Object.assign(it, n); } else { P.items.push(n); cur = P.items.length - 1; } selC = null; selM = null; tool = 'sel'; save(); render(); }); }
     if (k === 'box') { const last = P.items[cur] || {}; return itemDialog({ sys: last.sys, color: last.color, glass: last.glass, W: 600, H: 800, box: { depth: 250, back: true }, name: 'صندوق' }, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); }); }
     if (k === 'corner') return cornerDialog(null);
@@ -3725,9 +3798,10 @@ function bindMoneyTools(id) {
   if (!can('discount')) document.querySelectorAll(`#${id}Oh,#${id}Tax,#${id}More`).forEach(e => e.disabled = true);
 }
 // quantities by kind for the quotation/contract: windows and doors as a total, the rest with their sizes
-const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت']];
+const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت'], ['plise', 'منخل بليسيه', 'منخل']];
 function itemCat(it) {
   if (it.sky) return 'sky';
+  if (it.plise) return 'plise';
   const t = (lib.sys[it.sys] || {}).type;
   if (t === 'CurtainWall') return 'cw'; if (t === 'Folding') return 'fold'; if (t === 'Frameless') return 'fl'; if (t === 'Pipes') return 'pipe';
   let slide = t === 'TwoRailSliding', door = false;
@@ -4507,7 +4581,7 @@ function projTotals() {
     const b = byCat[ck] = byCat[ck] || { m2: 0, n: 0 }; b.m2 += a; b.n += +it.qty; sale += r.sale.total * it.qty; glass += r.glass.reduce((a, g) => a + g.area, 0) * it.qty; prof += r.pieces.filter(p => lib.prof[p.prof].type !== 'Gasket').reduce((a, p) => a + p.len * p.n / 1000, 0) * it.qty; }
   return { glass, prof, sale, n, m2, byCat };
 }
-const M2_CAT = [['win', 'الشبابيك'], ['door', 'الأبواب'], ['slide', 'السحاب'], ['cw', 'الكيرتن وول'], ['fold', 'الفولدنج'], ['fl', 'الفريم ليس'], ['sky', 'السكاي لايت'], ['pipe', 'البايبات'], ['box', 'الصناديق']];
+const M2_CAT = [['win', 'الشبابيك'], ['door', 'الأبواب'], ['slide', 'السحاب'], ['cw', 'الكيرتن وول'], ['fold', 'الفولدنج'], ['fl', 'الفريم ليس'], ['sky', 'السكاي لايت'], ['plise', 'منخل بليسيه'], ['pipe', 'البايبات'], ['box', 'الصناديق']];
 const STATUS = ['طلب تسعير', 'عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي', 'خسرنا العميل'];
 const LOST = 'خسرنا العميل', LOST_WHY = ['السعر غالي', 'المنافس أرخص', 'وقت التنفيذ طويل', 'العميل أجّل المشروع', 'ما رد علينا', 'التصميم أو النظام ما عجبه', 'سبب ثاني'];
 // open quotations to chase: still «طلب تسعير», drawn, and their follow-up day has come (or a week has passed since the last touch when no day was set)
@@ -5226,7 +5300,7 @@ function renderErp() {
 }
 // ======================= قواعد أسعار البيع: every fixed sale rule on one page for the manager — with defaults, reset, and who changed what =======================
 // a signed contract keeps the rules of the day it was signed (contract.saleRules), so a price change here never moves a signed price
-const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin'];
+const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise'];
 const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); return o; };
 const SR_SALE_X = [['x:x24', 'قفل باب ثلاثي (زيادة على سعر الباب)'], ['x:x9', 'مسكة عادية مع مفتاح'], ['x:x10', 'مسكة مربعة'], ['x:x11', 'مسكة مربعة مع مفتاح'], ['x:x7', 'دفاش خارجي'], ['x:x8', 'دفاش داخلي'], ['x:x22', 'دفاش مخفي'], ['x:x25', 'قفل مركزي — لكل درفة باب'], ['x:x27', 'مسكة مركزية — لكل درفة شباك'], ['x:x23', 'قفل لسان عادي'], ['glass:10mm سيكوريت مفرد', 'زجاج 10 ملم سيكوريت مفرد (د.ك / م²)']];
 function srRules() { /* [group, id, label, unit, default, read, write] */
@@ -5260,6 +5334,16 @@ function srFreezeContracts() { /* contracts signed before this page existed get 
 // custom sale items the manager adds himself (overrides.extras with custom:1) — counted by hand on an item, or automatically per m² / metre / leaf
 const SR_RULES = [['manual', 'البياع يضيفه على المادة بالعدد'], ['item', 'تلقائي — لكل مادة'], ['area', 'تلقائي — لكل م² من المادة'], ['perim', 'تلقائي — لكل متر من محيط المادة'], ['glass', 'تلقائي — لكل م² زجاج'], ['door', 'تلقائي — لكل درفة باب'], ['sash', 'تلقائي — لكل درفة شباك']];
 const srCustom = () => (overrides.extras || []).filter(x => x.custom);
+// pleated screen (منخل بليسيه Junior): what each part costs, and how it sells
+const PLISE_F = [['kasa', 'فريم F1', 'د.ك / م'], ['kanat', 'درفة F2', 'د.ك / م'], ['mesh', 'تول بليسيه 19 ملم', 'د.ك / م²'], ['cord', 'حبل', 'د.ك / م'], ['tape', 'شريط تحت', 'د.ك / م'], ['magnet', 'مغناطيس (الدبل)', 'د.ك / م'], ['set', 'سِت إكسسوار', 'د.ك / درفة']];
+function srPliseHtml() { const c = pliseCfg(), inp = (k, v) => `<input data-plc="${k}" type="number" step="any" min="0" value="${+v || ''}" placeholder="0" style="width:90px">`;
+  return `<section class="card" style="margin-bottom:12px"><h3 style="margin:0 0 4px">🪟 منخل بليسيه (Junior)</h3><p class="hint" style="margin:0 0 8px">التكلفة تنحسب من القطع تحت، والبيع بالمتر المربع (العرض × الارتفاع) مع أقل سعر للقطعة. المشاريع المعقودة ما تتأثر.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px">${PLISE_F.map(([k, t, u]) => `<label style="margin:0;display:flex;justify-content:space-between;align-items:center;gap:6px;color:inherit">${t} <span>${inp(k, c[k])} <small class="hint">${u}</small></span></label>`).join('')}</div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)"><label style="margin:0;color:inherit;font-weight:700">سعر البيع ${inp('rate', c.rate)} <small class="hint">د.ك / م²</small></label><label style="margin:0;color:inherit;font-weight:700">أقل سعر للقطعة ${inp('min', c.min)} <small class="hint">د.ك</small></label></div></section>`; }
+function srPliseBind() { document.querySelectorAll('[data-plc]').forEach(e => e.onchange = () => { const k = e.dataset.plc, v = e.value.trim(), old = (overrides.plise || {})[k];
+  overrides.plise = Object.assign({}, overrides.plise); if (v === '' || +v < 0) delete overrides.plise[k]; else overrides.plise[k] = +v;
+  overrides.saleLog = (overrides.saleLog || []).concat([{ t: Date.now(), by: ME ? ME.name || ME.username : '', id: 'plise:' + k, label: 'بليسيه — ' + ((PLISE_F.find(x => x[0] === k) || [, k === 'rate' ? 'سعر البيع' : 'أقل سعر'])[1]), from: old ?? null, to: overrides.plise[k] ?? null }]).slice(-300);
+  store.set('amkan.over', overrides); amkToast('انحفظ', 'ok'); }); }
 function srCustomHtml() {
   const L3 = srCustom(), rl = k => (SR_RULES.find(r => r[0] === k) || [, k])[1];
   return `<section class="card" style="margin-bottom:12px"><h3 style="margin:0 0 4px">➕ إضافات خاصة (تضيفها انت)</h3><p class="hint" style="margin:0 0 8px">أي شي ثاني تبي تبيعه وما له مكان بالبرنامج: تكتب اسمه وسعر بيعه وشلون ينحسب. «بالعدد» = البياع يضيفه بنفسه على المادة من «تعديل المادة». «تلقائي» = ينضاف على كل مادة ينطبق عليها.</p>
@@ -5292,6 +5376,7 @@ function renderSaleRules() {
     <p class="hint" style="margin:0 0 12px">الأسعار الثابتة اللي يحسب منها البرنامج سعر البيع. أي تغيير هني يطبق على <b>كل المشاريع اللي ما صارت عقد</b> على طول. <b>المشاريع المعقودة ما تتأثر</b> — كل عقد محتفظ بالأسعار اللي انوقّع عليها.${frozen ? ` (ثبّتت أسعار ${frozen} عقد قديم الحين.)` : ''} الخانة الفاضية = يرجع للسعر الأصلي.</p>
     ${groups.map(g => `<section class="card" style="margin-bottom:12px"><h3 style="margin:0 0 8px">${esc(g)}</h3><table class="plist" style="font-size:13px"><thead><tr><th>القاعدة</th><th>السعر الحالي</th><th>الأصلي</th><th>آخر تغيير</th><th></th></tr></thead><tbody>${R.filter(r => r[0] === g).map(r => { const v = r[5](), l = lastOf(r[1]), ch = v != null && v !== r[4];
       return `<tr style="${ch ? 'background:#fff8e6' : ''}"><td>${esc(r[2])}</td><td style="white-space:nowrap"><input data-sr="${esc(r[1])}" type="number" step="any" min="0" value="${v ?? ''}" placeholder="${r[4]}" style="width:90px"> <small class="hint">${esc(r[3])}</small></td><td class="n">${r[4]}</td><td><small class="hint">${l ? esc(l.by) + ' · ' + new Date(l.t).toLocaleDateString('en-GB') : '—'}</small></td><td>${ch ? `<button type="button" data-srr="${esc(r[1])}" title="رجوع للسعر الأصلي">↺</button>` : ''}</td></tr>`; }).join('')}</tbody></table></section>`).join('')}
+    ${srPliseHtml()}
     ${srCustomHtml()}
     <section class="card"><h3 style="margin:0 0 8px">📜 سجل التغييرات</h3>${log.length ? `<table class="plist" style="font-size:12.5px"><thead><tr><th>الوقت</th><th>منو</th><th>القاعدة</th><th>من</th><th>إلى</th></tr></thead><tbody>${log.slice(0, 100).map(x => `<tr><td dir="ltr" style="white-space:nowrap">${new Date(x.t).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(x.by)}</td><td>${esc(x.label)}</td><td class="n">${x.from ?? '(الأصلي)'}</td><td class="n"><b>${x.to ?? '(الأصلي)'}</b></td></tr>`).join('')}</tbody></table>` : '<p class="hint">ما في تغييرات للحين.</p>'}</section></div></div>`;
   const byId = id => R.find(r => r[1] === id);
@@ -5302,7 +5387,7 @@ function renderSaleRules() {
     store.set('amkan.over', overrides); try { DASH_NET && Object.keys(DASH_NET).forEach(k => delete DASH_NET[k]); } catch (e) {} amkToast(`انحفظ: ${r[2]} = ${nv ?? 'الأصلي (' + r[4] + ')'}`, 'ok'); render(); };
   document.querySelectorAll('[data-sr]').forEach(e => e.onchange = () => { const r = byId(e.dataset.sr), v = e.value.trim(); apply(r, v === '' ? null : +pinNorm(v)); });
   document.querySelectorAll('[data-srr]').forEach(b => b.onclick = () => { const r = byId(b.dataset.srr); apply(r, null); });
-  srCustomBind();
+  srCustomBind(); srPliseBind();
 }
 function renderSettings() {
   const g = [];
