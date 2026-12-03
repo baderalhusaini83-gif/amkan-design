@@ -66,7 +66,7 @@ function ssoUser(d) { // find or create the local user that mirrors a Django acc
   const all = users(), ext = 'dj:' + d.id; let u = all.find(x => x.ext === ext) || all.find(x => !x.ext && x.username === String(d.username));
   const role = DJ_ROLE[String(d.role || '').toLowerCase()] || (d.is_superuser ? 'admin' : 'sales');
   if (!u) { u = { id: 'u' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), perms: {} }; all.push(u); }
-  Object.assign(u, { ext, username: String(d.username), name: d.name || d.username, role, sso: 1 }); saveUsers(all); return u;
+  Object.assign(u, { ext, username: String(d.username), name: d.name || d.username, role, sso: 1, perms: d.perms && typeof d.perms === 'object' ? d.perms : (u.perms || {}) }); saveUsers(all); return u; // department and permissions come from the sales system's «صلاحيات التصميم» page
 }
 const fails = {}; // failed logins per address and per user name (a 4-digit PIN needs this lock)
 const pinOk = v => /^\d{4}$/.test(String(v || ''));
@@ -183,7 +183,7 @@ async function apiRoute(req, res, route) {
   { const tk = (req.headers.authorization || '').slice(7), ss = sessions[tk]; // signed out of / disabled in the sales system → out here too (checked every 5 minutes)
     if (ss && ss.sso && Date.now() - (ss.chk || 0) > 5 * 60 * 1000) { const r = await djCall(req, 'me/');
       if (r && r.status !== 502 && (r.status !== 200 || !r.json || r.json.is_active === false || 'dj:' + r.json.id !== me.ext)) { delete sessions[tk]; writeJSON(SESS_F, sessions); return send(res, 401, { error: 'سجل دخول من جديد' }); }
-      ss.chk = Date.now(); } }
+      ssoUser(r.json); ss.chk = Date.now(); } } // a change made on the sales system's permissions page reaches here within 5 minutes
   // customers and contracts from the sales system — Django applies its own permissions to the forwarded cookie
   if (route === 'dj/customers' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams.get('q') || ''; const r = await djCall(req, 'customers/?q=' + encodeURIComponent(q)); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
   m0 = /^dj\/customers\/([^/]+)$/.exec(route);
@@ -329,6 +329,7 @@ async function apiRoute(req, res, route) {
   if (route === 'people' && req.method === 'GET') return send(res, 200, { people: users().map(u => ({ id: u.id, name: u.name, username: u.username, role: u.role })) }); // names only, for sharing a project
   if (route === 'users' && req.method === 'GET') { if (!can(me, 'users')) return send(res, 403, { error: 'للمدير بس' }); return send(res, 200, { users: users().map(pub) }); }
   m = /^users\/(.+)$/.exec(route);
+  if (m && DJ_ON && req.method !== 'GET') return send(res, 409, { error: 'المستخدمين والصلاحيات من نظام المبيعات ← صلاحيات التصميم', link: '/amkan/perms/' });
   if (m) {
     if (!can(me, 'users')) return send(res, 403, { error: 'للمدير بس' });
     const id = safeId(decodeURIComponent(m[1])); if (!id) return send(res, 400, { error: 'رقم مستخدم غلط' });
