@@ -5139,6 +5139,10 @@ function doPrint() {
 function printDoc(html, name) { /* a print page of its own: a new window when allowed, otherwise (inside Claude) a print file to open */
   let framed = true; try { framed = window.self !== window.top; } catch (e) {}
   if (!framed) { const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); return; } }
+  if (!DL) { /* inside the sales system (an iframe): print through a hidden frame on this page — no download or popup needed */
+    try { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+      f.srcdoc = html.replace(/<script>setTimeout\(\(\)=>print\(\),\d+\)<\/script>/, ''); document.body.appendChild(f);
+      f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { deliverPrint(html, name); } setTimeout(() => f.remove(), 60000); }, 600); return; } catch (e) {} }
   deliverPrint(html.replace(/<script>setTimeout\(\(\)=>print\(\),\d+\)<\/script>/, '<script>window.onload=()=>setTimeout(()=>window.print(),500)<\/script>'), (name || 'امكان-طباعة').replace(/[\\/:*?"<>|]/g, '') + '.html');
 }
 function deliverPrint(html, name) {
@@ -5149,7 +5153,7 @@ function deliverPrint(html, name) {
       <p style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0"><button type="button" id="pdSave" style="padding:8px 16px;font-weight:700">⬇ تنزيل ملف الطباعة</button>
       <a id="pdOpen" href="${url}" target="_blank" rel="noopener" style="padding:8px 16px;border:1px solid #9aa;border-radius:4px;text-decoration:none">فتح الملف بنافذة جديدة</a></p>
       <p class="hint" style="font-size:12px">${esc(why || '')}</p>`);
-    $('#pdSave').onclick = () => { if (DL) DL.save({ filename: name, data: blob }).then(ok, e => { if (!e || e.name !== 'AbortError') $('#pdSave').textContent = 'ما زبط — جرب "فتح الملف بنافذة جديدة"'; }); else $('#pdOpen').click(); };
+    $('#pdSave').onclick = () => { if (DL) DL.save({ filename: name, data: blob }).then(ok, e => { if (!e || e.name !== 'AbortError') $('#pdSave').textContent = 'ما زبط — جرب "فتح الملف بنافذة جديدة"'; }); else { const l = document.createElement('a'); l.href = url; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(ok, 300); } };
   };
   if (DL) { DL.save({ filename: name, data: blob }).then(ok, e => { if (e && e.name === 'AbortError') return; fallback(e && (e.code || e.message)); }); return; }
   fallback('');
