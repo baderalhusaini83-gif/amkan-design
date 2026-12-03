@@ -835,11 +835,11 @@ function iwSale(it, r, oh) {
   for (const p of r.pieces || []) { if (!(+p.unit > 0)) { pr += +p.cost || 0; continue; } const mt = (+p.cost || 0) / +p.unit, pt = lib.part(p.prof, p.color || it.color), raw = pt ? ((L.parts || []).find(x => x.id === pt.id) || pt).price : p.unit; pr += mt * (+raw || 0); m += mt; }
   for (const c of r.conn || []) { if (/^pc:/.test(c.sk || '')) cj += (+c.n || 0) * iwCorner(); else ac += (+c.n || 0) * (+c.price || 0); }
   for (const g of r.glass || []) { const gg = (L.glasses || []).find(x => x.name === g.name), raw = gg && !gg._alias ? +gg.price : lib.glassPrice(g.name); gl += (+g.charged || +g.area || 0) * (+raw || 0); }
-  for (const a of r.acc || []) ac += (+a.n || 1) * (a.iw != null ? +a.iw : +a.price || 0);
+  let xs = 0; for (const a of r.acc || []) { const S = /^x:/.test(a.sk || '') ? saleOf(a.sk) : null; if (S != null) xs += (+a.n || 1) * S; /* our own extras (closers, central lock, keyed handle…): at their sale price */ else ac += (+a.n || 1) * (a.iw != null ? +a.iw : +a.price || 0); }
   let gs = 0; for (const g of r.iwGas || []) { const pt = lib.part(g.prof, it.color), raw = pt ? ((L.parts || []).find(x => x.id === pt.id) || pt).price : 0; gs += g.m * iwGasF() * (+raw || 0); } // gaskets: by the metre, priced like aluminium
   const P2 = (pr + cj + gs + m * iwMeter()) * (1 + (+oh.profile || 0) / 100), G2 = gl * (1 + (+oh.glass || 0) / 100), A2 = ac * (1 + (+oh.acc || 0) / 100);
   r.iw = { meters: m, profile: pr, corners: cj, gaskets: gs, perMetre: m * iwMeter(), glass: gl, acc: ac };
-  return { profile: P2, glass: G2, acc: A2, total: P2 + G2 + A2 };
+  return { profile: P2, glass: G2, acc: A2 + xs, total: P2 + G2 + A2 + xs };
 }
 const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
   if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r); }
@@ -5204,7 +5204,7 @@ function bindActs() {
     if (a === 'logout') return USERS.logout();
     if (a === 'print') return doPrint();
     if (a === 'quote' && P && priceMode() === 'iwin' && can('prices') && canEditP(P)) { printView = 'quote'; P.ohOk = 0; return render(); } // like iWinDoor: every time «عرض السعر» is pressed, the price table is picked first
-    if (['req', 'quote', 'shapes', 'contract', 'compare', 'letters', 'gApp', 'gReq', 'ioApp', 'flHoles'].includes(a)) { printView = a; return render(); }
+    if (['req', 'quote', 'draft', 'shapes', 'contract', 'compare', 'letters', 'gApp', 'gReq', 'ioApp', 'flHoles'].includes(a)) { printView = a; return render(); }
     if (a === 'lt_chg' || a === 'lt_wait') { printView = 'letters'; letterNew(a === 'lt_chg' ? 'chg' : 'wait'); return render(); }
     if (a === 'cut' || a === 'glass' || a === 'po') { storeView = a; if (a === 'po') { poView = 'table'; poOnly = ''; } return render(); }
     if (PO_GRP[a]) { storeView = 'po'; poView = 'sheets'; poOnly = PO_GRP[a]; poCol = ''; poRec = ''; return render(); }
@@ -5246,7 +5246,7 @@ function projectDialog(isNew) {
   winDlg(isNew ? 'المشروع الجديد' : 'تعديل المشروع',
     (SRV.sso && SRV.ssoUser ? `<div style="border:1px solid #90caf9;background:#e3f2fd;border-radius:6px;padding:8px 10px;margin-bottom:8px"><b>📇 العميل من نظام المبيعات</b>${p.dj ? ` <small class="hint">— مربوط (رقم ${esc(String(p.dj.customer_id))})</small>` : ''}<div style="display:flex;gap:6px;margin-top:6px"><input id="djQ" placeholder="ابحث بالاسم أو الجوال أو الرقم المدني أو رقم العقد" style="flex:1"><button type="button" id="djGo">بحث</button></div><div id="djR" style="max-height:180px;overflow:auto"></div></div>` : '') +
     fr('رقم المشروع', inp('number', 's'), 'رقم المشروع يتولد تلقائياً وتقدر تغيره') + fr('اسم المشروع', inp('name')) + fr('اسم العميل الثلاثي *', inp('client'), 'إجباري: 3 أسماء على الأقل') + fr('الاسم بالإنجليزي', inp('nameEn'), 'Customer name in English — يطلع بالطباعة الإنجليزية وطلبات الشراء') + fr('رقم ملف العميل', can('fileNo') ? inp('fileNo', 's') : inp('fileNo', 's').replace('<input', '<input disabled'), 'يسجله قسم التصميم. لازم قبل «تصميم نهائي»') + '<hr>' +
-    fr('الهاتف', inp('phone', 's', 'tel')) + fr('الجوال *', inp('mobile', 's', 'tel'), 'إجباري: رقم تلفون واحد على الأقل (الجوال أو الهاتف)') + fr('الرقم الآلي (رقم المرجع) *', inp('paci', 's'), 'إجباري: الرقم الآلي للعنوان (PACI)') + fr('الرقم المدني *', inp('civil', 's'), 'إجباري: 12 رقم — يطلع بالعقد وعرض البنك') + [['addrArea', 'المنطقة *'], ['addrBlock', 'القطعة *'], ['addrStreet', 'الشارع *'], ['addrAve', 'الجادة'], ['addrHouse', 'المنزل *']].map(([k, t]) => fr(t, `<input data-pf="${k}" data-addr="${k}" class="${k === 'addrArea' ? '' : 's'}" value="${esc(p[k] || (k === 'addrArea' && !p.addrBlock ? p.address || '' : ''))}">`, k === 'addrArea' ? 'عنوان المشروع: المنطقة والقطعة والشارع والمنزل إجبارية، والجادة اختيارية' : '')).join('') +
+    fr('الهاتف', inp('phone', 's', 'tel')) + fr('الجوال *', inp('mobile', 's', 'tel'), 'إجباري: رقم تلفون واحد على الأقل (الجوال أو الهاتف)') + fr('الرقم الآلي (رقم المرجع) *', inp('paci', 's'), 'إجباري: الرقم الآلي للعنوان (PACI)') + fr('الرقم المدني', inp('civil', 's'), 'اختياري حالياً: 12 رقم — يطلع بالعقد وعرض البنك') + [['addrArea', 'المنطقة *'], ['addrBlock', 'القطعة *'], ['addrStreet', 'الشارع *'], ['addrAve', 'الجادة'], ['addrHouse', 'المنزل *']].map(([k, t]) => fr(t, `<input data-pf="${k}" data-addr="${k}" class="${k === 'addrArea' ? '' : 's'}" value="${esc(p[k] || (k === 'addrArea' && !p.addrBlock ? p.address || '' : ''))}">`, k === 'addrArea' ? 'عنوان المشروع: المنطقة والقطعة والشارع والمنزل إجبارية، والجادة اختيارية' : '')).join('') +
     fr('عنوان السكن', `<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="hmSame" ${p.homeSame === false ? '' : 'checked'}>نفس عنوان المشروع</label>`) +
     `<div id="hmBox" style="${p.homeSame === false ? '' : 'display:none'}">` + [['homeArea', 'منطقة السكن *'], ['homeBlock', 'القطعة *'], ['homeStreet', 'الشارع *'], ['homeAve', 'الجادة'], ['homeHouse', 'المنزل *']].map(([k, t]) => fr(t, `<input data-pf="${k}" class="${k === 'homeArea' ? '' : 's'}" value="${esc(p[k] || '')}">`)).join('') + '</div>' +
     '<div id="cliMem"></div>' + fr('الشرح', `<textarea data-pf="desc" rows="3">${esc(p.desc || '')}</textarea>`) + '<hr>' +
@@ -5260,7 +5260,7 @@ function projectDialog(isNew) {
       const F = k => $(`#dlg [data-pf="${k}"]`), miss = ['addrArea', 'addrBlock', 'addrStreet', 'addrHouse', 'paci'].map(F).filter(e => !e.value.trim());
       if (F('client').value.trim().split(/\s+/).filter(Boolean).length < 3) miss.unshift(F('client'));
       if (!F('mobile').value.trim() && !F('phone').value.trim()) miss.push(F('mobile'), F('phone'));
-      if (!/^\d{12}$/.test(pinNorm(F('civil').value).replace(/\s/g, ''))) miss.push(F('civil')); // Kuwaiti civil ID: 12 digits
+      { const cv = pinNorm(F('civil').value).replace(/\s/g, ''); if (cv && !/^\d{12}$/.test(cv)) miss.push(F('civil')); } // Kuwaiti civil ID: optional for now, but 12 digits when typed
       if (!$('#hmSame').checked) ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].map(F).filter(e => !e.value.trim()).forEach(e => miss.push(e));
       document.querySelectorAll('#dlg [data-pf]').forEach(e => e.style.outline = ''); if (miss.length) { miss.forEach(e => e.style.outline = '2px solid #d32f2f'); miss[0].focus(); return false; }
       if (st !== (p.status || STATUS[0]) && NEED_FILE.includes(st) && !NEED_FILE.includes(p.status) && !can('finalDesign')) { winDlg('الصلاحيات', '<p>ما عندك صلاحية اعتماد «تصميم نهائي». كلم المدير.</p>'); return false; }
@@ -5784,23 +5784,63 @@ function rebindRequest() {
 }
 // like iWinDoor's «طلب تسعير»: before a project's prices are shown or its quotation / contract is printed, its price table is picked once
 function ohGate() {
-  if (priceMode() !== 'iwin' || !P || P.ohOk || !canEditP(P) || !['quote', 'contract', 'compare'].includes(printView) || !can('prices')) return false;
+  if (priceMode() !== 'iwin' || !P || P.ohOk || !canEditP(P) || !['quote', 'contract', 'compare', 'draft'].includes(printView) || !can('prices')) return false;
   const cur = Math.max(0, L.overheads.findIndex(o => o.name === (P.oh || {}).name)), want = printView;
   winDlg('اختار جدول السعر', `<p class="hint" style="margin:0 0 8px">قبل لا يطلع السعر أو ينطبع عرض السعر، حدد جدول السعر لهالمشروع (مثل «طلب تسعير» في iWinDoor). السعر = كل مادة بسعرها × نسبة الجدول.</p>
     <table class="stack"><thead><tr><th></th><th>الجدول</th><th>البروفيل</th><th>الزجاج</th><th>الإكسسوار</th></tr></thead><tbody>${L.overheads.map((o, i) => `<tr><td><input type="radio" name="ohG" value="${i}" ${i === cur ? 'checked' : ''}></td><td>${esc(o.name)}</td><td>${o.profile}%</td><td>${o.glass}%</td><td>${o.acc}%</td></tr>`).join('')}</tbody></table>`,
     () => { const i = +((document.querySelector('[name=ohG]:checked') || {}).value || 0), o = L.overheads[i]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; P.ohOk = Date.now(); printView = want; save(); render(); });
   return true;
 }
+// مسودة التسعير: the whole project summed up by kind (m², price, price per m², sashes) with the extras on their own lines — for the manager to approve the sales price without opening the drawings
+const DRAFT_X = [['closer', 'الدفاشات', /^x:x(7|8|22)$/], ['central', 'القفل المركزي (أبواب)', /^x:x25$/], ['cHandle', 'المسكة المركزية (شبابيك)', /^x:x27$/]];
+function draftData() {
+  const cats = {}, xs = {}, sky = [], lv = { m2: 0, total: 0, n: 0 }; let sub = 0;
+  for (const it of activeItems()) {
+    const r = priced(it), q = +it.qty || 1, u = Math.round(r.sale.total), c = itemCat(it), m2 = (+it.W || 0) * (+it.H || 0) / 1e6; let extra = 0; sub += u * q;
+    const oh = P.oh || {};
+    for (const a of r.acc || []) { const k = DRAFT_X.find(z => z[2].test(a.sk || '')); if (k) { const S = saleOf(a.sk), v = (+a.n || 1) * (S != null ? S : (+a.price || 0) * (1 + (+oh.acc || 0) / 100)); const o = xs[k[0]] = xs[k[0]] || { name: k[1], n: 0, total: 0 }; o.n += (+a.n || 1) * q; o.total += v * q; extra += v; } }
+    const tt = (r.acc || []).filter(a => /Tilt\s*&\s*Turn|TiltTurn/i.test(a.name || '')); if (tt.length) { const v = tt.reduce((t, a) => t + (+a.n || 1) * (a.iw != null ? +a.iw : +a.price || 0), 0) * (1 + (+oh.acc || 0) / 100); const o = xs.dbl = xs.dbl || { name: 'دبل أكشن (طقم القلاب والفتح)', n: 0, total: 0 }; o.n += tt.reduce((t, a) => t + (+a.n || 1), 0) * q; o.total += v * q; extra += v; }
+    for (const ln of (r.conn || []).filter(x => x.sk === 'cwp:fillLouver')) { const v = (+ln.n || 0) * (+r.dummyRate || 0); lv.m2 += (+ln.n || 0) * q; lv.total += v * q; lv.n += q; extra += v; }
+    if (c === 'sky') { const sp = r.skyP || skyPrice(it.sky); sky.push({ it, q, type: (SKY_T.find(x => x[0] === (it.sky.poly ? 'poly' : it.sky.type)) || [, ''])[1], m2: sp.area, rate: sp.rate, total: u, low: sp.low }); }
+    const o = cats[c] = cats[c] || { n: 0, m2: 0, total: 0, leaves: 0 }; o.n += q; o.m2 += (c === 'sky' ? (r.skyP || {}).area || m2 : m2) * q; o.total += (u - extra) * q;
+    o.leaves += (c === 'fold' ? +((it.tree || {}).n) || 0 : (r.cells || []).filter(x => x.t === 'wing' && !x.passive || x.t === 'slide').length) * q;
+  }
+  return { cats, xs, sky, lv, sub };
+}
+function renderDraft() {
+  const d = draftData(), q = quoteCalc(), dt = new Date().toLocaleDateString('en-GB'), rate = (t, m) => m > 0 ? kdw(t / m) : '—';
+  const rows = ITEM_CATS.filter(([c]) => d.cats[c]).map(([c, name, unit]) => { const o = d.cats[c]; return `<tr><td><b>${name}</b></td><td class="n">${o.n} ${unit}</td><td class="n">${o.leaves && ['win', 'door', 'slide', 'fold'].includes(c) ? o.leaves : '—'}</td><td class="n">${o.m2.toFixed(2)}</td><td class="n"><b>${kdw(o.total)}</b></td><td class="n">${rate(o.total, o.m2)}</td></tr>`; });
+  if (d.lv.n) rows.push(`<tr><td><b>اللوفر</b></td><td class="n">${d.lv.n} مادة</td><td class="n">—</td><td class="n">${d.lv.m2.toFixed(2)}</td><td class="n"><b>${kdw(d.lv.total)}</b></td><td class="n">${rate(d.lv.total, d.lv.m2)}</td></tr>`);
+  const xr = Object.values(d.xs).map(o => `<tr><td><b>${esc(o.name)}</b></td><td class="n">${o.n}</td><td class="n">${kdw(o.total / Math.max(1, o.n))}</td><td class="n"><b>${kdw(o.total)}</b></td></tr>`).join('');
+  const sr = d.sky.map(x => `<tr><td><b>${esc(inum(x.it))}</b> ${esc(x.type)}</td><td class="n">${x.q}</td><td class="n">${x.m2.toFixed(2)}</td><td class="n">${x.low ? 'حد أدنى' : kdw(x.rate)}</td><td class="n"><b>${kdw(x.total * x.q)}</b></td></tr>`).join('');
+  const canD = can('discount') && canEditP(P);
+  $('#main').innerHTML = `<style>.drpg{width:min(100%,794px);margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:24px 32px;font:13px/1.6 Tahoma,Arial,sans-serif;direction:rtl}
+    .drpg h1{text-align:center;font-size:19px;color:#1f3d99;margin:4px 0 2px}.drpg .sb{text-align:center;color:#555;margin-bottom:10px}.drpg table{width:100%;border-collapse:collapse;margin:6px 0 12px}.drpg th{background:#1f3d99;color:#fff;padding:5px 6px;font-size:12px}.drpg td{border:1px solid #d5d9e0;padding:5px 6px}.drpg td.n{text-align:center;direction:ltr}
+    .drpg h2{font-size:14px;color:#1f3d99;border-bottom:2px solid #1f3d99;margin:12px 0 4px;padding-bottom:2px}.drpg .tot td{background:#f3f6fb;font-weight:700}.drsig{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:26px}.drsig div{border-top:1px solid #333;padding-top:4px;text-align:center}
+    @media print{.drpg{box-shadow:none;margin:0;width:100%;padding:8mm 10mm}.noprint{display:none!important}}</style>
+  <div class="drpg"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1f3d99;padding-bottom:6px"><div><b style="font-size:16px;color:#1f3d99">${esc(CO_AR)}</b><div style="font-size:11px">${esc(CO_EN2)}</div></div><img src="logo.jpg" style="height:48px" onerror="this.remove()"></div>
+    <h1>مسودة التسعير</h1><div class="sb">المشروع: <b>${esc(P.name || '')}</b> · رقم <b dir="ltr">${esc(P.number || '')}</b> · ${dt} · جدول السعر: <b>${esc((P.oh || {}).name || '')}</b></div>
+    <h2>البنود حسب النوع</h2><table><thead><tr><th>البند</th><th>العدد</th><th>الدرفات</th><th>الأمتار م²</th><th>السعر الإجمالي د.ك</th><th>متوسط سعر المتر</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    ${xr ? `<h2>الإضافات (بروحها — مو داخلة في سعر المتر فوق)</h2><table><thead><tr><th>الإضافة</th><th>العدد</th><th>سعر الحبة</th><th>الإجمالي د.ك</th></tr></thead><tbody>${xr}</tbody></table>` : ''}
+    ${sr ? `<h2>السكاي لايت</h2><table><thead><tr><th>المادة والنوع</th><th>العدد</th><th>المساحة الفعلية م²</th><th>سعر المتر</th><th>الإجمالي د.ك</th></tr></thead><tbody>${sr}</tbody></table>` : ''}
+    <h2>المجموع</h2><table><tbody><tr><td>مجموع البنود</td><td class="n"><b>${kdw(q.sub)}</b></td></tr>${q.winDisc ? `<tr><td>خصم الشبابيك ${+P.winDisc}%</td><td class="n">-${kdw(q.winDisc)}</td></tr>` : ''}
+      <tr><td>الخصم % <span class="noprint">${canD ? `<input id="drD" type="number" min="0" max="100" step="any" value="${+P.discount || 0}" style="width:70px"> <small class="hint">يطبق على عرض السعر والعقد</small>` : ''}</span></td><td class="n">${q.oldDisc ? '-' + kdw(q.oldDisc) + ` (${+P.discount}%)` : '—'}</td></tr>
+      ${q.tax ? `<tr><td>ضريبة ${+P.tax}%</td><td class="n">${kdw(q.tax)}</td></tr>` : ''}<tr class="tot"><td>الصافي</td><td class="n" style="font-size:15px">${kdw(q.net)} د.ك</td></tr></tbody></table>
+    <p style="margin-top:14px">أوافق على أسعار هذه المسودة ☐</p>
+    <div class="drsig"><div>المبيعات: ${esc(P.ownerName || (ME && ME.name) || '')}</div><div>موافقة الإدارة / التوقيع</div></div></div>`;
+  if ($('#drD')) $('#drD').onchange = e => { P.discount = Math.max(0, Math.min(100, +e.target.value || 0)); save(); render(); };
+}
 function renderPrint() {
+  if (printView === 'draft' && !(can('prices') && can('quote'))) printView = 'shapes';
   if (!can('prices') && !['shapes', 'letters', 'gApp', 'gReq', 'ioApp', 'flHoles'].includes(printView)) printView = 'shapes';
   if (ohGate()) { printView = 'shapes'; }
   if (printView === 'contract' && !can('quote')) printView = 'shapes';
   if (printView === 'req') printView = 'quote'; // طلب تسعير is retired: the price tables live on the quotation now
   if (printView === 'shapes' && !can('printShapes') && can('prices') && can('quote')) printView = 'quote';
-  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الاعتمادات', [['ioApp', 'التركيب واتجاه الفتح'], ['flHoles', 'تخريم زجاج الفريم ليس'], ['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
+  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['draft', 'مسودة التسعير'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الاعتمادات', [['ioApp', 'التركيب واتجاه الفتح'], ['flHoles', 'تخريم زجاج الفريم ليس'], ['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
   if (['shapes', 'contract'].includes(printView) && P.items.length && ioMissing().length) { const m = ioMissing(); $('#main').innerHTML = `<section class="card" style="max-width:680px;margin:30px auto"><h2>⚠ قبل الطباعة: التركيب واتجاه الفتح</h2><p>هالمواد ما انحدد لها التركيب (داخل / خارج / بالوسط) والفتح (للداخل / للخارج) — اضغط على رقم المادة يوديك عليها وتحدده:</p><p style="display:flex;gap:6px;flex-wrap:wrap">${m.map(x => `<button class="iojump" data-ioj="${esc(x.id)}" style="font-weight:700;border:1px solid #f0a020;background:#fff8e1;color:#8a5a00;border-radius:14px;padding:3px 12px;cursor:pointer" title="روح للمادة وحدد التركيب والفتح">❗ ${esc(inum(x))}</button>`).join('')}</p><p class="hint">هالنقطة سبب أغلب الهالك — لازم تنحدد لكل باب وفولدنق وسحاب وفريم ليس قبل ما يطلع المخطط للعميل.</p><button class="gr" id="ioGo">حددها الحين</button></section>`; $('#ioGo').onclick = () => { printView = 'ioApp'; render(); }; document.querySelectorAll('[data-ioj]').forEach(b => b.onclick = () => ioJump(b.dataset.ioj)); return bindActs(); }
   if (salesLim(P) && salesDue(P) > 0.0005 && ['shapes', 'gApp'].includes(printView)) { $('#main').innerHTML = `<section class="card" style="max-width:640px;margin:30px auto;text-align:center"><h2>🔒 طباعة الأشكال مقفولة</h2><p>فيه إضافات على المشروع بقيمة <b>${kd(salesAddAmt(P))}</b> د.ك (حسب أسعار النظام)، والمدفوع منها <b>${kd(Math.min(salesPaid(P), salesAddAmt(P)))}</b> د.ك.</p><p>بعد موافقة العميل ودفع الباقي <b>${kd(salesDue(P))}</b> د.ك، سجّل الدفعة من «المشروع ← المدفوعات» وتنفتح الطباعة على طول.</p>${can('payments') ? '<button id="slPay" class="gr">💰 تسجيل دفعة</button>' : ''}</section>`; if ($('#slPay')) $('#slPay').onclick = () => payDialog(); return bindActs(); }
-  ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq, ioApp: renderIoApp, flHoles: renderFlHoles })[printView]();
+  ({ draft: renderDraft, shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq, ioApp: renderIoApp, flHoles: renderFlHoles })[printView]();
   bindActs();
 }
 function renderStore() {
