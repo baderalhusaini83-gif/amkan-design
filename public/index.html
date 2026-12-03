@@ -2424,6 +2424,7 @@ function drawSky(it, opts = {}) {
       o2 += `<rect x="${-U * .06}" y="${base}" width="${S + U * .12}" height="${U * .022}" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw}"/>`; // the slab / roof
       if (sk.wall && !ax) { const wx = hiL ? -U * .06 : S; o2 += `<rect x="${wx}" y="${base - hD - U * .1}" width="${U * .06}" height="${hD + U * .1}" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw}"/>`; }
       for (const t of [0, S]) if (z(t) > 1) o2 += `<rect x="${t === 0 ? 0 : S - cw}" y="${Y(t)}" width="${cw}" height="${z(t) * k}" style="fill:#d9d2c3;stroke:#8a6d3b;stroke-width:${lw}"/>`; // the curb (القاعدة) under each end
+      if (sk.sideSheet !== false) o2 += `<path d="M0 ${base}L0 ${Y(0)}L${S} ${Y(S)}L${S} ${base}Z" style="fill:${skSh ? skSh[0] : 'var(--edge)'};fill-opacity:.88;stroke:var(--edge);stroke-width:${lw}"/>` + (() => { const xc = lo * 3 < hi ? (hiL ? S * .3 : S * .7) : S / 2; return `<text x="${xc}" y="${base - z(xc) * k * .45}" font-size="${fs * .8}" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-family:Arial,sans-serif">شيت ألمنيوم</text>`; })();
       o2 += `<path d="M0 ${Y(0) - th * .9}L${S} ${Y(S) - th * .9}" style="stroke:#7fb3d5;stroke-width:${th * .7};stroke-linecap:round"/>`; // glass
       o2 += `<path d="M0 ${Y(0)}L${S} ${Y(S)}" style="stroke:var(--edge);stroke-width:${th};stroke-linecap:round"/>`; // aluminium
       for (let i = 0; i <= n; i++) { const t = S * i / n; o2 += `<rect x="${t - th * .9}" y="${Y(t) - th * .9}" width="${th * 1.8}" height="${th * 1.8}" style="fill:var(--edge)"/>`; } // the cross bars
@@ -2592,7 +2593,7 @@ function skyDialog(base, onOk) {
     `<div id="skD">${fr('القطر', num('kD', sk.D), 'قطر الدائرة (ملم)')}</div>` +
     `<div id="skRise">${fr('الارتفاع', num('kR', sk.rise), 'كم يرتفع من القاعدة لين أعلى نقطة (ملم)')}</div>` +
     `<div id="skSlope">${fr('طريقة الميلان', `<select id="kSm"><option value="deg">بالدرجة</option><option value="cm" ${sk.hHi != null && sk.hHi !== '' ? 'selected' : ''}>بالسنتي (ارتفاع البداية والنهاية)</option></select>`)}<div id="kSdeg">${fr('الميلان (درجة)', num('kS', sk.slope), 'عشان تنزل المية. 5 درجات تكفي عادة')}</div><div id="kScm">${fr('ارتفاع البداية (سم)', `<input id="kHi" class="s" type="number" step="0.5" value="${sk.hHi ?? 20}">`, 'الطرف العالي — من عند ذيل سهم الميلان')}${fr('ارتفاع النهاية (سم)', `<input id="kLo" class="s" type="number" step="0.5" value="${sk.hLo ?? 0}">`, 'الطرف الواطي — عند راس السهم (0 = على السطح)')}</div>${fr('اتجاه الميلان', `<select id="kDir">${[['down', '↓ لتحت (العالي عند الحائط)'], ['up', '↑ لفوق'], ['right', '→ لليمين'], ['left', '← لليسار']].map(([k, t]) => `<option value="${k}" ${(sk.dir || 'down') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`, 'المية تنزل باتجاه السهم')}</div>` +
-    `<div style="display:flex;gap:16px;margin:4px 0 6px;flex-wrap:wrap"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kWall" type="checkbox" ${sk.wall ? 'checked' : ''}>🧱 ملاصق لحائط (من ورا)</label>
+    `<div style="display:flex;gap:16px;margin:4px 0 6px;flex-wrap:wrap"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kWall" type="checkbox" ${sk.wall ? 'checked' : ''}>🧱 ملاصق لحائط (من ورا)</label><label id="kSSw" style="margin:0;display:${sk.type === 'flat' ? 'flex' : 'none'};gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kSS" type="checkbox" ${sk.sideSheet !== false ? 'checked' : ''}>▨ تسكير الجوانب بشيت بلون الألمنيوم</label>
       <label id="kLrow" style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kL1" type="checkbox" ${sk.lshape ? 'checked' : ''}>شكل حرف L</label></div>` +
     `<div id="skL">${fr('مكان الفراغ', `<select id="kLc">${[['RB', 'تحت يمين'], ['LB', 'تحت يسار'], ['RT', 'فوق يمين'], ['LT', 'فوق يسار']].map(([k, t]) => `<option value="${k}" ${((sk.lshape || {}).corner || 'RB') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}${fr('عرض الفراغ', num('kLw', (sk.lshape || {}).nw || Math.round(sk.L / 2)))}${fr('طول الفراغ', num('kLh', (sk.lshape || {}).nh || Math.round(sk.W / 2)))}</div>` +
     `<details style="margin:4px 0"><summary style="cursor:pointer">تقسيم الزجاج (اختياري — البرنامج يحسبه تلقائي)</summary>
@@ -2616,7 +2617,7 @@ function skyDialog(base, onOk) {
     sk.L = Math.max(300, v('#kL')); sk.W = Math.max(300, v('#kW')); sk.D = Math.max(300, v('#kD')); sk.slope = Math.min(45, Math.max(1, v('#kS') || 5)); if ($('#kSm')) { if ($('#kSm').value === 'cm') { sk.hHi = Math.max(0, +$('#kHi').value || 0); sk.hLo = Math.max(0, Math.min(sk.hHi, +$('#kLo').value || 0)); } else { delete sk.hHi; delete sk.hLo; } $('#kSdeg').style.display = $('#kSm').value === 'cm' ? 'none' : ''; $('#kScm').style.display = $('#kSm').value === 'cm' ? '' : 'none'; } if ($('#kDir')) { if ($('#kDir').value === 'down') delete sk.dir; else sk.dir = $('#kDir').value; }
     sk.rise = Math.max(100, v('#kR')); if (sk.type === 'dome') sk.rise = Math.min(sk.rise, sk.D / 2);
     it.qty = Math.max(1, v('#kQ') || 1); sk.manual = !$('#kAuto').checked;
-    sk.wall = $('#kWall').checked;
+    sk.wall = $('#kWall').checked; if ($('#kSS')) sk.sideSheet = $('#kSS').checked;
     if (sk.type === 'flat' && $('#kL1').checked) sk.lshape = { corner: $('#kLc').value, nw: Math.max(200, Math.min(v('#kLw'), sk.L - 300)), nh: Math.max(200, Math.min(v('#kLh'), sk.W - 300)) }; else delete sk.lshape;
     if (sk.manual) { sk.nx = Math.max(1, v('#kNx')); sk.ny = Math.max(1, v('#kNy')); sk.n = Math.max(1, v('#kN')); sk.ribs = Math.max(3, v('#kRb')); sk.rings = Math.max(1, v('#kRg')); }
     else { skyAuto(sk); for (const [id, k] of [['#kNx', 'nx'], ['#kNy', 'ny'], ['#kN', 'n'], ['#kRb', 'ribs'], ['#kRg', 'rings']]) if (sk[k] != null) $(id).value = sk[k]; }
@@ -2627,7 +2628,7 @@ function skyDialog(base, onOk) {
     read(); const t = sk.type;
     document.querySelectorAll('[data-sk]').forEach(b => b.classList.toggle('on', b.dataset.sk === t));
     $('#skRect').style.display = t === 'dome' ? 'none' : ''; $('#skD').style.display = t === 'dome' ? '' : 'none';
-    $('#skRise').style.display = t === 'flat' ? 'none' : ''; $('#skSlope').style.display = t === 'flat' ? '' : 'none';
+    $('#skRise').style.display = t === 'flat' ? 'none' : ''; $('#skSlope').style.display = t === 'flat' ? '' : 'none'; if ($('#kSSw')) $('#kSSw').style.display = t === 'flat' ? 'flex' : 'none';
     $('#kLrow').style.display = t === 'flat' ? 'flex' : 'none'; $('#skL').style.display = t === 'flat' && $('#kL1').checked ? '' : 'none';
     $('#skDivF').style.display = t === 'flat' ? '' : 'none'; $('#skDivP').style.display = t === 'pyr' ? '' : 'none'; $('#skDivD').style.display = t === 'dome' ? '' : 'none';
     if ($('#kPrInfo')) { const sp = skyPrice(sk), q = it.qty || 1; $('#kPrT').textContent = ({ flat: 'مستوي', pyr: 'هرمي', dome: 'قبة' })[t];
@@ -2635,7 +2636,7 @@ function skyDialog(base, onOk) {
     $('#skPrev').innerHTML = drawSky(it, { sky3d: false }); const sv = $('#skPrev svg'); if (sv) { sv.style.width = '100%'; sv.style.height = '100%'; }
   };
   document.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { if (sk.type !== b.dataset.sk && $('#kRate')) { const d = skyDef(b.dataset.sk); $('#kRate').value = d.rate; $('#kMin').value = d.min; } sk.type = b.dataset.sk; if (sk.type === 'dome' && sk.rise > sk.D / 2) $('#kR').value = Math.round(sk.D / 3); prev(); });
-  ['#kSh', '#kL', '#kW', '#kD', '#kR', '#kS', '#kSm', '#kHi', '#kLo', '#kDir', '#kNx', '#kNy', '#kN', '#kRb', '#kRg', '#kSys', '#kQ', '#kWall', '#kL1', '#kLc', '#kLw', '#kLh', '#kRate', '#kMin'].filter(id => $(id)).forEach(id => $(id).oninput = $(id).onchange = () => { if (/#k(Nx|Ny|N|Rb|Rg)$/.test(id)) $('#kAuto').checked = false; prev(); });
+  ['#kSh', '#kL', '#kW', '#kD', '#kR', '#kS', '#kSm', '#kHi', '#kLo', '#kDir', '#kNx', '#kNy', '#kN', '#kRb', '#kRg', '#kSys', '#kQ', '#kWall', '#kSS', '#kL1', '#kLc', '#kLw', '#kLh', '#kRate', '#kMin'].filter(id => $(id)).forEach(id => $(id).oninput = $(id).onchange = () => { if (/#k(Nx|Ny|N|Rb|Rg)$/.test(id)) $('#kAuto').checked = false; prev(); });
   $('#kAuto').onchange = prev;
   if (edit) bindEditBtns();
   prev();

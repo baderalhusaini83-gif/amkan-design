@@ -959,6 +959,15 @@
     for (const s2 of g.segs) { let len = 0; for (let k = 1; k < s2.pts.length; k++) len += D3(s2.pts[k - 1], s2.pts[k]); s2.len = len; }
     return g;
   }
+  // flat skylight: the faces left open between the roof and the sloped glass — the 2 sides (trapezoids) and the high / low ends; a face on the wall needs no sheet
+  function skySides(sk, g) {
+    const dir = g.dir || 'down', ax = dir === 'left' || dir === 'right', S = ax ? g.L : g.W, C = ax ? g.W : g.L, lo = g.lo || 0, hi = lo + (g.rise || 0), wall = !!sk.wall, f = [];
+    const wallAt = ax ? 'side0' : dir === 'down' ? 'hi' : 'lo'; // the wall is on y = 0
+    for (const k of ['side0', 'side1']) if (!(wall && wallAt === k)) f.push({ k, n: 'جنب', a: S * (hi + lo) / 2, w: S, h1: hi, h2: lo });
+    if (hi > 1 && !(wall && wallAt === 'hi')) f.push({ k: 'hi', n: 'الطرف العالي', a: C * hi, w: C, h1: hi, h2: hi });
+    if (lo > 1 && !(wall && wallAt === 'lo')) f.push({ k: 'lo', n: 'الطرف الواطي', a: C * lo, w: C, h1: lo, h2: lo });
+    return f;
+  }
   function computeSky(lib, item, s, out, ctx) {
     const P = k => lib.cwPrice(k), sk = item.sky, ssg = s.cwType === 'SSG', face = 50;
     const mul = lib.prof['cw-mul'], tr = lib.prof['cw-tr'], pp = lib.prof['cw-pp'], cap = lib.prof['cw-cap'], sub = lib.prof['cw-sub'];
@@ -978,6 +987,9 @@
     }
     out.conn.push({ name: 'زاوية تثبيت (أنكر)', n: g.anchors, price: P('anchor'), sk: 'cwp:anchor' });
     out.conn.push({ name: sk.type === 'flat' ? 'وصلة عرضي T' : 'وصلة / رأس تجميع', n: g.joints + (sk.type === 'flat' ? 0 : 1), price: P('tcleat'), sk: 'cwp:tcleat' });
+    if (sk.type === 'flat' && sk.sideSheet !== false) { // the open sides under the slope are closed with aluminium sheet in the profile colour (no gap seen from the side)
+      const sh = skySides(sk, g), a = sh.reduce((t, f) => t + f.a, 0) / 1e6;
+      if (a > 0) out.conn.push({ name: 'شيت ألمنيوم تسكير جوانب السكاي لايت بلون الألمنيوم (م²) — ' + sh.map(f => f.n).join(' + '), code: 'SHEET 1.5MM', n: Math.round(a * 100) / 100, price: lib.cwPrice ? lib.cwPrice('fillSheet') : 0, sk: 'cwp:fillSheet' }); }
     if (g.flash > 0) out.conn.push({ name: 'فلاشنج وعزل على الحائط (م)', n: Math.round(g.flash / 10) / 100, price: P('flash'), sk: 'cwp:flash' });
     if (ssg) { out.conn.push({ name: 'سيليكون إنشائي (م)', n: Math.round(silicone / 10) / 100, price: P('ssgSil'), sk: 'cwp:ssgSil' }); out.conn.push({ name: 'سيليكون عزل الفواصل (م)', n: Math.round(memberLen / 10) / 100, price: P('weather'), sk: 'cwp:weather' }); }
     else out.conn.push({ name: 'جلدة EPDM ومسامير الضاغط (م)', n: Math.round(memberLen / 10) / 100, price: P('capKit'), sk: 'cwp:capKit' });
@@ -1188,6 +1200,6 @@
     for (const [i, x] of n.entries()) if (lockSig(x) !== lockSig(o.get(x.id))) return `المادة ${x.num || i + 1}: ممنوع تغيير المقاسات أو العدد أو التقسيم أو القواطع أو مكان التركيب (داخلي/خارجي) أو النظام`;
     return '';
   }
-  const api = { lockSig, lockCheck, SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
+  const api = { skySides, lockSig, lockCheck, SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
   if (typeof module !== 'undefined') module.exports = api; else root.Eng = api;
 })(this);
