@@ -844,7 +844,15 @@ function iwSale(it, r, oh) {
 const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
   if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r); }
   if (it.sky) { const sp = skyPrice(it.sky); r.skyP = sp; r.sale = { profile: 0, glass: 0, acc: 0, total: sp.total }; }
+  else fixAdds(it, r);
   return r; };
+// fixed additions on the sale price, per piece: a corner (L) window +150 KD (carried by its first face), an arched window +20 KD
+const cornerAdd = () => OVR().cornerAdd != null && OVR().cornerAdd !== '' ? +OVR().cornerAdd || 0 : 150, archAdd = () => OVR().archAdd != null && OVR().archAdd !== '' ? +OVR().archAdd || 0 : 20;
+const isArch = it => !!it.shape && (it.shape.type === 'arch' || it.shape.type === 'poly' && ((Eng.SHAPE_LIB[it.shape.k] || [])[0] === 'a'));
+function fixAdds(it, r) { const a = [];
+  if (it.cornerG && it.cornerSide !== 'B' && cornerAdd()) a.push(['شباك زاوية', cornerAdd()]);
+  if (isArch(it) && archAdd()) a.push(['قوس', archAdd()]);
+  if (!a.length) return; const v = a.reduce((t, x) => t + x[1], 0); r.fixAdd = a; r.sale = Object.assign({}, r.sale, { acc: r.sale.acc + v, total: r.sale.total + v }); }
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
 // curtain wall, skylight, pipes and folding have their own letter series (CW1, SKY1, PIPE1, FOLD1…) outside the normal 1, 2, 3 numbering
 const NUM_PFX = { cw: 'CW', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', slide: 'W' }; // sliding: W1, W2… named «سحاب W1» unless the user types another name
@@ -6040,7 +6048,7 @@ function renderErp() {
 }
 // ======================= قواعد أسعار البيع: every fixed sale rule on one page for the manager — with defaults, reset, and who changed what =======================
 // a signed contract keeps the rules of the day it was signed (contract.saleRules), so a price change here never moves a signed price
-const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise'];
+const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'cornerAdd', 'archAdd'];
 const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); o.priceMode = overrides.priceMode || 'iwin'; if (overrides.iwMeter != null) o.iwMeter = overrides.iwMeter; return o; };
 const SR_SALE_X = [['x:x24', 'قفل باب ثلاثي (زيادة على سعر الباب)'], ['x:x9', 'مسكة عادية مع مفتاح'], ['x:x10', 'مسكة مربعة'], ['x:x11', 'مسكة مربعة مع مفتاح'], ['x:x7', 'دفاش خارجي'], ['x:x8', 'دفاش داخلي'], ['x:x22', 'دفاش مخفي'], ['x:x25', 'قفل مركزي — لكل درفة باب'], ['x:x27', 'مسكة مركزية — لكل درفة شباك'], ['x:x23', 'قفل لسان عادي'], ['glass:10mm سيكوريت مفرد', 'زجاج 10 ملم سيكوريت مفرد (د.ك / م²)']];
 function srRules() { /* [group, id, label, unit, default, read, write] */
@@ -6059,6 +6067,8 @@ function srRules() { /* [group, id, label, unit, default, read, write] */
   R.push(['الصندوق', 'box:rate', 'صندوق فوق 1 م²', 'د.ك / م²', 100, () => num(ov('boxSale', 'rate')), setOv('boxSale', 'rate')]);
   R.push(['الصندوق', 'box:big', 'صندوق له ظهر أو عميق', 'د.ك / م²', 150, () => num(ov('boxSale', 'big')), setOv('boxSale', 'big')]);
   R.push(['الصندوق', 'box:deep', 'العمق اللي يعتبر «عميق» من فوقه', 'ملم', 300, () => num(ov('boxSale', 'deep')), setOv('boxSale', 'deep')]);
+  R.push(['إضافات بالحبة', 'corner', 'شباك زاوية L (على الزاوية كلها)', 'د.ك', 150, () => num(ov('cornerAdd')), setOv('cornerAdd')]);
+  R.push(['إضافات بالحبة', 'arch', 'شباك بقوس', 'د.ك / حبة', 20, () => num(ov('archAdd')), setOv('archAdd')]);
   R.push(['إضافات بالمتر', 'mesh', 'المنخل', 'د.ك / م²', 35, () => num(ov('meshRate')), setOv('meshRate')]);
   R.push(['إضافات بالمتر', 'deco', 'ديكور داخل الجام (الافتراضي)', 'د.ك / م²', 10, () => num(ov('decoRate')), setOv('decoRate')]);
   R.push(['إضافات بالمتر', 'push:rate', 'بوش أوت — المادة كلها', 'د.ك / م²', 70, () => num(ov('pushSale', 'rate')), setOv('pushSale', 'rate')]);
