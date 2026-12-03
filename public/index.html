@@ -847,7 +847,8 @@ const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it
   return r; };
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
 // curtain wall, skylight, pipes and folding have their own letter series (CW1, SKY1, PIPE1, FOLD1…) outside the normal 1, 2, 3 numbering
-const NUM_PFX = { cw: 'CW', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL' };
+const NUM_PFX = { cw: 'CW', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', slide: 'W' }; // sliding: W1, W2… named «سحاب W1» unless the user types another name
+const defName = (it, n) => (itemCat(it) === 'slide' ? 'سحاب ' : 'المادة ') + n, isDefName = (nm, n) => nm === 'المادة ' + n || nm === 'سحاب ' + n;
 const numPfx = it => it ? NUM_PFX[itemCat(it)] || '' : '';
 const nextNum = it => { const pf = numPfx(it); if (pf) { const re = new RegExp('^' + pf + '(\\d+)$', 'i'); return pf + (P.items.reduce((m, x) => { const g = re.exec(String(x.num || '').trim()); return g ? Math.max(m, +g[1]) : m; }, 0) + 1); }
   return String(P.items.reduce((m, x, i) => { const n = String(x.num || (numPfx(x) ? '' : i + 1)).trim(); return /^\d+$/.test(n) ? Math.max(m, +n) : m; }, 0) + 1); }; // an item with no number shows its place in the list, so count that too
@@ -2379,6 +2380,7 @@ function drawSky(it, opts = {}) {
       const rep = { 0: [[0, n.y1], [n.x1, n.y1], [n.x1, 0]], 1: [[n.x0, 0], [n.x0, n.y1], [L, n.y1]], 2: [[L, n.y0], [n.x0, n.y0], [n.x0, Wd]], 3: [[n.x1, Wd], [n.x1, n.y0], [0, n.y0]] }[c]; P2.splice(c, 1, ...rep); return P2.map(p => [p[0], p[1], 0]); }
     return [[0, 0, 0], [L, 0, 0], [L, Wd, 0], [0, Wd, 0]];
   })();
+  const WS = Eng.skyWalls(sk);
   const wallW = sk.type === 'dome' ? [cx - L / 2, cx + L / 2] : g.poly ? [Math.min(g.poly[0][0], g.poly[1][0]), Math.max(g.poly[0][0], g.poly[1][0])] : [0, L];
   if (persp) {
     const m = M * 2, ex0 = Math.min(...foot.map(p => p[0])) - m, ex1 = Math.max(...foot.map(p => p[0])) + m, ey0 = sk.wall ? 0 : Math.min(...foot.map(p => p[1])) - m, ey1 = Math.min(Math.max(...foot.map(p => p[1])) + m, C[1] - M * .02); // the ceiling runs up to just in front of the viewer
@@ -2408,9 +2410,16 @@ function drawSky(it, opts = {}) {
       else { const a = L / 2, h = rise, R = (a * a + h * h) / (2 * h), th = Math.asin(Math.min(1, a / R)); wf = Array.from({ length: 25 }, (_, i) => { const t = -th + 2 * th * i / 24; return [cx + R * Math.sin(t), 0, R * Math.cos(t) - (R - h)]; }); }
       o += `<path d="M${pts(wf).join('L')}Z" style="fill:#cfc9bf;stroke:#8a6d3b;stroke-width:${lw * 2}"/>`;
     }
-  } else if (sk.wall) { // plan: hatched wall band along y = 0
-    const wt = U * .05, poly = [[wallW[0] - U * .05, -wt, 0], [wallW[1] + U * .05, -wt, 0], [wallW[1] + U * .05, 0, 0], [wallW[0] - U * .05, 0, 0]];
-    poly.forEach(reg); o += `<path d="M${pts(poly).join('L')}Z" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw * 2}"/>`;
+  } else if (sk.wall) { // plan: a hatched wall band along every side the skylight leans on
+    const wt = U * .05, ex = U * .05, bands = [];
+    if (g.poly) { const pg = g.poly, n = pg.length, cx2 = pg.reduce((t, p) => t + p[0], 0) / n, cy2 = pg.reduce((t, p) => t + p[1], 0) / n;
+      for (let i = 0; i < n; i++) if (WS.has('e' + i)) { const a = pg[i], b = pg[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len; let nx = -uy, ny = ux; if (nx * ((a[0] + b[0]) / 2 - cx2) + ny * ((a[1] + b[1]) / 2 - cy2) < 0) { nx = -nx; ny = -ny; }
+        bands.push([[a[0] - ux * ex, a[1] - uy * ex, 0], [b[0] + ux * ex, b[1] + uy * ex, 0], [b[0] + ux * ex + nx * wt, b[1] + uy * ex + ny * wt, 0], [a[0] - ux * ex + nx * wt, a[1] - uy * ex + ny * wt, 0]]); } }
+    else { if (WS.has('t')) bands.push([[wallW[0] - ex, -wt, 0], [wallW[1] + ex, -wt, 0], [wallW[1] + ex, 0, 0], [wallW[0] - ex, 0, 0]]);
+      if (WS.has('b')) bands.push([[-ex, Wd, 0], [L + ex, Wd, 0], [L + ex, Wd + wt, 0], [-ex, Wd + wt, 0]]);
+      if (WS.has('l')) bands.push([[-wt, -ex, 0], [0, -ex, 0], [0, Wd + ex, 0], [-wt, Wd + ex, 0]]);
+      if (WS.has('r')) bands.push([[L, -ex, 0], [L + wt, -ex, 0], [L + wt, Wd + ex, 0], [L, Wd + ex, 0]]); }
+    for (const poly of bands) { poly.forEach(reg); o += `<path d="M${pts(poly).join('L')}Z" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw * 2}"/>`; }
   }
   // glass: far panes first; in perspective each pane is shaded by the angle it makes with the line of sight (sky seen through it)
   const panes = g.panes.map(p => ({ p, d: depth(p.poly.reduce((a, q) => [a[0] + q[0] / p.poly.length, a[1] + q[1] / p.poly.length, a[2] + q[2] / p.poly.length], [0, 0, 0])) }));
@@ -2442,15 +2451,16 @@ function drawSky(it, opts = {}) {
     const bx = sk.type === 'dome' ? g.center[0] - L / 2 : 0, by = sk.type === 'dome' && !sk.wall ? g.center[1] - L / 2 : 0;
     if (g.poly) { const pg = g.poly, n = pg.length, cx2 = pg.reduce((t, p) => t + p[0], 0) / n, cy2 = pg.reduce((t, p) => t + p[1], 0) / n, ang = (g.pf && g.pf.angles) || [];
       for (let i = 0; i < n; i++) { const a = pg[i], b = pg[(i + 1) % n], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]); let nx2 = -(b[1] - a[1]) / len, ny2 = (b[0] - a[0]) / len; if (nx2 * (mx - cx2) + ny2 * (my - cy2) < 0) { nx2 = -nx2; ny2 = -ny2; }
-        if (!(sk.wall && i === 0)) dims += lab(mx + nx2 * U * .055, my + ny2 * U * .055, Math.round(len));
+        if (!WS.has('e' + i)) dims += lab(mx + nx2 * U * .055, my + ny2 * U * .055, Math.round(len)); else dims += lab(mx + nx2 * U * .14, my + ny2 * U * .14, 'الحائط ' + Math.round(len), 0, '#8a6d3b');
         const dx = a[0] - cx2, dy = a[1] - cy2, dl = Math.hypot(dx, dy) || 1; dims += lab(a[0] + dx / dl * U * .06, a[1] + dy / dl * U * .06, String.fromCharCode(65 + i) + (ang[i] ? ` ${Math.round(ang[i])}°` : ''), 0, '#2e3192'); }
-      if (sk.wall) dims += lab((pg[0][0] + pg[1][0]) / 2, -U * .025 - U * .1, Math.round(Math.hypot(pg[1][0] - pg[0][0], pg[1][1] - pg[0][1])), 0, '#8a6d3b'); }
+    }
     else dims += hd(bx, bx + L, by + Wd + U * .09, Math.round(L)) + vd(by, by + Wd, bx - U * .09, Math.round(Wd));
     if (g.notch) { const n = g.notch; dims += hd(n.x0, n.x1, n.y0 + (n.y0 > 1 ? -U * .05 : (n.y1 - n.y0) + U * .05), Math.round(n.x1 - n.x0)) + vd(n.y0, n.y1, n.x0 + (n.x0 > 1 ? -U * .05 : (n.x1 - n.x0) + U * .05), Math.round(n.y1 - n.y0)); }
     if (sk.type === 'flat') { const ax = (g.notch && g.notch.x0 < 1 ? (g.notch.x1 + L) / 2 : g.notch ? g.notch.x0 / 2 : L / 2), ay = Wd * .33, ah = U / 30, len = Math.min(L, Wd) * .14, dv = { down: [0, 1], up: [0, -1], right: [1, 0], left: [-1, 0] }[g.dir || 'down'], ex = ax + dv[0] * len, ey = ay + dv[1] * len, bx2 = ax - dv[0] * len, by2 = ay - dv[1] * len, px = -dv[1], py = dv[0];
       dims += `<g class="skarr" style="cursor:pointer"><title>اتجاه الميلان (الماء ينزل مع السهم) — اضغط عشان تلفه</title><circle cx="${ax}" cy="${ay}" r="${len * 1.35}" style="fill:rgba(224,123,0,.08);stroke:#e07b00;stroke-width:${lw};stroke-dasharray:${lw * 6} ${lw * 4}"/><path d="M${bx2} ${by2}L${ex} ${ey}M${ex - dv[0] * ah * 1.4 + px * ah} ${ey - dv[1] * ah * 1.4 + py * ah}L${ex} ${ey}L${ex - dv[0] * ah * 1.4 - px * ah} ${ey - dv[1] * ah * 1.4 - py * ah}" style="stroke:#e07b00;stroke-width:${lw * 4};fill:none"/></g>` + lab(ax, ay - len * 1.6, 'الميلان ↻', 0, '#e07b00'); }
     dims += lab(bx + L / 2, by + Wd + U * .17, (sk.type === 'flat' ? (sk.hHi != null && sk.hHi !== '' ? `الميلان من ${+sk.hHi} سم إلى ${+sk.hLo || 0} سم (${(g.slopeDeg || 0).toFixed(1)}°)` : `الميلان ${sk.slope}° — يرتفع ${Math.round(rise)} ملم`) : `الارتفاع ${Math.round(rise)} ملم`) + (sk.wall ? ' — ملاصق للحائط' : ''), 0, '#e07b00');
-    if (sk.wall) dims += lab(bx + L / 2, -U * .025 - U * .05, 'الحائط', 0, '#8a6d3b');
+    if (sk.wall && !g.poly) { if (WS.has('t')) dims += lab(bx + L / 2, -U * .025 - U * .05, 'الحائط', 0, '#8a6d3b');
+      if (WS.has('b')) dims += lab(L / 2, Wd + U * .025, 'الحائط', 0, '#8a6d3b'); if (WS.has('l')) dims += lab(-U * .025, Wd / 2, 'الحائط', 1, '#8a6d3b'); if (WS.has('r')) dims += lab(L + U * .025, Wd / 2, 'الحائط', 1, '#8a6d3b'); }
     if (sk.type === 'flat' && !opts.noSide) { // side section (مقطع جانبي): how the slope looks from the side — high end, low end, glass length, angle, water direction
       const dir = g.dir || 'down', ax = dir === 'left' || dir === 'right', S = ax ? L : Wd, n = Math.max(1, +(ax ? sk.nx : sk.ny) || 1), lo = g.lo || 0, hi = lo + rise, hiL = dir === 'down' || dir === 'right';
       const k = Math.min(25, Math.max(1, S * .22 / Math.max(hi, 1))), hD = hi * k; // the heights are drawn bigger than the real scale so the slope reads clearly (noted under the drawing)
@@ -2458,9 +2468,10 @@ function drawSky(it, opts = {}) {
       const gl = Math.round(Math.hypot(S, hi - lo)), th = Math.max(pw * .9, U / 160), cw = U / 70;
       let o2 = lab(S / 2, top, 'مقطع جانبي — شكل الميلان من الجنب  ·  Side section', 0, '#2e3192');
       o2 += `<rect x="${-U * .06}" y="${base}" width="${S + U * .12}" height="${U * .022}" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw}"/>`; // the slab / roof
-      if (sk.wall && !ax) { const wx = hiL ? -U * .06 : S; o2 += `<rect x="${wx}" y="${base - hD - U * .1}" width="${U * .06}" height="${hD + U * .1}" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw}"/>`; }
+      { const hiK = ax ? (dir === 'right' ? 'l' : 'r') : (dir === 'up' ? 'b' : 't'), loK = { l: 'r', r: 'l', t: 'b', b: 't' }[hiK]; // a wall at either end of the slope
+        for (const [k2, wx] of [[hiL ? hiK : loK, -U * .06], [hiL ? loK : hiK, S]]) if (WS.has(k2)) o2 += `<rect x="${wx}" y="${base - hD - U * .1}" width="${U * .06}" height="${hD + U * .1}" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw}"/>`; }
       for (const t of [0, S]) if (z(t) > 1) o2 += `<rect x="${t === 0 ? 0 : S - cw}" y="${Y(t)}" width="${cw}" height="${z(t) * k}" style="fill:#d9d2c3;stroke:#8a6d3b;stroke-width:${lw}"/>`; // the curb (القاعدة) under each end
-      if (sk.sideSheet !== false) o2 += `<path d="M0 ${base}L0 ${Y(0)}L${S} ${Y(S)}L${S} ${base}Z" style="fill:${skSh ? skSh[0] : 'var(--edge)'};fill-opacity:.88;stroke:var(--edge);stroke-width:${lw}"/>` + (() => { const xc = lo * 3 < hi ? (hiL ? S * .3 : S * .7) : S / 2; return `<text x="${xc}" y="${base - z(xc) * k * .45}" font-size="${fs * .8}" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-family:Arial,sans-serif">شيت ألمنيوم</text>`; })();
+      if (sk.sideSheet !== false && !(ax ? WS.has('t') && WS.has('b') : WS.has('l') && WS.has('r'))) o2 += `<path d="M0 ${base}L0 ${Y(0)}L${S} ${Y(S)}L${S} ${base}Z" style="fill:${skSh ? skSh[0] : 'var(--edge)'};fill-opacity:.88;stroke:var(--edge);stroke-width:${lw}"/>` + (() => { const xc = lo * 3 < hi ? (hiL ? S * .3 : S * .7) : S / 2; return `<text x="${xc}" y="${base - z(xc) * k * .45}" font-size="${fs * .8}" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-family:Arial,sans-serif">شيت ألمنيوم</text>`; })();
       o2 += `<path d="M0 ${Y(0) - th * .9}L${S} ${Y(S) - th * .9}" style="stroke:#7fb3d5;stroke-width:${th * .7};stroke-linecap:round"/>`; // glass
       o2 += `<path d="M0 ${Y(0)}L${S} ${Y(S)}" style="stroke:var(--edge);stroke-width:${th};stroke-linecap:round"/>`; // aluminium
       for (let i = 0; i <= n; i++) { const t = S * i / n; o2 += `<rect x="${t - th * .9}" y="${Y(t) - th * .9}" width="${th * 1.8}" height="${th * 1.8}" style="fill:var(--edge)"/>`; } // the cross bars
@@ -2612,8 +2623,8 @@ function pliseDialog(base, onOk) {
   document.querySelectorAll('#dlg input').forEach(e => e.addEventListener('input', chk)); chk();
 }
 // flat skylight: the right height for the slope — the low end (cm) + the run × tan(angle), rounded up to the next cm (default 3°: about 5.2 cm per metre so the water runs off the glass)
-const skyAutoDeg = () => +overrides.skyAutoDeg || 3; // 3° (≈ 5.2 cm per metre): the usual minimum for a flat glass rooflight so rain runs off (makers ask 2°–4° by size)
-const skyAutoHi = sk => { const pf = sk.poly ? Eng.polyFromSides(sk.poly.sides, sk.poly.diags) : null, span = sk.dir === 'left' || sk.dir === 'right' ? (pf && pf.ok ? pf.L : +sk.L) : (pf && pf.ok ? pf.W : +sk.W); return Math.ceil((+sk.hLo || 0) + span * Math.tan(skyAutoDeg() * Math.PI / 180) / 10); };
+const skyAutoCm = () => +overrides.skyAutoCm || 5; // rise in cm per metre of run (company rule: 4–5 cm per metre)
+const skyAutoHi = sk => { const pf = sk.poly ? Eng.polyFromSides(sk.poly.sides, sk.poly.diags) : null, span = sk.dir === 'left' || sk.dir === 'right' ? (pf && pf.ok ? pf.L : +sk.L) : (pf && pf.ok ? pf.W : +sk.W); return Math.ceil((+sk.hLo || 0) + span / 1000 * skyAutoCm()); };
 function skyDialog(base, onOk) {
   const it = Object.assign(blankItem(), base || {}), edit = !!(base && base.id); defShade(it, base);
   const skNum = it.num || nextNum(Object.assign({}, it, { sky: it.sky || {} }));
@@ -2634,8 +2645,8 @@ function skyDialog(base, onOk) {
       <div id="kProws" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;margin-top:6px"></div><div id="kPinfo" style="margin-top:6px;font-size:13px;font-weight:700"></div></div>` +
     `<div id="skD">${fr('القطر', num('kD', sk.D), 'قطر الدائرة (ملم)')}</div>` +
     `<div id="skRise">${fr('الارتفاع', num('kR', sk.rise), 'كم يرتفع من القاعدة لين أعلى نقطة (ملم)')}</div>` +
-    `<div id="skSlope">${fr('طريقة الميلان', `<select id="kSm"><option value="deg">بالدرجة</option><option value="cm" ${sk.hHi != null && sk.hHi !== '' ? 'selected' : ''}>بالسنتي (ارتفاع البداية والنهاية)</option></select>`)}<div id="kSdeg">${fr('الميلان (درجة)', num('kS', sk.slope), 'عشان ينزل الماء. 5 درجات تكفي عادة')}</div><div id="kScm"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px;padding:6px 8px;border:1px dashed #e07b00;border-radius:6px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kHA" type="checkbox" ${sk.autoH ? 'checked' : ''}>⚡ احسب الارتفاع تلقائي</label><span class="hint">على ميلان</span><input id="kAD" class="s" type="number" step="0.5" min="1" max="30" value="${skyAutoDeg()}" style="width:64px"><span class="hint">° — <span id="kAH"></span>. إذا كتبت الارتفاع بيدك يوقف التلقائي.</span></div>${fr('ارتفاع البداية (سم)', `<input id="kHi" class="s" type="number" step="0.5" value="${sk.hHi ?? 20}">`, 'الطرف العالي — من عند ذيل سهم الميلان')}${fr('ارتفاع النهاية (سم)', `<input id="kLo" class="s" type="number" step="0.5" value="${sk.hLo ?? 0}">`, 'الطرف الواطي — عند راس السهم (0 = على السطح)')}</div>${fr('اتجاه الميلان', `<select id="kDir">${[['down', '↓ لتحت (العالي عند الحائط)'], ['up', '↑ لفوق'], ['right', '→ لليمين'], ['left', '← لليسار']].map(([k, t]) => `<option value="${k}" ${(sk.dir || 'down') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`, 'الماء ينزل باتجاه السهم')}</div>` +
-    `<div style="display:flex;gap:16px;margin:4px 0 6px;flex-wrap:wrap"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kWall" type="checkbox" ${sk.wall ? 'checked' : ''}>🧱 ملاصق لحائط (من ورا)</label><label id="kSSw" style="margin:0;display:${sk.type === 'flat' ? 'flex' : 'none'};gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kSS" type="checkbox" ${sk.sideSheet !== false ? 'checked' : ''}>▨ تسكير الجوانب بشيت بلون الألمنيوم</label>
+    `<div id="skSlope">${fr('طريقة الميلان', `<select id="kSm"><option value="deg">بالدرجة</option><option value="cm" ${sk.hHi != null && sk.hHi !== '' ? 'selected' : ''}>بالسنتي (ارتفاع البداية والنهاية)</option></select>`)}<div id="kSdeg">${fr('الميلان (درجة)', num('kS', sk.slope), 'عشان ينزل الماء. 5 درجات تكفي عادة')}</div><div id="kScm"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px;padding:6px 8px;border:1px dashed #e07b00;border-radius:6px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kHA" type="checkbox" ${sk.autoH ? 'checked' : ''}>⚡ احسب الارتفاع تلقائي</label><span class="hint">على ميلان</span><input id="kAD" class="s" type="number" step="0.5" min="1" max="50" value="${skyAutoCm()}" style="width:64px"><span class="hint">سم لكل متر — <span id="kAH"></span>. إذا كتبت الارتفاع بيدك يوقف التلقائي.</span></div>${fr('ارتفاع البداية (سم)', `<input id="kHi" class="s" type="number" step="0.5" value="${sk.hHi ?? 20}">`, 'الطرف العالي — من عند ذيل سهم الميلان')}${fr('ارتفاع النهاية (سم)', `<input id="kLo" class="s" type="number" step="0.5" value="${sk.hLo ?? 0}">`, 'الطرف الواطي — عند راس السهم (0 = على السطح)')}</div>${fr('اتجاه الميلان', `<select id="kDir">${[['down', '↓ لتحت (العالي عند الحائط)'], ['up', '↑ لفوق'], ['right', '→ لليمين'], ['left', '← لليسار']].map(([k, t]) => `<option value="${k}" ${(sk.dir || 'down') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`, 'الماء ينزل باتجاه السهم')}</div>` +
+    `<div style="display:flex;gap:16px;margin:4px 0 6px;flex-wrap:wrap"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kWall" type="checkbox" ${sk.wall ? 'checked' : ''}>🧱 ملاصق لحائط <span id="kWt">(من ورا)</span></label><span id="kWs" style="display:none;gap:4px;align-items:center;flex-wrap:wrap"></span><label id="kSSw" style="margin:0;display:${sk.type === 'flat' ? 'flex' : 'none'};gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kSS" type="checkbox" ${sk.sideSheet !== false ? 'checked' : ''}>▨ تسكير الجوانب بشيت بلون الألمنيوم</label>
       <label id="kLrow" style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kL1" type="checkbox" ${sk.lshape ? 'checked' : ''}>شكل حرف L</label></div>` +
     `<div id="skL">${fr('مكان الفراغ', `<select id="kLc">${[['RB', 'تحت يمين'], ['LB', 'تحت يسار'], ['RT', 'فوق يمين'], ['LT', 'فوق يسار']].map(([k, t]) => `<option value="${k}" ${((sk.lshape || {}).corner || 'RB') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}${fr('عرض الفراغ', num('kLw', (sk.lshape || {}).nw || Math.round(sk.L / 2)))}${fr('طول الفراغ', num('kLh', (sk.lshape || {}).nh || Math.round(sk.W / 2)))}</div>` +
     `<details style="margin:4px 0"><summary style="cursor:pointer">تقسيم الزجاج (اختياري — البرنامج يحسبه تلقائي)</summary>
@@ -2656,9 +2667,9 @@ function skyDialog(base, onOk) {
   const read = () => {
     if ($('#kSh')) { it.shade = $('#kSh').value; syncColor(it); }
     it.sys = $('#kSys').value; const s2 = lib.sys[it.sys]; if (s2 && s2.colors.length && !s2.colors.some(c => c.id === it.color)) it.color = (s2.colors.find(c => c.def) || s2.colors[0]).id;
-    sk.L = Math.max(300, v('#kL')); sk.W = Math.max(300, v('#kW')); sk.D = Math.max(300, v('#kD')); sk.slope = Math.min(45, Math.max(1, v('#kS') || 5)); if ($('#kSm')) { if ($('#kSm').value === 'cm') { sk.hHi = Math.max(0, +$('#kHi').value || 0); sk.hLo = Math.max(0, Math.min(sk.hHi, +$('#kLo').value || 0)); } else { delete sk.hHi; delete sk.hLo; } $('#kSdeg').style.display = $('#kSm').value === 'cm' ? 'none' : ''; $('#kScm').style.display = $('#kSm').value === 'cm' ? '' : 'none'; } if ($('#kDir')) { if ($('#kDir').value === 'down') delete sk.dir; else sk.dir = $('#kDir').value; } if ($('#kHA')) { const d = Math.min(30, Math.max(1, +$('#kAD').value || 3)); if (d !== skyAutoDeg()) { overrides.skyAutoDeg = d; store.set('amkan.over', overrides); }
+    sk.L = Math.max(300, v('#kL')); sk.W = Math.max(300, v('#kW')); sk.D = Math.max(300, v('#kD')); sk.slope = Math.min(45, Math.max(1, v('#kS') || 5)); if ($('#kSm')) { if ($('#kSm').value === 'cm') { sk.hHi = Math.max(0, +$('#kHi').value || 0); sk.hLo = Math.max(0, Math.min(sk.hHi, +$('#kLo').value || 0)); } else { delete sk.hHi; delete sk.hLo; } $('#kSdeg').style.display = $('#kSm').value === 'cm' ? 'none' : ''; $('#kScm').style.display = $('#kSm').value === 'cm' ? '' : 'none'; } if ($('#kDir')) { if ($('#kDir').value === 'down') delete sk.dir; else sk.dir = $('#kDir').value; } if ($('#kHA')) { const d = Math.min(50, Math.max(1, +$('#kAD').value || 5)); if (d !== skyAutoCm()) { overrides.skyAutoCm = d; store.set('amkan.over', overrides); }
       sk.autoH = $('#kHA').checked; if (sk.autoH && $('#kSm').value === 'cm') { sk.hHi = skyAutoHi(sk); $('#kHi').value = sk.hHi; }
-      $('#kAH').textContent = `يعني ${+(Math.tan(d * Math.PI / 180) * 100).toFixed(1)} سم لكل متر · المسافة ${((sk.dir === 'left' || sk.dir === 'right' ? sk.L : sk.W) / 1000).toFixed(2)} م → الارتفاع المناسب للطرف العالي ${skyAutoHi(sk)} سم`; }
+      $('#kAH').textContent = `يعني ≈ ${+(Math.atan(d / 100) * 180 / Math.PI).toFixed(1)}° · المسافة ${((sk.dir === 'left' || sk.dir === 'right' ? sk.L : sk.W) / 1000).toFixed(2)} م → الارتفاع المناسب للطرف العالي ${skyAutoHi(sk)} سم`; }
     if (sk.poly) { sk.poly.sides = [...document.querySelectorAll('[data-ps]')].map(e => Math.round(+e.value || 0)); sk.poly.diags = [...document.querySelectorAll('[data-pd]')].map(e => Math.round(+e.value || 0)); while (sk.poly.diags.length && !sk.poly.diags[sk.poly.diags.length - 1]) sk.poly.diags.pop();
       const pf = Eng.polyFromSides(sk.poly.sides, sk.poly.diags); if (pf.ok) { sk.L = Math.round(pf.L); sk.W = Math.round(pf.W); }
       const n = sk.poly.sides.length, Lt = i => String.fromCharCode(65 + i);
@@ -2667,6 +2678,7 @@ function skyDialog(base, onOk) {
     sk.rise = Math.max(100, v('#kR')); if (sk.type === 'dome') sk.rise = Math.min(sk.rise, sk.D / 2);
     it.qty = Math.max(1, v('#kQ') || 1); sk.manual = !$('#kAuto').checked;
     sk.wall = $('#kWall').checked; if ($('#kSS')) sk.sideSheet = $('#kSS').checked;
+    if (sk.type === 'flat' && sk.wall) sk.walls = [...Eng.skyWalls(sk)]; else delete sk.walls; // the sides it leans on (a fresh tick starts with the top side)
     if (sk.type === 'flat' && !sk.poly && $('#kL1').checked) sk.lshape = { corner: $('#kLc').value, nw: Math.max(200, Math.min(v('#kLw'), sk.L - 300)), nh: Math.max(200, Math.min(v('#kLh'), sk.W - 300)) }; else delete sk.lshape;
     if (sk.manual) { sk.nx = Math.max(1, v('#kNx')); sk.ny = Math.max(1, v('#kNy')); sk.n = Math.max(1, v('#kN')); sk.ribs = Math.max(3, v('#kRb')); sk.rings = Math.max(1, v('#kRg')); }
     else { skyAuto(sk); for (const [id, k] of [['#kNx', 'nx'], ['#kNy', 'ny'], ['#kN', 'n'], ['#kRb', 'ribs'], ['#kRg', 'rings']]) if (sk[k] != null) $(id).value = sk[k]; }
@@ -2682,6 +2694,10 @@ function skyDialog(base, onOk) {
     $('#skDivF').style.display = t === 'flat' ? '' : 'none'; $('#skDivP').style.display = t === 'pyr' ? '' : 'none'; $('#skDivD').style.display = t === 'dome' ? '' : 'none';
     if ($('#kPrInfo')) { const sp = skyPrice(sk), q = it.qty || 1; $('#kPrT').textContent = sk.poly ? 'غير منتظم' : ({ flat: 'مستوي', pyr: 'هرمي', dome: 'قبة' })[t];
       $('#kPrInfo').innerHTML = `المساحة الفعلية <span dir="ltr">${sp.area.toFixed(2)}</span> م² · ` + (sp.low ? `${sp.area < 3 ? 'أقل من 3 م²' : `${sp.area.toFixed(2)} × ${kd(sp.rate)} أقل من الحد الأدنى`} ← السعر <span dir="ltr">${kd(sp.min)}</span> د.ك` : `<span dir="ltr">${sp.area.toFixed(2)} × ${kd(sp.rate)}</span> = <span dir="ltr">${kd(sp.total)}</span> د.ك`) + (q > 1 ? ` · × ${q} = <span dir="ltr">${kd(sp.total * q)}</span> د.ك` : ''); }
+    { const ws = $('#kWs'), on = t === 'flat' && sk.wall; ws.style.display = on ? 'inline-flex' : 'none'; $('#kWt').textContent = t === 'flat' ? (on ? '— من أي جهة؟' : '') : '(من ورا)';
+      if (on) { const keys = sk.poly ? sk.poly.sides.map((_, i) => ['e' + i, String.fromCharCode(65 + i) + String.fromCharCode(65 + (i + 1) % sk.poly.sides.length)]) : [['t', 'فوق'], ['b', 'تحت'], ['r', 'يمين'], ['l', 'يسار']], cur = new Set(sk.walls || []);
+        ws.innerHTML = keys.map(([k, t2]) => `<button type="button" data-wl="${k}" class="chip${cur.has(k) ? ' on' : ''}" style="padding:2px 10px;border-radius:12px;border:1px solid #8a6d3b;background:${cur.has(k) ? '#8a6d3b' : '#fff'};color:${cur.has(k) ? '#fff' : '#8a6d3b'};font-size:12.5px;cursor:pointer">${t2}</button>`).join('') + '<span class="hint">(حسب الرسمة من فوق — تقدر تختار أكثر من جهة)</span>';
+        ws.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { const c = new Set(sk.walls || []); if (c.has(b.dataset.wl)) { if (c.size > 1) c.delete(b.dataset.wl); } else c.add(b.dataset.wl); sk.walls = [...c]; prev(); }); } }
     $('#skPrev').innerHTML = drawSky(it, { sky3d: false }); const sv = $('#skPrev svg'); if (sv) { sv.style.width = '100%'; sv.style.height = '100%'; }
   };
   const polyRows = () => { const n = Math.min(12, Math.max(3, Math.round(+$('#kPn').value || 3))), Lt = i => String.fromCharCode(65 + i), sd = (sk.poly || {}).sides || [], dg = (sk.poly || {}).diags || [];
@@ -2716,7 +2732,7 @@ function itemDialog(base, onOk) {
   const cols = s => L.colors.filter(c => !s || !s.colors.length || s.colors.some(x => x.id === c.id));
   const colOpts = (sysId, sel) => cols(lib.sys[sysId]).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   winDlg(edit ? 'تعديل المادة' : 'المادة الجديدة',
-    fr('رقم المادة', `<input id="dN" class="s" value="${esc(num)}">`) + fr('اسم المادة', `<input id="dName" value="${esc(it.name || 'المادة ' + num)}">`) + fr('شفرة التثبيت', `<input id="dCode" value="${esc(it.code || '')}">`, 'رمز الموقع بالمخطط، مثل W1 أو D2') + '<hr>' +
+    fr('رقم المادة', `<input id="dN" class="s" value="${esc(num)}">`) + fr('اسم المادة', `<input id="dName" value="${esc(it.name || defName(it, num))}">`) + fr('شفرة التثبيت', `<input id="dCode" value="${esc(it.code || '')}">`, 'رمز الموقع بالمخطط، مثل W1 أو D2') + '<hr>' +
     fr('نظام البروفيل', `<select id="dSys">${sysList().map(x => `<option value="${x.id}" ${x.id === it.sys ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`) +
     fr('اللون', `<select id="dSh">${shadeOpts(it.shade).replace(/<option value="custom"[^>]*>[^<]*<\/option>/, '')}</select>`, 'لون الألمنيوم — يطلع بالرسمة ويتحسب عليه السعر') +
     fr('الزجاج', `<select id="dG">${L.glasses.filter(g => (g.price > 0 || g._custom || g.name === FL_GLASS && (lib.sys[it.sys] || {}).type === 'Frameless') && !glassHidden(g.name) || g.name === it.glass).map(g => `<option ${g.name === it.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`) + '<hr>' +
@@ -2736,7 +2752,7 @@ function itemDialog(base, onOk) {
       const oldNum = it.num, newNum = $('#dN').value.trim();
       Object.assign(it, { num: newNum, name: $('#dName').value, code: $('#dCode').value, sys, glass: $('#dG').value, W: dimOk($('#dW').value), H: dimOk($('#dH').value), qty: Math.max(1, Math.round(+$('#dQ').value || 1)) });
       { const sh = $('#dSh').value; if (sh) it.shade = sh; else delete it.shade; syncColor(it); }
-      if (!edit && newNum === String(num)) { const nn = nextNum(it); if (it.name === 'المادة ' + num) it.name = 'المادة ' + nn; it.num = nn; }
+      if (!edit && newNum === String(num)) { const nn = nextNum(it); if (isDefName(it.name, num)) it.name = defName(it, nn); it.num = nn; }
       if (edit && oldNum !== newNum && /^\d+$/.test(newNum)) { // renumber the items below this one in sequence
         const at = P.items.findIndex(x => x.id === it.id); let k = +newNum;
         if (at >= 0) for (let j = at + 1; j < P.items.length; j++) if (!numPfx(P.items[j])) P.items[j].num = String(++k); // letter series (CW, SKY, PIPE, FOLD) keep their own numbers
@@ -2810,7 +2826,7 @@ function shapeDialog(base, onOk) {
     `<div id="sLrow">${fr('مكان الفراغ', `<select id="sLc">${[['RB', 'تحت يمين'], ['LB', 'تحت يسار'], ['RT', 'فوق يمين'], ['LT', 'فوق يسار']].map(([k, t]) => `<option value="${k}" ${k === cor0 ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}${fr('عرض الفراغ', `<input id="sLw" class="s" type="number" inputmode="numeric" value="${n0 ? Math.round(n0.x1 - n0.x0) : Math.round(it.W * .6)}">`)}${fr('ارتفاع الفراغ', `<input id="sLh" class="s" type="number" inputmode="numeric" value="${n0 ? Math.round(n0.y1 - n0.y0) : Math.round(it.H * .7)}">`, 'الفراغ هو الجزء الفاضي (جدار/عمود). بعدين قسّم الباقي وحط باب أو درف أو ثوابت')}</div>` +
     fr('العدد', `<input id="sQ" class="s" type="number" inputmode="numeric" value="${it.qty || 1}">`) + (edit ? editBtns() : ''),
     () => { read(); const n0 = it.num, nn = $('#sN').value.trim() || nextNum(it), nm = $('#sName').value.trim();
-      it.num = nn; it.name = nm && !(nm === 'المادة ' + (n0 || '') && nn !== n0) ? nm : 'المادة ' + nn;
+      it.num = nn; it.name = nm && !(isDefName(nm, n0 || '') && nn !== n0) ? nm : defName(it, nn);
       if (edit && n0 !== nn && /^\d+$/.test(nn)) { const at = P.items.findIndex(x => x.id === it.id); let k = +nn; if (at >= 0) for (let j = at + 1; j < P.items.length; j++) if (!numPfx(P.items[j])) P.items[j].num = String(++k); } // renumber the items below, like the normal item dialog
       onOk(it); });
   const read = () => {
@@ -3031,9 +3047,9 @@ function corner3d(it) {
   const yaw = view.c3dYaw != null ? +view.c3dYaw : (inn ? 45 : -45), pitch = view.c3dPitch != null ? +view.c3dPitch : -12;
   const svgOf = x => draw(x, { mini: true, nodim: true }).replace(/preserveAspectRatio="[^"]*"/, '').replace(/viewBox="[^"]*"/, `viewBox="0 0 ${x.W} ${x.H}"`).replace('<svg', '<svg preserveAspectRatio="none" style="width:100%;height:100%;display:block;overflow:visible"');
   const face = (x, side) => { const w = Math.round(x.W * k), h = Math.round(x.H * k), on = x === it;
-    const tf = side === 'A' ? `left:${-w}px;transform-origin:right center` : `left:0;transform-origin:left center;transform:rotateY(${inn ? -90 : 90}deg)`;
-    return `<div data-cface="${P.items.indexOf(x)}" style="position:absolute;top:${-h / 2}px;width:${w}px;height:${h}px;${tf};outline:${on ? '3px solid var(--sym,#ff6a00)' : '1px solid rgba(0,0,0,.25)'};outline-offset:-3px;transform-style:preserve-3d">${face2(x)}<div style="position:absolute;top:-22px;left:0;right:0;text-align:center;font-size:12px;font-weight:600;color:var(--sym,#ff6a00);white-space:nowrap">${side === 'A' ? 'الوجه الأول' : 'الوجه الثاني'} · ${x.W} × ${x.H}</div></div>`; };
-  const post = inn ? '' : (() => { const pw = Math.max(6, Math.round(50 * k)); return `<div title="زاوية 5×5 من برا (H-4602)" style="position:absolute;left:${-pw / 2}px;top:${-H / 2 - 2}px;width:${pw}px;height:${H + 4}px;background:${(shadeOf(a) || ['#9aa4ad', '#c9d1d8'])[1]};transform:rotateY(45deg) translateZ(${pw * .35}px);box-shadow:0 0 3px rgba(0,0,0,.4);pointer-events:none"></div>`; })();
+    const tf = side === 'A' ? `left:0;transform-origin:left center` : `left:${-w}px;transform-origin:right center;transform:rotateY(${inn ? -90 : 90}deg)`; // the faces show the inside drawing on their front, so seen from inside face A is on the right of the corner and B on the left (from outside: A left, B right)
+    return `<div data-cface="${P.items.indexOf(x)}" style="position:absolute;top:${-h / 2}px;width:${w}px;height:${h}px;${tf};outline:${on ? '3px solid var(--sym,#ff6a00)' : '1px solid rgba(0,0,0,.25)'};outline-offset:-3px;transform-style:preserve-3d">${face2(x)}${[0, 180].map(r => `<div style="position:absolute;top:-22px;left:0;right:0;text-align:center;font-size:12px;font-weight:600;color:var(--sym,#ff6a00);white-space:nowrap;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform:rotateY(${r}deg)">${side === 'A' ? 'الوجه الأول' : 'الوجه الثاني'} · ${x.W} × ${x.H}</div>`).join('')}</div>`; };
+  const post = inn ? '' : (() => { const pw = Math.max(6, Math.round(50 * k)); return `<div title="زاوية 5×5 من برا (H-4602)" style="position:absolute;left:${-pw / 2}px;top:${-H / 2 - 2}px;width:${pw}px;height:${H + 4}px;background:${(shadeOf(a) || ['#9aa4ad', '#c9d1d8'])[1]};transform:rotateY(45deg) translateZ(${-pw * .35}px);box-shadow:0 0 3px rgba(0,0,0,.4);pointer-events:none"></div>`; })();
   const btn = (k2, t) => `<button type="button" data-c3v="${k2}" style="padding:4px 10px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--card,#fff);cursor:pointer;font:inherit;font-size:12px">${t}</button>`;
   return `<div class="c3d" style="position:relative;min-height:100%;height:100%;display:flex;justify-content:center;align-items:center;perspective:${Math.round(H * 4.2)}px;cursor:grab;touch-action:none;user-select:none">
     <div class="c3g" dir="ltr" style="position:relative;width:0;height:0;transform-style:preserve-3d;transform:rotateX(${pitch}deg) rotateY(${yaw}deg)">${face(a, 'A')}${face(b, 'B')}${post}</div>
@@ -3823,7 +3839,7 @@ function bindDesign(it) {
   $('#bDup').onclick = () => { // copies the current item, or every Ctrl-selected item; each copy goes right after its source with the next free number
     const src = multiSel.size > 1 ? P.items.filter(x => multiSel.has(x.id)) : [it]; snap(it); redo.length = 0;
     let last = -1;
-    src.forEach(o => { const at = P.items.indexOf(o), n = Object.assign(JSON.parse(JSON.stringify(o)), { id: Math.random().toString(36).slice(2), num: nextNum(o) }); n.name = /^المادة \S+$/.test(o.name || '') || !o.name ? 'المادة ' + n.num : o.name; delete n.hold; P.items.splice(at + 1, 0, n); last = at + 1; });
+    src.forEach(o => { const at = P.items.indexOf(o), n = Object.assign(JSON.parse(JSON.stringify(o)), { id: Math.random().toString(36).slice(2), num: nextNum(o) }); n.name = /^(المادة|سحاب) \S+$/.test(o.name || '') || !o.name ? defName(n, n.num) : o.name; delete n.hold; P.items.splice(at + 1, 0, n); last = at + 1; });
     multiSel.clear(); cur = last; upd(); };
   $('#bDel').onclick = () => {
     if (multiSel.size > 1) { const ids = new Set(multiSel); if (ids.size >= P.items.length) return winDlg('حذف المواد', '<p>لازم يبقى بالمشروع مادة وحدة على الأقل.</p>');
@@ -5528,7 +5544,7 @@ function renderSite() {
     const slideSys = sid(x => /SL38T/.test(x.name)) || sid(x => x.type === 'TwoRailSliding');
     const bt = (lib.sys[base.sys] || {}).type, opSys = bt && bt !== 'TwoRailSliding' && bt !== 'CurtainWall' ? base.sys : (sid(x => x.name === 'AMKAN') || base.sys);
     for (const r of todo) { const it = Object.assign(blankItem(), { sys: r.t === 'slide' && slideSys ? slideSys : opSys, glass: base.glass || L.settings.defGlassName, W: dimOk(r.W), H: dimOk(r.H), qty: Math.max(1, Math.round(+r.q || 1)), tree: siteTree(r.t) });
-      it.num = nextNum(it); it.name = r.room ? r.room : 'المادة ' + it.num; if (r.note) it.note = r.note; syncColor(it); P.items.push(it); r.done = 1; }
+      it.num = nextNum(it); it.name = r.room ? r.room : defName(it, it.num); if (r.note) it.note = r.note; syncColor(it); P.items.push(it); r.done = 1; }
     if (P.items.length > todo.length && !P.items[0].W) P.items.shift();
     save(); winDlg('قياس الموقع', `<p>✔ انضافت ${todo.length} مادة للمشروع. المصمم يكمل التقسيم والزجاج من «التصميم».</p>`); renderSite(); };
 }
@@ -6537,7 +6553,7 @@ function addDeco(L) {
   L.parts.push({ id: 'part-deco-2x1', profile: 'deco-2x1', color: null, bar: 6000, price: 0.25, code: '2x1' });
   Object.assign(L.cwPrices = L.cwPrices || {}, { decoDed: 12, decoCross: 0.1, decoClip: 0.05, decoPct: 10 });
 }
-window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile });
+window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); } });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();

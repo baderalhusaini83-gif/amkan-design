@@ -918,13 +918,17 @@
       if ((a[axis] <= c && b[axis] > c) || (b[axis] <= c && a[axis] > c)) hits.push(a[o] + (b[o] - a[o]) * (c - a[axis]) / (b[axis] - a[axis])); }
     hits.sort((p, q) => p - q); const iv = []; for (let i = 0; i + 1 < hits.length; i += 2) if (hits[i + 1] - hits[i] > 1) iv.push([hits[i], hits[i + 1]]); return iv;
   }
+  // the plan sides a flat skylight leans on (walls): rect 't' (y = 0, top of the plan), 'b' (y = W), 'l' (x = 0), 'r' (x = L); irregular 'e0', 'e1'… (side A→B, B→C…)
+  function skyWalls(sk) { if (!sk || !sk.wall) return new Set(); if (sk.type !== 'flat') return new Set(['t']);
+    const ok = sk.poly ? k => /^e\d+$/.test(k) && +k.slice(1) < (sk.poly.sides || []).length : k => ['t', 'b', 'l', 'r'].includes(k);
+    const w = (Array.isArray(sk.walls) ? sk.walls : []).filter(ok); return new Set(w.length ? w : [sk.poly ? 'e0' : 't']); }
   function skyGeom(sk) {
     // 3D model in mm: x right, y away from the wall (plan, screen-down), z up.
     // segs: members {pts:[[x,y,z]..], kind:'mul'|'tr', role, between, bend, wall}; panes: {poly:[[x,y,z]..], w, h, tri}
     const g = { segs: [], panes: [], anchors: 0, joints: 0, flash: 0 };
     const D3 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const seg = (pts, kind, role, o) => g.segs.push(Object.assign({ pts, kind, role }, o || {}));
-    const wall = !!sk.wall, t = sk.type;
+    const wall = !!sk.wall, t = sk.type, WS = skyWalls(sk);
     if (t === 'flat') {
       // dir: which way the water runs (the arrow): down (default, high side at the wall y = 0), up, right (high at x = 0), left
       const pf0 = sk.poly ? polyFromSides(sk.poly.sides, sk.poly.diags) : null;
@@ -936,7 +940,7 @@
       if (sk.poly) { // irregular outline from the side lengths
         const pf = polyFromSides(sk.poly.sides, sk.poly.diags); g.pf = pf; if (!pf.ok) { g.L = L; g.W = W; g.rise = rise; g.polyErr = pf.msg; return g; }
         const pg = pf.pts, n = pg.length; g.poly = pg; g.L = L; g.W = W; g.rise = rise;
-        for (let i = 0; i < n; i++) { const a = pg[i], b = pg[(i + 1) % n], onWall = wall && i === 0;
+        for (let i = 0; i < n; i++) { const a = pg[i], b = pg[(i + 1) % n], onWall = WS.has('e' + i);
           seg([P(a[0], a[1]), P(b[0], b[1])], 'mul', onWall ? 'ضلع على الحائط' : 'إطار محيط — ضلع ' + String.fromCharCode(65 + i) + String.fromCharCode(65 + (i + 1) % n), { wall: onWall, edge: i });
           if (onWall) g.flash += Math.hypot(b[0] - a[0], b[1] - a[1]); g.anchors += 1 + Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1000); }
         const xs = Array.from({ length: nx - 1 }, (_, i) => L * (i + 1) / nx), ys = Array.from({ length: ny - 1 }, (_, j) => W * (j + 1) / ny);
@@ -971,7 +975,7 @@
         for (let j = 0; j <= ys.length - 1; j++) {
           const on = j < ys.length - 1 && (cell(i - 1, j) || cell(i, j)) && !inner('v:' + i + ':' + j, cell(i - 1, j), cell(i, j));
           if (on && start == null) start = j;
-          if ((!on || j === ys.length - 1) && start != null) { const e2 = on ? j + 1 : j, onWall = wall && ((dir === 'right' && i === 0) || (dir === 'left' && i === xs.length - 1)); seg([P(xs[i], ys[start]), P(xs[i], ys[e2])], 'mul', onWall ? 'لوح على الحائط' : edge(start) ? 'رافتر طرفي' : 'رافتر (عمود)', onWall ? { wall: true } : undefined); if (onWall) g.flash += ys[e2] - ys[start]; g.anchors += 2; start = null; }
+          if ((!on || j === ys.length - 1) && start != null) { const e2 = on ? j + 1 : j, onWall = (i === 0 && WS.has('l')) || (i === xs.length - 1 && WS.has('r')); seg([P(xs[i], ys[start]), P(xs[i], ys[e2])], 'mul', onWall ? 'لوح على الحائط' : edge(start) ? 'رافتر طرفي' : 'رافتر (عمود)', onWall ? { wall: true } : undefined); if (onWall) g.flash += ys[e2] - ys[start]; g.anchors += 2; start = null; }
         }
         for (let j = 0; j < ys.length - 1; j++) if (cell(i - 1, j) && cell(i, j)) g.keys = (g.keys || []).concat([{ k: 'v:' + i + ':' + j, a: P(xs[i], ys[j]), b: P(xs[i], ys[j + 1]), off: del.has('v:' + i + ':' + j) }]);
       }
@@ -979,7 +983,7 @@
       for (let j = 0; j < ys.length; j++) for (let i = 0; i < xs.length - 1; i++) {
         const up = cell(i, j - 1), dn = cell(i, j); if (!up && !dn) continue;
         if (up && dn) { const k = 'h:' + i + ':' + j; g.keys = (g.keys || []).concat([{ k, a: P(xs[i], ys[j]), b: P(xs[i + 1], ys[j]), off: del.has(k) }]); if (del.has(k)) continue; }
-        const onWall = wall && ((dir === 'down' && j === 0) || (dir === 'up' && j === ys.length - 1));
+        const onWall = (j === 0 && WS.has('t')) || (j === ys.length - 1 && WS.has('b'));
         seg([P(xs[i], ys[j]), P(xs[i + 1], ys[j])], 'tr', onWall ? 'لوح على الحائط' : up && dn ? 'عرضي (ترانزوم)' : 'عرضي طرفي', { between: 1, wall: onWall });
         if (onWall) g.flash += xs[i + 1] - xs[i];
         g.joints += 2;
@@ -1035,14 +1039,15 @@
   function skySides(sk, g) {
     if (g.poly) { const pg = g.poly, n = pg.length; const out2 = [];
       const zAt = (x, y) => { const lo2 = g.lo || 0, r = g.rise || 0, d = g.dir || 'down'; return lo2 + (d === 'up' ? r * y / g.W : d === 'right' ? r * (1 - x / g.L) : d === 'left' ? r * x / g.L : r * (1 - y / g.W)); };
-      for (let i = 0; i < n; i++) { if (sk.wall && i === 0) continue; const a = pg[i], b = pg[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]), h1 = zAt(a[0], a[1]), h2 = zAt(b[0], b[1]);
+      const WS = skyWalls(sk); for (let i = 0; i < n; i++) { if (WS.has('e' + i)) continue; const a = pg[i], b = pg[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]), h1 = zAt(a[0], a[1]), h2 = zAt(b[0], b[1]);
         if (h1 + h2 > 1) out2.push({ k: 'e' + i, n: 'ضلع ' + String.fromCharCode(65 + i) + String.fromCharCode(65 + (i + 1) % n), a: len * (h1 + h2) / 2, w: len, h1, h2 }); }
       return out2; }
-    const dir = g.dir || 'down', ax = dir === 'left' || dir === 'right', S = ax ? g.L : g.W, C = ax ? g.W : g.L, lo = g.lo || 0, hi = lo + (g.rise || 0), wall = !!sk.wall, f = [];
-    const wallAt = ax ? 'side0' : dir === 'down' ? 'hi' : 'lo'; // the wall is on y = 0
-    for (const k of ['side0', 'side1']) if (!(wall && wallAt === k)) f.push({ k, n: 'جنب', a: S * (hi + lo) / 2, w: S, h1: hi, h2: lo });
-    if (hi > 1 && !(wall && wallAt === 'hi')) f.push({ k: 'hi', n: 'الطرف العالي', a: C * hi, w: C, h1: hi, h2: hi });
-    if (lo > 1 && !(wall && wallAt === 'lo')) f.push({ k: 'lo', n: 'الطرف الواطي', a: C * lo, w: C, h1: lo, h2: lo });
+    const dir = g.dir || 'down', ax = dir === 'left' || dir === 'right', S = ax ? g.L : g.W, C = ax ? g.W : g.L, lo = g.lo || 0, hi = lo + (g.rise || 0), WS = skyWalls(sk), f = [];
+    // which plan side each face stands on (a face against a wall needs no sheet)
+    const at = ax ? { side0: 't', side1: 'b', hi: dir === 'right' ? 'l' : 'r', lo: dir === 'right' ? 'r' : 'l' } : { side0: 'l', side1: 'r', hi: dir === 'up' ? 'b' : 't', lo: dir === 'up' ? 't' : 'b' };
+    for (const k of ['side0', 'side1']) if (!WS.has(at[k])) f.push({ k, n: 'جنب', a: S * (hi + lo) / 2, w: S, h1: hi, h2: lo });
+    if (hi > 1 && !WS.has(at.hi)) f.push({ k: 'hi', n: 'الطرف العالي', a: C * hi, w: C, h1: hi, h2: hi });
+    if (lo > 1 && !WS.has(at.lo)) f.push({ k: 'lo', n: 'الطرف الواطي', a: C * lo, w: C, h1: lo, h2: lo });
     return f;
   }
   function computeSky(lib, item, s, out, ctx) {
@@ -1277,6 +1282,6 @@
     for (const [i, x] of n.entries()) if (lockSig(x) !== lockSig(o.get(x.id))) return `المادة ${x.num || i + 1}: ممنوع تغيير المقاسات أو العدد أو التقسيم أو القواطع أو مكان التركيب (داخلي/خارجي) أو النظام`;
     return '';
   }
-  const api = { polyFromSides, skySides, lockSig, lockCheck, SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
+  const api = { polyFromSides, skySides, skyWalls, lockSig, lockCheck, SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
   if (typeof module !== 'undefined') module.exports = api; else root.Eng = api;
 })(this);
