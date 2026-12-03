@@ -193,7 +193,7 @@
     }
     const ded = e => e === 'frame' ? fH : e === 'mull' ? mH / 2 : 0; // 'floor' (door bottom) and 'none' (no frame) = 0
 
-    function glazing(cw, ch, label, path, pi) {
+    function glazing(cw, ch, label, path, pi, door) {
       const bd0 = bead ? 2 * Math.max(0, (bead.H2 || 0) - 2) : 0;
       const gw = cw - bd0 + 2 * BITE - gTol, gh = ch - bd0 + 2 * BITE - gTol;
       out.glass.push(Object.assign({ name: item.glass, w: Math.round(gw), h: Math.round(gh), label, path: path ? path.join('.') : '' }, pi != null ? { pi } : {}));
@@ -201,7 +201,7 @@
       add(bead, cw - bd, 2, '45/45', 'خرزة');
       add(bead, ch - bd, 2, '45/45', 'خرزة');
       addGasket('InnerGlazingBead', 2 * (gw + gh));
-      if (RB) { rub(RB.glass, 2 * (gw + gh), 'زجاج'); out.sil = (out.sil || 0) + 2 * (gw + gh) / 1000; } // outside of the glass: silicone, no rubber
+      if (RB) { rub(door && RB.glassD ? RB.glassD : RB.glass, 2 * (gw + gh), 'زجاج'); out.sil = (out.sil || 0) + 2 * (gw + gh) / 1000; } // outside of the glass: silicone, no rubber
     }
 
     // door kick (bottom rail, كعب): system's own Bottom Door / Threshold profile, or the chosen/global fallback
@@ -230,10 +230,10 @@
         mullConn(mull, 2 * (edges.length - 2));
         for (let i = 0; i < edges.length - 1; i++) {
           const seg = edges[i + 1] - edges[i] - (i > 0 ? mh / 2 : 0) - (i < edges.length - 2 ? mh / 2 : 0);
-          if (V) glazing(seg, gh0, FN[fn] || fn, path, i); else glazing(gw0, seg, FN[fn] || fn, path, i);
+          if (V) glazing(seg, gh0, FN[fn] || fn, path, i, /Door/.test(fn || '')); else glazing(gw0, seg, FN[fn] || fn, path, i, /Door/.test(fn || ''));
         }
         if (cell) cell.inner = { dir: V ? 'V' : 'H', edges, mh };
-      } else glazing(gw0, gh0, FN[fn] || fn, path);
+      } else glazing(gw0, gh0, FN[fn] || fn, path, null, /Door/.test(fn || ''));
       return kh;
     }
 
@@ -591,6 +591,15 @@
     out.fold = { n, k, joints, groups: noMain ? 0 : 1, mk, hBoth: h.filter(x => x === 'both').length, hOut: h.filter(x => x === 'out').length, hIn: h.filter(x => x === 'in').length, hKey: h.filter((x, j) => x && hk[j]).length };
     out.cells.push({ path: [], r: { x0: 0, y0: 0, x1: W, y1: H, L: 'frame', R: 'frame', T: 'frame', B: 'frame' }, t: 'fold', n, k, sep, h, hp, hk, noMain, lw: Math.round(lw), lh: Math.round(lh) });
     out.frameSides = { T: true, B: true, L: true, R: true };
+    // Lazy Folding rubbers and brushes (Amkan sheet, Dec 2026): metres = cut length of the profile × how many faces take the rubber
+    out.rub = out.rub || []; const pm = id => out.pieces.filter(p => p.prof === id).reduce((a, p) => a + p.len * p.n, 0);
+    const rb = (code, mm, where) => { if (mm > 0) { const o = out.rub.find(x => x.code === code); if (o) o.m += mm / 1000; else out.rub.push({ code, m: mm / 1000, where: 'Lazy Folding — ' + where }); } };
+    rb('PB5-4P-F-1000', 2 * pm('jy80-01'), 'TOP RAIL'); rb('PB7-4P-F-1000', pm('jy80-01') + 2 * pm('jy80-18'), 'TOP / BOTTOM RAIL');
+    rb('EP3-03', pm('jy80-02'), 'FRAME');
+    for (const c of ['327', '328']) rb(c, 2 * pm('jy80-08'), 'SASH');
+    rb('330', 2 * pm('jy80-08') + 2 * pm('jy80-10') + pm('jy80-04'), 'SASH / T / ADAPTOR-1'); rb('329', 2 * pm('jy80-10'), 'T');
+    rb('EP4736D', pm('jy80-04') + pm('jy80-05'), 'ADAPTOR-1 / 2'); rb('205', pm('jy80-05') + pm('jy80-07'), 'ADAPTOR-2 / 3'); rb('EP3-4736D', pm('jy80-07'), 'ADAPTOR-3');
+    rb('4MM', 2 * n * 2 * (gw + gh), 'GLASS');
     decoBars(lib, item, out);
     return finish(lib, item, out, ctx);
   }
@@ -667,6 +676,7 @@
           for (const g of so.glass) out.glass.push({ name: g.name, w: g.w, h: g.h, label: 'فولدنق', path: path.join('.') });
           for (const a of so.acc) out.acc.push(Object.assign({}, a));
           for (const c of so.conn) out.conn.push({ name: c.name, n: c.n, price: c.price, code: c.code });
+          for (const b of so.rub || []) (out.rub = out.rub || []).push(Object.assign({}, b));
           for (const w2 of so.warn) out.warn.push('فولدنق: ' + w2);
           const sc0 = so.cells.find(c => c.t === 'fold') || {}, fp = lib.pick(fsy.id, 'Frame');
           out.cells.push(Object.assign({}, sc0, { path, r, t: 'fold', sub: { sys: fsy.id, gap, fw: fp ? fp.H2 : 50, ox: (ssg ? 10 : ded(r.L)) + gap, oy: (ssg ? 10 : ded(r.T)) + gap, ow: cw - 2 * gap, oh: ch - 2 * gap } }));

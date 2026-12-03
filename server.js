@@ -197,7 +197,7 @@ async function apiRoute(req, res, route) {
     const b = await body(req), p = readJSON(path.join(PROJ, String(b.project || '').replace(/[^\w-]/g, '') + '.json'), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
     const r = await djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || p.title || '', customer_id: b.customer_id || null, contract_id: b.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') ? (b.total || null) : null } });
     return send(res, r ? r.status : 404, r ? r.json || {} : { error: 'sso off' }); }
-  if (route === 'me') return send(res, 200, { user: pub(me) });
+  if (route === 'me') { const ss = sessions[(req.headers.authorization || '').slice(7)]; return send(res, 200, { user: pub(me), sso: ss && ss.sso ? 1 : 0 }); }
   if (route === 'me/password' && req.method === 'POST') { // a user changes their own PIN: old one + new one
     const b = await body(req), uk = 'u:' + String(me.username).toLowerCase();
     if (tooMany(uk)) return send(res, 429, { error: 'محاولات كثيرة، جرب بعد 10 دقايق' });

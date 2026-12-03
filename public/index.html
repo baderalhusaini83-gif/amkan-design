@@ -584,7 +584,7 @@ const USERS = {
     const { hash, salt, ...pub } = u; try { sessionStorage.setItem('amkan.me', u.id); } catch (e) {} return pub;
   },
   async resume() {
-    if (SRV.on) { let t = null; try { t = sessionStorage.getItem('amkan.tok'); } catch (e) {} if (t) { SRV.token = t; try { return (await api('GET', 'me')).user; } catch (e) { SRV.token = null; } }
+    if (SRV.on) { let t = null; try { t = sessionStorage.getItem('amkan.tok'); } catch (e) {} if (t) { SRV.token = t; try { const r = await api('GET', 'me'); if (r.sso) SRV.ssoUser = 1; return r.user; } catch (e) { SRV.token = null; } }
       if (SRV.sso) { // signed in to the company sales system on this domain → straight in, no second password
         try { const r = await api('GET', 'sso'); SRV.token = r.token; SRV.ssoUser = 1; try { sessionStorage.setItem('amkan.tok', r.token); } catch (e) {} return r.user; }
         catch (e) { if (SRV.ssoOnly || EMBED) { (EMBED ? window.top : window).location.href = e.login || '/accounts/login/?next=' + encodeURIComponent(EMBED ? '/amkan/app/' : location.pathname); await new Promise(() => {}); } } }
@@ -731,7 +731,7 @@ function khfCostAdjust(it, r) { // swap the set price of window/door hardware fo
   const d = pcs - sets; r.cost = Object.assign({}, r.cost, { acc: r.cost.acc + d, total: r.cost.total + d }); r.khfCost = { sets, pcs };
 }
 // sliding, curtain wall and folding: sold per m² of the item (W × H) at a fixed rate; inside-glass deco is added on top
-const AREA_SALE_DEF = { slide: 70, slide3: 80, slideBx: 50, cw: 70, fold: 70, fl: 70, pipe: 100, pipeFix: 150 }, AREA_SALE_NM = { pipe: 'البايبات — باب', pipeFix: 'البايبات — ثابت بدون باب', slide: 'السحاب SL38T (سكتين)', slide3: 'السحاب SL38T (3 سكك — 3 ضلف)', slideBx: 'سحاب بلكسكو', cw: 'الكيرتن وول', fold: 'الفولدنق JY-80', fl: 'الفولدنق فريم ليس' };
+const AREA_SALE_DEF = { slide: 70, slide3: 80, slideBx: 50, cw: 70, fold: 70, fl: 70, pipe: 100, pipeFix: 150 }, AREA_SALE_NM = { pipe: 'البايبات — باب', pipeFix: 'البايبات — ثابت بدون باب', slide: 'السحاب SL38T (سكتين)', slide3: 'السحاب SL38T (3 سكك — 3 ضلف)', slideBx: 'سحاب بلكسكو', cw: 'الكيرتن وول', fold: 'Lazy Folding', fl: 'الفولدنق فريم ليس' };
 // Balexco sliding systems have their own rate (50) and their own floor with a plot (50)
 const slideN = it => { let n = 0; const f = x => { if (!x || typeof x !== 'object') return; if (x.t === 'slide') n = Math.max(n, +x.n || 2); (x.kids || []).forEach(f); }; f(it.tree); return n; };
 // SL38T with 3 leaves runs on a 3-track frame (3 سكك) → its own rate (80)
@@ -1699,6 +1699,28 @@ function scaleTree(n, fx, fy) {
 // sizes are whole millimetres between 200 and 30 m (a typo like 100000 must not price a 100 m window)
 const MAX_DIM = 30000, dimOk = (v, d = 1000) => Math.min(MAX_DIM, Math.max(200, Math.round(+v || d)));
 function resize(it, W, H) { W = dimOk(W, it.W); H = dimOk(H, it.H); scaleTree(it.tree, W / it.W, H / it.H); it.W = W; it.H = H; }
+// one horizontal line across the whole item at height y (mm from the bottom): a transom in every fixed pane and a bar in every leaf it crosses — iWinDoor style
+// a note on one drawing: shown under it on screen and in every printout
+function noteDialog(it) {
+  if (!it) return;
+  winDlg('ملاحظة على الرسمة — ' + (it.name || ''), `<p class="hint" style="margin-top:0">تطلع تحت رسمة «${esc(it.num || '')}» بالشاشة وبكل الطباعات.</p><textarea id="ntT" rows="4" style="width:100%" placeholder="مثلاً: الدرفة تفتح على الحمام · الجام سيكوريت · ينتبه للمكيف">${esc(it.note || '')}</textarea>`,
+    () => { const v = $('#ntT').value.trim(); snap(it); redo.length = 0; if (v) it.note = v; else delete it.note; save(); render(); }, { ok: 'حفظ' });
+  setTimeout(() => { const t = $('#ntT'); if (t) t.focus(); }, 50);
+}
+function hAllAt(it, y) {
+  y = Math.round(y / 5) * 5; snap(it); redo.length = 0; let n0 = 0;
+  const near = () => calc(it).mull.filter(m => m.dir === 'H' && Math.abs(m.at - y) < 3);
+  for (const c0 of calc(it).cells) {
+    if (!(c0.t === 'fix' || c0.t === 'wing') || !(y > c0.r.y0 + 150 && y < c0.r.y1 - 150) || c0.half) continue;
+    const p = c0.path.join('.'), nd = nodeAt(it.tree, c0.path); if (!nd) continue;
+    if (near().some(m => m.path.join('.') === p || (m.path.join('.') + '.').startsWith(p + '.'))) continue; // already has a line there
+    if (nd.t === 'fix') { const keep = Object.assign({}, nd); splitEqual(it, c0.path, 'H', 2); const sp = nodeAt(it.tree, c0.path); sp.kids = [Object.assign({}, keep), Object.assign({}, keep)];
+      const m = calc(it).mull.find(x => !x.inner && x.path.join('.') === p && x.k === 0); if (m) sp.at[0] = Math.round(+sp.at[0] + (y - m.at)); n0++; }
+    else if (nd.t === 'wing' && !nd.pair && !nd.inner) { if (!innerSplit(it, c0.path, 'H', 2)) continue;
+      const m = calc(it).mull.find(x => x.inner && x.path.join('.') === p && x.k === 0); if (m) nd.inner.at[0] = Math.round(+nd.inner.at[0] + (y - m.at)); n0++; }
+  }
+  if (!n0) amkToast('ما في خانة يمر فيها الخط على هالارتفاع'); return n0;
+}
 function moveMullion(n, k, d) {
   const mn = n.t === 'split' ? 150 : 60; // glazing bars inside a leaf can sit closer
   const nv = +n.at[k] + d; if (nv < mn) return false;
@@ -1735,6 +1757,8 @@ const FRD = '<rect x="6.5" y="1.5" width="11" height="21" fill="#e4f2fc" stroke=
 const BL = d => `<path d="${d}" fill="none" stroke="#2b2bd0" stroke-width="1.2"/>`;
 const GR = d => `<path d="${d}" fill="none" stroke="#7d8b98" stroke-width="1.6"/>`;
 const TI = {
+  note: '<path d="M4 3h12l4 4v14H4z" fill="#fff8c4" stroke="#c89a00"/><path d="M7 9h10M7 13h10M7 17h6" stroke="#8a6a00" stroke-width="1.4"/>',
+  hAll: '<rect x="2" y="4" width="9" height="16" fill="#e8f6ff" stroke="#3a8fd0"/><rect x="13" y="4" width="9" height="16" fill="#bfe3fa" stroke="#3a8fd0"/><path d="M1 10h22" stroke="#18a018" stroke-width="2.4"/>',
   plan: '<rect x="2" y="3" width="20" height="18" fill="#fff" stroke="#555"/><path d="M2 11h9v10M11 3v5M15 11h7" fill="none" stroke="#555" stroke-width="1.6"/><rect x="14" y="2" width="5" height="2.4" fill="#3a8fd0"/><rect x="1" y="14" width="2.4" height="5" fill="#ff6a00"/>',
   plAdd: '<rect x="3" y="5" width="18" height="14" fill="#fff" stroke="#555"/><path d="M3 12h8v7" fill="none" stroke="#555"/><path d="M19 2v6M16 5h6" stroke="#2e7d32" stroke-width="2"/>',
   plCal: '<path d="M3 17L17 3l4 4L7 21z" fill="#fff3c4" stroke="#b8860b"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2" stroke="#b8860b"/>',
@@ -1854,7 +1878,7 @@ const TI = {
   fit: '<path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6" fill="none" stroke="#1f5fa8" stroke-width="1.6"/><rect x="8" y="8" width="8" height="8" fill="#cfe6fb" stroke="#1f5fa8"/>'
 };
 const tIco = (k, s = 30) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true">${TI[k] || ''}</svg>`;
-const TT = { plan: 'مخطط البيت: ارفع المخطط 2D (صورة أو PDF بكل الطوابق) وحط كل رسمة بمكانها', pdoors: 'أبواب القواطع: اعتمادات أبواب القواطع للمشروع (نفس نظام الاعتمادات)', facade: 'صور الواجهات الحقيقية: ارفع صورة الواجهة وركّب عليها الشبابيك والأبواب', i3d: 'منظور ثلاثي الأبعاد للمادة: تلفها بالماوس وتشوفها من برا ومن داخل', frost: 'رش رملي على الجامة كلها: اضغط على الزجاج (ضغطة ثانية تشيله)', frostAll: 'رش رملي على كل جامات المادة (ضغطة ثانية تشيله)', fanM: 'فتحة شفاط بالزجاج (4 أو 6 أو 8 انش): اختار المقاس وبعدها اضغط على الزجاج', cwFoldM: 'فولدنج داخل الكيرتن وول: اختار عدد الدرف وبعدها اضغط على الخانة', corner: 'شباك زاوية L: وجهين على زاوية 90° — كل وجه تقسمه درف وأبواب وثوابت', c3d: 'بدّل بين المنظور ثلاثي الأبعاد ورسم الوجه للتعديل', cFace: 'روح للوجه الثاني من الزاوية', cEdit: 'غيّر مقاسات ونظام الزاوية', rect: 'مادة جديدة مستطيلة', nrect: 'مادة غير مستطيلة', imp: 'استيراد ملف iWinDoor', vm: 'موليون عمودي: اضغط على الزجاج يتقسم نصين', hm: 'موليون أفقي: اضغط على الزجاج يتقسم نصين', vg: 'تقسيم عمودي متساوي', hg: 'تقسيم أفقي متساوي',
+const TT = { note: 'ملاحظة على هالرسمة: تطلع تحت الرسمة بالشاشة وبكل الطباعات (الأشكال، عرض السعر، العقد، أمر التصنيع)', hAll: 'عرضي واحد على كل المادة: اضغط على الارتفاع اللي تبيه — يحط قاطع بالثابت وقاطع بالدرف بنفس المستوى، وبعدها تسحبهم مع بعض بالماوس (Alt + سحب = واحد بس)', plan: 'مخطط البيت: ارفع المخطط 2D (صورة أو PDF بكل الطوابق) وحط كل رسمة بمكانها', pdoors: 'أبواب القواطع: اعتمادات أبواب القواطع للمشروع (نفس نظام الاعتمادات)', facade: 'صور الواجهات الحقيقية: ارفع صورة الواجهة وركّب عليها الشبابيك والأبواب', i3d: 'منظور ثلاثي الأبعاد للمادة: تلفها بالماوس وتشوفها من برا ومن داخل', frost: 'رش رملي على الجامة كلها: اضغط على الزجاج (ضغطة ثانية تشيله)', frostAll: 'رش رملي على كل جامات المادة (ضغطة ثانية تشيله)', fanM: 'فتحة شفاط بالزجاج (4 أو 6 أو 8 انش): اختار المقاس وبعدها اضغط على الزجاج', cwFoldM: 'فولدنج داخل الكيرتن وول: اختار عدد الدرف وبعدها اضغط على الخانة', corner: 'شباك زاوية L: وجهين على زاوية 90° — كل وجه تقسمه درف وأبواب وثوابت', c3d: 'بدّل بين المنظور ثلاثي الأبعاد ورسم الوجه للتعديل', cFace: 'روح للوجه الثاني من الزاوية', cEdit: 'غيّر مقاسات ونظام الزاوية', rect: 'مادة جديدة مستطيلة', nrect: 'مادة غير مستطيلة', imp: 'استيراد ملف iWinDoor', vm: 'موليون عمودي: اضغط على الزجاج يتقسم نصين', hm: 'موليون أفقي: اضغط على الزجاج يتقسم نصين', vg: 'تقسيم عمودي متساوي', hg: 'تقسيم أفقي متساوي',
   g22: 'شبكة 2×2', v3: '3 أعمدة متساوية', g33: 'شبكة 3×3', h3: '3 صفوف متساوية', flip: 'عكس جهة الفتح (وبالقلاب: تنقل المسكة يمين/يسار)', del: 'حذف: اضغط على ضلفة تصير ثابت، أو على ثابت يندمج مع اللي جنبه، أو على موليون ينشال', eq: 'توزيع متساوي',
   turnL: 'فتح بحالة واحدة — المفصلات يسار', turnR: 'فتح بحالة واحدة — المفصلات يمين', ttL: 'فتح وقلاب — المفصلات يسار', ttR: 'فتح وقلاب — المفصلات يمين', tilt: 'إمالة — مسكة كاتش فوق بالنص', tiltS: 'إمالة — مسكة على الجنب (يمين أو يسار)', tiltB: 'إمالة (مفصلات فوق)',
   deco: 'ديكور داخل الجام (بايب 2×1): مربعات أو أشعة بالقوس', fillGlass: 'زجاج (يرجّع الخانة زجاج)', fillSheet: 'شيت ألمنيوم بدل الزجاج: اضغط على الخانة', fillDummy: 'دومي بدل الزجاج: اضغط على الخانة', fillLouver: 'لوفر بدل الزجاج: اضغط على الخانة', sky: 'سكاي لايت: مستوي، هرمي أو دائري — من قطاعات الكيرتن وول', pipeSet: 'المسافة بين البايبات والأطراف المفتوحة فوق', pDoor: 'باب بايب: اضغط على الخانة', pPre: 'باب بايب تحت + جانبي (شيت أو بايبات) + بايبات فوق — بضغطة وحدة', pDoorR: 'باب بايب والمسكة يمين: اضغط على الخانة', pDoorL: 'باب بايب والمسكة يسار: اضغط على الخانة', fillPipe: 'بايبات (يرجّع الخانة أو الباب بايبات بدل الشيت)',  skyEdit: 'تعديل شكل ومقاسات السكاي لايت', fix: 'ثابت', flcw: 'فريم ليس (زجاج منزلق بدون قواطع) داخل الواجهة: اضغط على الخانة', pushout: 'بوش أوت (يندفع للخارج على سناد بدون مفصلات) — للكيرتن وول', pivot: 'محوري', french: 'فرنسية (ضلفتين)', frenchTT: 'فرنسية فتح وقلاب',
@@ -1880,9 +1904,9 @@ function slIco(code, size) {
 }
 function designRibbon(sliding, cw) {
   const d = sliding ? 'disabled title="غير متاح بنظام السحاب"' : '';
-  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد'));
+  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]);
   { const ci = P && P.items[cur]; if (ci && !ci.cornerG && !ci.sky) h += GRP('العرض', RB('i3d', view.i3d ? 'رسم 2D' : 'منظور 3D') + RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); else h += GRP('العرض', RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); if (ci && ci.cornerG) h += GRP('زاوية L', RB('c3d', view.c3d === 0 ? 'منظور 3D' : 'رسم الوجه') + RB('cFace', 'الوجه الثاني') + RB('cEdit', 'المقاسات')); }
-  h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>`);
+  h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>` + RB('hAll', 'عرضي على الكل'));
   h += GRP('لوحة', `<div class="g2">${RS('g22') + RS('v3') + RS('g33') + RS('h3')}</div>`);
   h += GRP('ديكور', RB('deco', 'ديكور داخل الجام') + RB('fanM', 'فتحة شفاط'));
   h += GRP('الحشوة', `<div class="g2">${RS('fillGlass') + RS('fillSheet') + RS('fillDummy') + RS('fillLouver') + RS('fillPipe')}</div>`) + GRP('رش رملي', RB('frost', 'جامة') + RB('frostAll', 'كل المادة'));
@@ -2119,6 +2143,7 @@ function bindFigure(it, upd) {
       return upd();
     }
     if (tool === 'deco') { if (n.t === 'fix' || n.t === 'wing' || n.t === 'panel' || n.t === 'slide' || n.t === 'fold' || n.t === 'fl') decoDialog(it, path, upd); return; }
+    if (tool === 'hAll') { hAllAt(it, +it.H - svgPt(svg, e).y); tool = 'sel'; selC = null; return upd(); }
     if (tool !== 'sel') { if (applyTool(it, path, svgPt(svg, e))) {
       // keep the cell that was just changed selected, so the small toolbar (flip / delete) acts on it straight away
       let nd = null; try { nd = nodeAt(it.tree, path); } catch (err) {}
@@ -2139,8 +2164,11 @@ function bindFigure(it, upd) {
       if (tool === 'eq') { snap(it); redo.length = 0; n.eg = false; equalize(it, path); return upd(); }
       if (tool === 'eqg') { snap(it); redo.length = 0; n.eg = true; return upd(); }
       const start = svgPt(svg, e), V = n.dir === 'V', orig = n.at.slice(); let moved = false; const before = JSON.stringify(it);
+      // bars lined up with this one (same height across fixed panes and leaves) move together, like iWinDoor; hold Alt to move this one alone
+      const r0 = calc(it), me = r0.mull.find(x => x.path.join('.') === m.dataset.mp && x.k === k && !!x.inner === inner);
+      const mates = !me || e.altKey ? [] : r0.mull.filter(x => x !== me && !x.meet && x.dir === me.dir && Math.abs(x.at - me.at) < 3).map(x => { const n0 = nodeAt(it.tree, x.path), nd = x.inner ? (n0 || {}).inner : n0; return nd && nd.at && nd !== n ? { nd, k: x.k, o: nd.at.slice() } : null; }).filter(Boolean);
       const tip = document.createElement('div'); tip.className = 'rztip';
-      const mv = ev => { const p = svgPt(svg, ev); let d = V ? p.x - start.x : -(p.y - start.y); d = Math.round(d / 5) * 5; if (Math.abs(d) < 5) return; n.at = orig.slice(); if (moveMullion(n, k, d)) { moved = true; if (!tip.isConnected) fig.appendChild(tip); tip.textContent = n.at.map(Math.round).join(' | '); svg.innerHTML = new DOMParser().parseFromString(draw(it, dOpts(new Map(checkRules(it, calc(it)).filter(w => w.key).map(w => [w.key, w])))), 'image/svg+xml').documentElement.innerHTML; } };
+      const mv = ev => { const p = svgPt(svg, ev); let d = V ? p.x - start.x : -(p.y - start.y); d = Math.round(d / 5) * 5; if (Math.abs(d) < 5) return; n.at = orig.slice(); mates.forEach(q => { q.nd.at = q.o.slice(); }); if (moveMullion(n, k, d) && mates.every(q => moveMullion(q.nd, q.k, d)) || (mates.forEach(q => { q.nd.at = q.o.slice(); }), n.at = orig.slice(), false)) { moved = true; if (!tip.isConnected) fig.appendChild(tip); tip.textContent = n.at.map(Math.round).join(' | '); svg.innerHTML = new DOMParser().parseFromString(draw(it, dOpts(new Map(checkRules(it, calc(it)).filter(w => w.key).map(w => [w.key, w])))), 'image/svg+xml').documentElement.innerHTML; } };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); tip.remove();
         if (moved) { n.eg = false; hist.push(JSON.stringify({ i: cur, it: JSON.parse(before) })); redo.length = 0; upd(); }
         else { selM = { p: m.dataset.mp, k, inner }; selC = null; render(); } };
@@ -2720,7 +2748,7 @@ function renderDesign() {
   const colors = L.colors.filter(c => !s || !s.colors.length || s.colors.some(x => x.id === c.id));
   const totals = activeItems().reduce((a, x) => a + priced(x).sale.total * x.qty, 0);
   if (selC != null && !(() => { try { return nodeAt(it.tree, pathOf(selC)); } catch (e) { return null; } })()) selC = null;
-  $('#ribbon').innerHTML = s && s.type === 'Pipes' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + GRP('البايبات', RB('pipeSet', 'الإعدادات') + RB('pDir', (it.pipe || {}).dir === 'H' ? 'خليها عمودي' : 'خليها أفقي') + RB('pKick', 'كعب الباب') + RB('pNoTop', (it.pipe || {}).noTop ? 'رجّع الإطار كامل' : 'فريم جنبين بس') + RB('pPre', 'باب + جانبي + فوق') + RB('pDoorR', 'باب (المسكة يمين)') + RB('pDoorL', 'باب (المسكة يسار)') + RB('pDbl', 'درفتين') + RB('pOneHalf', 'درفة ونص') + RB('pOneQ', 'درفة وربع') + RB('pFlip', 'اقلب الاتجاه') + RB('fix', 'بايبات (بدون باب)')) + GRP('الحشوة', `<div class="g2">${RS('fillSheet') + RS('fillDummy') + RS('fillPipe')}</div>`) + GRP('قواطع', `<div class="g2">${RS('vm') + RS('hm')}</div>`) + GRP('تعديل', `<div class="g2">${RS('del')}</div>`) + GRP('رجوع', RB('undoB', 'تراجع') + RB('redoB', 'إعادة')) : s && s.type === 'Frameless' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + GRP('فريم ليس', RB('flSet', 'عدد الدرف والتصفيط') + RB('flDed', 'التخصيمات')) : s && s.type === 'Folding' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + GRP('فولدنق', RB('foldSet', 'عدد الدرف والاتجاه') + RB('foldDed', 'التخصيمات')) + GRP('ديكور', RB('deco', 'ديكور داخل الجام')) + `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;color:#c0392b;font-weight:700;font-size:12.5px;max-width:190px;text-align:center">المسكة الرئيسية تنحط بروحها 👆 اضغط على أي درفة عشان تضيف مسكة إضافية</div>` : it.sky ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + GRP('السكاي لايت', RB('skyEdit', 'تعديل المقاسات والشكل')) : designRibbon(sliding, s && s.type === 'CurtainWall');
+  $('#ribbon').innerHTML = s && s.type === 'Pipes' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('البايبات', RB('pipeSet', 'الإعدادات') + RB('pDir', (it.pipe || {}).dir === 'H' ? 'خليها عمودي' : 'خليها أفقي') + RB('pKick', 'كعب الباب') + RB('pNoTop', (it.pipe || {}).noTop ? 'رجّع الإطار كامل' : 'فريم جنبين بس') + RB('pPre', 'باب + جانبي + فوق') + RB('pDoorR', 'باب (المسكة يمين)') + RB('pDoorL', 'باب (المسكة يسار)') + RB('pDbl', 'درفتين') + RB('pOneHalf', 'درفة ونص') + RB('pOneQ', 'درفة وربع') + RB('pFlip', 'اقلب الاتجاه') + RB('fix', 'بايبات (بدون باب)')) + GRP('الحشوة', `<div class="g2">${RS('fillSheet') + RS('fillDummy') + RS('fillPipe')}</div>`) + GRP('قواطع', `<div class="g2">${RS('vm') + RS('hm')}</div>`) + GRP('تعديل', `<div class="g2">${RS('del')}</div>`) + GRP('رجوع', RB('undoB', 'تراجع') + RB('redoB', 'إعادة')) : s && s.type === 'Frameless' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فريم ليس', RB('flSet', 'عدد الدرف والتصفيط') + RB('flDed', 'التخصيمات')) : s && s.type === 'Folding' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فولدنق', RB('foldSet', 'عدد الدرف والاتجاه') + RB('foldDed', 'التخصيمات')) + GRP('ديكور', RB('deco', 'ديكور داخل الجام')) + `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;color:#c0392b;font-weight:700;font-size:12.5px;max-width:190px;text-align:center">المسكة الرئيسية تنحط بروحها 👆 اضغط على أي درفة عشان تضيف مسكة إضافية</div>` : it.sky ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('السكاي لايت', RB('skyEdit', 'تعديل المقاسات والشكل')) : designRibbon(sliding, s && s.type === 'CurtainWall');
   const tb = (id, k, t, on) => `<button class="ib ${on ? 'on' : ''}" id="${id}" title="${t}">${tIco(k, 18)}</button>`;
   $('#main').innerHTML = `<div class="dz">
   <div class="lh">${tb('bDel', 'trash', 'حذف المادة')}${tb('bHold', it.hold ? 'bulbOff' : 'bulb', 'تعليق المادة (هولد): المادة المطفية ما تنحسب ولا تنطبع. Ctrl+ضغط على المواد عشان تحدد أكثر من وحدة')}${tb('bDup', 'copy', 'نسخ المادة')}${isAdmin() ? tb('bInfo', 'bulb2', 'تفاصيل التكلفة والإكسسوارات') : ''}${tb('bSort', 'sort', 'ترتيب وترقيم المواد')}<b>قائمة المواد</b></div>
@@ -2746,6 +2774,7 @@ function renderDesign() {
         return lhsSel + hioSel + `<label>الضلف</label><select id="iN">${[2, 3].concat(sn === 4 ? [4] : []).map(n => `<option ${sn === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`; })() : ''}</span></div>
   <div class="list">${P.items.map((x, i) => `<div class="it ${i === cur ? 'on' : ''} ${multiSel.has(x.id) ? 'msel' : ''} ${x.hold ? 'held' : ''}" data-i="${i}"><div class="tx"><span>${esc(x.num || i + 1)}${(() => { try { return checkRules(x, calc(x)).length ? ' <b style="color:#d81b1b" title="فيها تحذير من أساسيات الرسم">⚠</b>' : ''; } catch (e) { return ''; } })()}</span><span>${x.W} * ${x.H}</span><span>${x.qty}&nbsp;&nbsp;العدد</span>${x.hold ? '<span class="hb">هولد</span>' : ''}</div><div class="th">${mini(x)}</div><button class="go" data-go="${i}" title="بيانات المادة">»</button></div>`).join('')}</div>
   <div class="fig ${tool !== 'sel' ? 'armed' : ''} ${tool === 'del' ? 'delm' : ''}" id="fig">${it.cornerG && view.c3d !== 0 && corner3d(it) ? corner3d(it) : !it.cornerG && view.i3d && !it.sky ? item3d(it) : `<div class="zw" style="transform:scale(${zoom})">${draw(it, dOpts(badMap))}</div>`}
+    ${it.note ? `<div class="itnote" data-tool="note" title="اضغط عشان تعدلها" style="position:absolute;left:8px;bottom:8px;max-width:45%;background:#fff8c4;border:1px solid #e0b84a;color:#5a3d00;border-radius:6px;padding:4px 8px;font-size:12.5px;cursor:pointer;z-index:3;white-space:pre-wrap">📝 ${esc(it.note)}</div>` : ''}
     ${warns.length ? `<div class="rwarn" title="${esc(warns.map(w => w.text).join('\n'))}">⚠ ${esc(warns[0].text)}${warns.length > 1 ? ` <b>(+${warns.length - 1})</b>` : ''}</div>` : ''}
     ${tool !== 'sel' ? `<div class="hintbar">الأداة: <b>${esc(TT[tool] || tool)}</b> — اضغط على الزجاج بالرسم. Esc للإلغاء</div>` : selM ? mulBox(it, r) : selC != null ? '<div class="hintbar">محدد: اختار أداة من فوق تتطبق عليه، أو Delete يحذف الضلفة</div>' : ''}</div>
   <div class="sbar"><span class="pi">${can('prices') ? `سعر الحبة <b>${kd(r.sale.total)}</b> د.ك · المادة × ${it.qty} = <b>${kd(r.sale.total * it.qty)}</b> · المشروع <b>${kd(totals)}</b> د.ك · ` : ''}${r.weight.toFixed(1)} كغ${P.ownerName && P.owner !== ME.id ? ` · صاحب المشروع: <b>${esc(P.ownerName)}</b>` : ''}</span><span class="grow"></span>
@@ -3493,6 +3522,7 @@ function bindDesign(it) {
     if (k === 'foldSet') return foldDialog(it);
     if (k === 'foldDed') return foldDedDialog();
     if (k === 'skyTop' || k === 'sky3d') { view.sky3d = k === 'sky3d' ? 1 : 0; store.set('amkan.view', view); return render(); }
+    if (k === 'note') return noteDialog(it);
     if (k === 'plise') return pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'sky' || k === 'skyEdit') { const last = P.items[cur] || {}; return skyDialog(k === 'skyEdit' ? it : { color: last.color, glass: last.glass }, n => { if (k === 'skyEdit') { snap(it); Object.assign(it, n); } else { P.items.push(n); cur = P.items.length - 1; } selC = null; selM = null; tool = 'sel'; save(); render(); }); }
     if (k === 'box') { const last = P.items[cur] || {}; return itemDialog({ sys: last.sys, color: last.color, glass: last.glass, W: 600, H: 800, box: { depth: 250, back: true }, name: 'صندوق' }, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); }); }
@@ -3619,7 +3649,7 @@ function renderShapes() {
     return `<div class="shc">
       <div class="shh"><span class="shn">${esc(it.num || i + 1)}</span><div class="sht"><b>${esc(s.name || it.sys || '')}</b><small>${esc(it.name || '')}</small></div><span class="shq">العدد <b>${it.qty || 1}</b></span></div>
       <div class="shd">${draw(it, { noguide: true, sky3d: false, uid: 'p' + i + '_' + (uidN++) })}</div>
-      <div class="shm"><span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span><span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span></div></div>`;
+      <div class="shm"><span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span><span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span></div>${it.note ? `<div class="shnt">📝 ${esc(it.note)}</div>` : ''}</div>`;
   };
   $('#main').innerHTML = `<style>
     .shp{width:min(100%,794px);height:1123px;margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:28px 34px 18px;display:flex;flex-direction:column;font:12.5px/1.35 Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl}
@@ -3636,6 +3666,7 @@ function renderShapes() {
     .shq{background:#fff;border:1px solid #d9dde4;border-radius:4px;padding:2px 8px;white-space:nowrap}.shq b{color:${NV};font-size:14px}
     .shd{flex:1;min-height:0;padding:4px 8px;display:flex;align-items:center;justify-content:center}.shd svg{width:100%;height:100%;max-height:100%}
     .shm{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.3fr);gap:12px;border-top:1px solid #e3e6eb;padding:5px 10px;font-size:11.5px}.shm span{display:flex;flex-direction:column;min-width:0}.shm i{font-style:normal;color:#888;font-size:10.5px}.shm b{white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.2}
+    .shnt{border-top:1px dashed #e0b84a;background:#fff8dc;padding:4px 10px;font-size:11px;line-height:1.35;color:#5a3d00;overflow-wrap:anywhere}
     .shsg{border:1px solid #c9ccd2;border-radius:6px;margin-top:10px;padding:7px 10px;font-size:11px}
     .shsg p{margin:0 0 7px;line-height:1.5;color:#222}.shsg p b{color:${NV}}
     .shsg .row3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:14px}.shsg .row3 div{display:flex;flex-direction:column;gap:3px}.shsg .row3 i{font-style:normal;color:#777;font-size:10.5px}
@@ -3775,7 +3806,7 @@ const secsHtml = (tpl, st, skip, tail) => {
   const last = L.pop(), keep = last.ls.length > 3 ? last.ls.slice(0, -2) : [], end = last.ls.slice(keep.length);
   return L.map(x => bar(x.t) + ul(x.ls, x.t)).join('') + (keep.length ? bar(last.t) + ul(keep, last.t) + `<div class="dqend">${ul(end, last.t)}${tail}</div>` : `<div class="dqend">${bar(last.t)}${ul(end, last.t)}${tail}</div>`);
 };
-const itemDesc = it => { const s = lib.sys[it.sys] || {}; return `${esc(it.name || 'مادة')} — ${esc(s.name || '')}${it.sky ? '' : ` <small>مقاس <bdi>${it.W} × ${it.H}</bdi> ملم</small>`}${it.shade && shadeName(it.shade) ? ` <small>· ${esc(shadeName(it.shade))}</small>` : ''}`; };
+const itemDesc = it => { const s = lib.sys[it.sys] || {}; return `${esc(it.name || 'مادة')} — ${esc(s.name || '')}${it.sky ? '' : ` <small>مقاس <bdi>${it.W} × ${it.H}</bdi> ملم</small>`}${it.shade && shadeName(it.shade) ? ` <small>· ${esc(shadeName(it.shade))}</small>` : ''}${it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''}`; };
 // quotation money: whole dinars only (no fils) — every item price is rounded to the dinar; the discount is on the windows only; tax is optional (0 = not shown)
 function quoteCalc() {
   const rows = activeItems().map((it, i) => { const r = priced(it), u = Math.round(r.sale.total); return { it, i, r, u, line: u * (+it.qty || 1) }; });
@@ -3888,7 +3919,7 @@ function renderCompare() {
     <div class="dq" dir="${isEN() ? 'ltr' : 'rtl'}">${head('عرض سعر — مقارنة أنظمة', 'SYSTEM COMPARISON', [['رقم العرض', docNo('Q', day)], ['التاريخ', day], ['العميل', P.client || P.name || '']])}
       <h2 class="dqbar">سعر المشروع على كل نظام</h2>
       <table class="dqt"><thead><tr><th class="n" style="width:30px">#</th><th>البند</th><th class="n">العدد</th>${C.map(c => `<th class="n">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>
-        ${activeItems().map((it, k) => `<tr><td class="n"><b>${k + 1}</b></td><td><span class="mi">${mini(it).replace(/fill:url\(#gl[^)]*\)/g, 'fill:#fff')}</span><b>${esc(it.name || 'مادة ' + (it.num || k + 1))}</b> <small class="hint">${it.W} × ${it.H} ملم</small></td><td class="n">${it.qty}</td>${C.map(c => `<td class="n">${isFinite(c.lines[k].u) ? kdw(c.lines[k].line) : '—'}</td>`).join('')}</tr>`).join('')}
+        ${activeItems().map((it, k) => `<tr><td class="n"><b>${k + 1}</b></td><td><span class="mi">${mini(it).replace(/fill:url\(#gl[^)]*\)/g, 'fill:#fff')}</span><b>${esc(it.name || 'مادة ' + (it.num || k + 1))}</b> <small class="hint">${it.W} × ${it.H} ملم</small>${it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''}</td><td class="n">${it.qty}</td>${C.map(c => `<td class="n">${isFinite(c.lines[k].u) ? kdw(c.lines[k].line) : '—'}</td>`).join('')}</tr>`).join('')}
       </tbody><tfoot class="cmpf">
         <tr><th></th><th>المجموع</th><th></th>${C.map(c => `<th class="n">${kdw(c.sub)}</th>`).join('')}</tr>
         ${C.some(c => c.winDisc) ? `<tr><th></th><th>خصم الشبابيك ${+P.winDisc}%</th><th></th>${C.map(c => `<th class="n">-${kdw(c.winDisc)}</th>`).join('')}</tr>` : ''}
@@ -3975,21 +4006,22 @@ function khfDialog() {
     }, { ok: 'حفظ', wide: 1 });
 }
 // ---------- Amkan rubber and cylinder codes (company lists, Dec 2026) ----------
-const RUB_NM = { '108s': 'AMKAN FRAME RUBBER', '154s': 'WINDOW SASH RUBBER', '233': 'AMKAN WATER RUBBER', '323': 'DOOR SASH RUBBER', '320': 'AMKAN MODERN FRAME RUBBER', '319': 'AMKAN MODERN WATER RUBBER', '331': 'DIVA WATER RUBBER',
+const RUB_NM = { '108s': 'AMKAN FRAME RUBBER', '154s': 'AMKAN WINDOW SASH RUBBER', '233': 'AMKAN WATER RUBBER', '323': 'AMKAN DOOR SASH RUBBER', '320': 'AMKAN MODERN FRAME RUBBER', '319': 'AMKAN MODERN WATER RUBBER', '331': 'DIVA WATER RUBBER',
   '332': 'FLOOR BOTTOM RUBBER', '211': 'CURTAIN WALL RUBBER', '157s-1': 'PRESSURE PLATE RUBBER', '122': 'CURTAIN WALL FRAME RUBBER', '244S-1': 'CURTAIN WALL SASH RUBBER', '259S-1': 'CURTAIN WALL SASH RUBBER',
   '1MM': 'GLASS RUBBER 1MM', '2MM': 'GLASS RUBBER 2MM', '3MM': 'GLASS RUBBER 3MM', '3.5MM': 'GLASS RUBBER 3.5MM (DIVA)', '4MM': 'GLASS RUBBER 4MM', '5MM': 'GLASS RUBBER 5MM', '6MM': 'GLASS RUBBER 6MM',
-  '205': 'SPECIAL RUBBER (ALL SYSTEMS)', 'EP2-02': 'INNER GLAZING GASKET (SL38T)', 'EP38-02': 'FRAME CHANNEL GASKET (SL38T)', 'EP1-01': 'OUTER GLAZING GASKET (SL38T)', 'KF 67-550': 'BRUSH GASKET 5.5MM (SL38T)', 'EP38-01': 'SASH GASKET (SL38T)', 'EP38-05': 'TOP SASH GASKET (SL38T)', 'EP38-04': 'CENTRAL LOCKING GASKET (SL38T)', '327': 'LAZY FOLDING RUBBER', '328': 'LAZY FOLDING RUBBER', '329': 'LAZY FOLDING RUBBER', '330': 'LAZY FOLDING RUBBER' };
+  '205': 'SPECIAL RUBBER (FOR ALL PROFILE SYSTEM)', 'EP2-02': 'INNER GLAZING GASKET (SL38T)', 'EP38-02': 'FRAME CHANNEL GASKET (SL38T)', 'EP1-01': 'OUTER GLAZING GASKET (SL38T)', 'KF 67-550': 'BRUSH GASKET 5.5MM (SL38T)', 'EP38-01': 'SASH GASKET (SL38T)', 'EP38-05': 'TOP SASH GASKET (SL38T)', 'EP38-04': 'CENTRAL LOCKING GASKET (SL38T)', '327': 'LAZY FOLDING RUBBER-327 (SASH)', '328': 'LAZY FOLDING RUBBER-328 (SASH)', '329': 'LAZY FOLDING RUBBER-329 (T)', '330': 'LAZY FOLDING RUBBER-330 (SASH / T / ADP-1)',
+  'PB5-4P-F-1000': 'BRUSH PB5 (LAZY FOLDING TOP RAIL)', 'PB7-4P-F-1000': 'BRUSH PB7 (LAZY FOLDING TOP / BOTTOM RAIL)', 'EP3-03': 'LAZY FOLDING RUBBER-EP3-03 (FRAME)', 'EP4736D': 'LAZY FOLDING RUBBER-EP4736D (ADP-1 / ADP-2)', 'EP3-4736D': 'LAZY FOLDING RUBBER-EP3-4736D (ADP-3)' };
 const RUB_DEF = { // per system: frame / window sash / door sash / water / under the door / glass rubber by glass thickness ("thick:code, …")
-  'AMKAN': { frame: '108s', sashW: '154s', sashD: '323', water: '233', floor: '332', glass: '' },
-  'AMKAN MODERN (C55)': { frame: '320', sashW: '154s', sashD: '323', water: '319', floor: '332', glass: '' },
-  'Diva': { frame: '108s', sashW: '154s', sashD: '323', water: '331', floor: '332', glass: '*:3.5MM' } };
-const RUB_F = [['frame', 'ربل الإطار'], ['sashW', 'ربل ضلفة الشباك'], ['sashD', 'ربل ضلفة الباب'], ['water', 'ربل الماء'], ['floor', 'ربل تحت الباب'], ['glass', 'ربل الزجاج حسب سماكة الجام']];
+  'AMKAN': { frame: '108s', sashW: '154s', sashD: '323', water: '233', floor: '332', glass: '*:2MM', glassD: '*:3MM' },
+  'AMKAN MODERN (C55)': { frame: '320', sashW: '154s', sashD: '323', water: '319', floor: '332', glass: '*:4MM', glassD: '' },
+  'Diva': { frame: '108s', sashW: '154s', sashD: '323', water: '331', floor: '332', glass: '*:3.5MM', glassD: '' } };
+const RUB_F = [['frame', 'ربل الإطار'], ['sashW', 'ربل ضلفة الشباك'], ['sashD', 'ربل ضلفة الباب'], ['water', 'ربل الماء'], ['floor', 'ربل تحت الباب'], ['glass', 'ربل الزجاج حسب سماكة الجام'], ['glassD', 'ربل زجاج الباب (فاضي = نفس الشباك)']];
 const CYL_DEF = { 'AMKAN': { n: '34-34s', x: '40-25s' }, 'AMKAN MODERN (C55)': { n: '50-25s', x: '50-25s' }, 'Diva': { n: '40-25s', x: '58-25s' } };
 const rubOf = sysName => { const o = (overrides.rubber || {})[sysName]; return o || RUB_DEF[sysName] ? Object.assign({}, RUB_DEF[sysName], o) : null; };
 const cylOf = sysName => { const o = (overrides.cyl || {})[sysName]; return o || CYL_DEF[sysName] ? Object.assign({}, CYL_DEF[sysName], o) : null; };
 const glassThick = nm => { let t = 0; String(nm || '').replace(/(\d+(?:\.\d+)?)(?:-\d+(?:\.\d+)?)?\s*(?:mm|مم|ملم)?/gi, (m, a) => { t += +a; return m; }); return t; }; // 6mmclr+20mm+6mm → 32
 const glassRubCode = (rule, nm) => { const t = glassThick(nm); for (const part of String(rule || '').split(/[,،\n]/)) { const [a, b] = part.split(':').map(x => x && x.trim()); if (a && b && (a === '*' || Math.abs(+a - t) < .01)) return b; } return 'GLASS RUBBER ?'; };
-Eng.rubber = (s, item) => { const r = rubOf(s.name); return r ? Object.assign({}, r, { glass: glassRubCode(r.glass, item.glass) }) : null; };
+Eng.rubber = (s, item) => { const r = rubOf(s.name); return r ? Object.assign({}, r, { glass: glassRubCode(r.glass, item.glass), glassD: r.glassD ? glassRubCode(r.glassD, item.glass) : '' }) : null; };
 const silCfg = () => Object.assign({ m: 8, code: 'SILICONE' }, overrides.sil); // metres of glass edge one tube covers
 const rubName = c => c === 'GLASS RUBBER ?' ? 'ربل زجاج — سماكة الجام مو محددة بالإعدادات' : RUB_NM[c] || '';
 function cylCount(it) { // door cylinders: one for every door lock, one more for the central (extra) lock
@@ -5789,7 +5821,7 @@ function addFolding(L) {
   P('jy80-12365', 'Dummy Bead 12365 (بدل JY-80-09)', 'Bead', 18.1, 0, '12365');
   L.pieces['cj-fold-s1'] = { id: 'cj-fold-s1', code: '14.6*24(50 LONG CORNER ANGLE)', name: '14.6*24 (50MM) — زاوية فولدنق — درفة', type: 'CornerJoin', price: 0.071 };
   L.pieces['cj-fold-f1'] = { id: 'cj-fold-f1', code: '36*14.6 INTERGRATED CORNER', name: '14.6*36 (50MM) — زاوية فولدنق — إطار', type: 'CornerJoin', price: 0.15 };
-  L.systems.push({ id: 'fold-jy80', name: 'فولدنق JY-80', type: 'Folding', producer: 'JY-80 Folding', sashTol: 0, fixGlassTol: 0, nonFixGlassTol: 0, slideOverlap: 0, welding: false, hidden: false, sort: 950, colors: [], pieces: [], gaskets: [],
+  L.systems.push({ id: 'fold-jy80', name: 'Lazy Folding', type: 'Folding', producer: 'JY-80 Folding', sashTol: 0, fixGlassTol: 0, nonFixGlassTol: 0, slideOverlap: 0, welding: false, hidden: false, sort: 950, colors: [], pieces: [], gaskets: [],
     profiles: ['jy80-01', 'jy80-02', 'jy80-04', 'jy80-05', 'jy80-07', 'jy80-08', 'jy80-10', 'jy80-11', 'jy80-18', 'jy80-12365'].map(id => ({ id, def: true })),
     fold: Object.assign({}, FOLD_DED, overrides.foldDed || {}) });
 }
@@ -5825,7 +5857,7 @@ function addDeco(L) {
   L.parts.push({ id: 'part-deco-2x1', profile: 'deco-2x1', color: null, bar: 6000, price: 0.25, code: '2x1' });
   Object.assign(L.cwPrices = L.cwPrices || {}, { decoDed: 12, decoCross: 0.1, decoClip: 0.05, decoPct: 10 });
 }
-window.__amk = () => ({ P, cur, calc, priced, lib, alertsList, visibleProjects, qExpiry, ME });
+window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();
