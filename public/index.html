@@ -4647,16 +4647,28 @@ function projectDialog(isNew) {
     });
   if ($('#hmSame')) $('#hmSame').onchange = e => { $('#hmBox').style.display = e.target.checked ? 'none' : ''; };
   if ($('#djGo')) { let found = [];
+    const set = (k, v) => { const e = $(`#dlg [data-pf="${k}"]`); if (e && v != null && v !== '') { e.value = v; e.dispatchEvent(new Event('input')); } };
+    const fill = c => { // fill the form from a sales-system customer and link the project to it
+      set('client', c.name); set('nameEn', c.name_en); if (c.mobile) set('mobile', c.mobile); set('phone', c.phone); set('civil', c.civil_id); set('paci', c.paci); set('fileNo', c.file_no);
+      set('addrArea', c.area || c.address); set('addrBlock', c.block); set('addrStreet', c.street); set('addrAve', c.avenue); set('addrHouse', c.house);
+      const ct = (c.contracts || [])[0]; djPick = { customer_id: c.id, contract_id: ct ? ct.id : null, t: Date.now() };
+      $('#djR').innerHTML = `<p style="color:#2e7d32;margin:6px 0">✓ انربط بـ «${esc(c.name || '')}»${ct ? ' — عقد ' + esc(String(ct.number || ct.id)) : ''}${c.address ? ' · ' + esc(c.address) : ''}. البيانات انعبت تحت.</p>`; };
+    const show = (list, head) => { found = list;
+      $('#djR').innerHTML = (head || '') + (found.length ? found.map((c, i) => `<div data-dji="${i}" style="padding:6px;border-bottom:1px solid #cfe3f5;cursor:pointer"><b>${esc(c.name || '')}</b> <small dir="ltr">${esc(c.mobile || c.phone || '')}</small>${c.contracts && c.contracts.length ? ` <small class="hint">· ${c.contracts.length} عقد</small>` : ''}${c.address || c.area ? ` <small class="hint">· ${esc(c.address || c.area)}</small>` : ''}</div>`).join('') : '<p class="hint">ما لقيت أحد. تقدر تكتب البيانات بيدك.</p>');
+      document.querySelectorAll('[data-dji]').forEach(d => d.onclick = () => fill(found[+d.dataset.dji])); };
     const go = async () => { const q = $('#djQ').value.trim(); if (q.length < 2) return; $('#djR').innerHTML = '<p class="hint">يدور…</p>';
-      try { const r = await api('GET', 'dj/customers?q=' + encodeURIComponent(q)); found = r.results || r.customers || [];
-        $('#djR').innerHTML = found.length ? found.map((c, i) => `<div data-dji="${i}" style="padding:6px;border-bottom:1px solid #cfe3f5;cursor:pointer"><b>${esc(c.name || '')}</b> <small dir="ltr">${esc(c.mobile || c.phone || '')}</small>${c.contracts && c.contracts.length ? ` <small class="hint">· ${c.contracts.length} عقد</small>` : ''}${c.area ? ` <small class="hint">· ${esc(c.area)}</small>` : ''}</div>`).join('') : '<p class="hint">ما لقيت أحد. تقدر تكتب البيانات بيدك.</p>';
-        document.querySelectorAll('[data-dji]').forEach(d => d.onclick = () => { const c = found[+d.dataset.dji], set = (k, v) => { const e = $(`#dlg [data-pf="${k}"]`); if (e && v != null && v !== '') { e.value = v; e.dispatchEvent(new Event('input')); } };
-          set('client', c.name); set('nameEn', c.name_en); set('mobile', c.mobile); set('phone', c.phone); set('civil', c.civil_id); set('paci', c.paci); set('fileNo', c.file_no);
-          set('addrArea', c.area); set('addrBlock', c.block); set('addrStreet', c.street); set('addrAve', c.avenue); set('addrHouse', c.house);
-          const ct = (c.contracts || [])[0]; djPick = { customer_id: c.id, contract_id: ct ? ct.id : null, t: Date.now() };
-          $('#djR').innerHTML = `<p style="color:#2e7d32;margin:6px 0">✓ انربط بـ «${esc(c.name || '')}»${ct ? ' — عقد ' + esc(String(ct.number || ct.id)) : ''}. البيانات انعبت تحت.</p>`; }); }
+      try { const r = await api('GET', 'dj/customers?q=' + encodeURIComponent(q)); show(r.results || r.customers || []); }
       catch (e) { $('#djR').innerHTML = `<p style="color:#c00">${esc(e.message || 'نظام المبيعات ما رد')}</p>`; } };
-    $('#djGo').onclick = go; $('#djQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } }; }
+    $('#djGo').onclick = go; $('#djQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+    // typing the customer's mobile number looks him up in the sales system and fills everything by itself
+    let lastQ = '', tm = 0;
+    ['mobile', 'phone'].forEach(k => { const mob = $(`#dlg [data-pf="${k}"]`); if (mob) mob.addEventListener('input', () => { clearTimeout(tm); const d = mob.value.replace(/\D/g, '').slice(-8); if (d.length < 8 || d === lastQ) return;
+      tm = setTimeout(async () => { lastQ = d; $('#djR').innerHTML = '<p class="hint">📞 يدور على الرقم بنظام المبيعات…</p>';
+        try { const r = await api('GET', 'dj/customers?q=' + d), list = (r.results || []).filter(c => String(c.mobile || c.phone || '').replace(/\D/g, '').endsWith(d));
+          if (list.length === 1) fill(list[0]);
+          else if (list.length > 1) show(list, `<p style="margin:6px 0">لقيت ${list.length} عملاء بهالرقم — اختار:</p>`);
+          else $('#djR').innerHTML = '<p class="hint">📞 هالرقم مو مسجل بنظام المبيعات (أو العميل لموظف ثاني). كمّل البيانات بيدك.</p>'; }
+        catch (e) { $('#djR').innerHTML = `<p style="color:#c00">${esc(e.message || 'نظام المبيعات ما رد')}</p>`; } }, 350); }); }); }
   { const box = $('#cliMem'), F = k => ($(`#dlg [data-pf="${k}"]`) || {}).value || ''; let tm = 0;
     const show = () => { const m = clientMemory(p.id, { client: F('client'), mobile: F('mobile'), phone: F('phone'), civil: F('civil'), area: F('addrArea') }); box.innerHTML = m; };
     ['client', 'mobile', 'phone', 'civil', 'addrArea'].forEach(k => { const e = $(`#dlg [data-pf="${k}"]`); if (e) e.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(show, 250); }); }); show(); }
