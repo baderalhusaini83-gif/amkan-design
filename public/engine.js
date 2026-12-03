@@ -706,7 +706,7 @@
     add('jy80-01', W, 1, '45/45', 'إطار علوي (شرشوب فوق)');
     add('jy80-02', H, 2, '45/90', 'إطار جانبي (شرشوب جانبي)');
     add('jy80-04', H, 2, '90/90', 'كونيكتر جانبي داخلي (مع الشرشوب الجانبي)');
-    add('jy80-18', W - 2 * (+d.side || 0), 1, '90/90', 'شرشوب تحت (حامل المية)');
+    add('jy80-18', W - 2 * (+d.side || 0), 1, '90/90', 'شرشوب تحت (حامل الماء)');
     add('jy80-08', lh, 2 * n, '45/45', 'درفة فولدنق — عمودي');
     add('jy80-08', lw, 2 * n, '45/45', 'درفة فولدنق — أفقي');
     // shared T (عمود T مشترك) between the folding pairs: counting the joints from the stack wall of each side, every 2nd joint is a T, the others are hinges
@@ -866,6 +866,57 @@
 
   // ---------- skylights (سكاي لايت) built from curtain-wall profiles: flat (مستوي), pyramid (هرمي), dome (دائري) ----------
   // item.sky = { type:'flat'|'pyr'|'dome', L, W, slope(deg, flat), rise(pyr/dome), nx, ny (flat), n (pyr: per side), ribs, rings (dome), D (dome) }
+
+  // irregular skylight: the corners from the side lengths (A→B, B→C, … back to A). With the diagonals from A (A–C, A–D …) the shape is exact;
+  // without them it is drawn as the shape that fits in a circle (every corner on one circle) — one definite shape for any lengths. A triangle needs no diagonal.
+  // The result: side 1 (A→B) lies flat along the top (y = 0, the wall side), the shape below it, all in mm.
+  function polyFromSides(sides, diags) {
+    const s = (sides || []).map(Number).filter(v => v > 0), n = s.length, d = (diags || []).map(Number);
+    if (n < 3) return { ok: false, msg: 'لازم 3 أضلاع على الأقل' };
+    const M = Math.max(...s), sum = s.reduce((a, b) => a + b, 0);
+    if (M >= sum - M) return { ok: false, msg: 'الأضلاع ما تسكّر: أطول ضلع لازم يكون أقصر من مجموع الباقي' };
+    let pts = null, mode;
+    const fan = n === 3 || (d.length >= n - 3 && d.slice(0, n - 3).every(v => v > 0));
+    if (fan) { // triangles fanned out from corner A
+      mode = n === 3 ? 'tri' : 'diag'; const r = [0, s[0], ...d.slice(0, n - 3), s[n - 1]];
+      pts = [[0, 0], [s[0], 0]]; let ang = 0;
+      for (let j = 2; j < n; j++) { const a = r[j - 1], b = r[j], c = s[j - 1], cs = (a * a + b * b - c * c) / (2 * a * b);
+        if (!(cs >= -1 && cs <= 1)) return { ok: false, msg: `المثلث A–${String.fromCharCode(64 + j)}–${String.fromCharCode(65 + j)} ما يتسكّر — راجع القطر أو الضلع` };
+        ang += Math.acos(cs); pts.push([b * Math.cos(ang), b * Math.sin(ang)]); }
+    } else { // every corner on one circle
+      mode = 'circle'; const m = s.indexOf(M), as = (x, R) => 2 * Math.asin(Math.min(1, x / (2 * R)));
+      const others = s.filter((_, i) => i !== m), inside = others.reduce((t, x) => t + as(x, M / 2), 0) >= Math.PI;
+      const f = R => inside ? s.reduce((t, x) => t + as(x, R), 0) - 2 * Math.PI : others.reduce((t, x) => t + as(x, R), 0) - as(M, R);
+      let lo = M / 2, hi = sum * 10; for (let k = 0; k < 200; k++) { const md = (lo + hi) / 2; if ((f(md) > 0) === inside) lo = md; else hi = md; }
+      const R = (lo + hi) / 2; let q = 0; const P = {}; const st = (m + 1) % n; P[st] = [R, 0];
+      for (let k = 0; k < n - 1; k++) { const i = (st + k) % n; q += as(s[i], R); P[(i + 1) % n] = [R * Math.cos(q), R * Math.sin(q)]; }
+      pts = Array.from({ length: n }, (_, i) => P[i]); }
+    // side 1 flat on top, shape underneath
+    const [ax, ay] = pts[0], th = Math.atan2(pts[1][1] - ay, pts[1][0] - ax), c = Math.cos(-th), sn = Math.sin(-th);
+    pts = pts.map(([x, y]) => [(x - ax) * c - (y - ay) * sn, (x - ax) * sn + (y - ay) * c]);
+    let A2 = 0; for (let i = 0; i < n; i++) { const p = pts[i], q2 = pts[(i + 1) % n]; A2 += p[0] * q2[1] - q2[0] * p[1]; }
+    if (A2 < 0) pts = pts.map(([x, y]) => [x, -y]);
+    const mx = Math.min(...pts.map(p => p[0])), my = Math.min(...pts.map(p => p[1])); pts = pts.map(([x, y]) => [x - mx, y - my]);
+    const angles = pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; let t = Math.atan2(a[1] - p[1], a[0] - p[0]) - Math.atan2(b[1] - p[1], b[0] - p[0]); t = ((t * 180 / Math.PI) % 360 + 360) % 360; return t > 180 ? 360 - t : t; });
+    return { ok: true, pts, mode, angles, L: Math.max(...pts.map(p => p[0])), W: Math.max(...pts.map(p => p[1])), area: Math.abs(A2) / 2 };
+  }
+  // clip a polygon by an axis-aligned rectangle (Sutherland–Hodgman)
+  function clipRect(poly, x0, y0, x1, y1) {
+    let out = poly;
+    for (const [inside, cut] of [[p => p[0] >= x0, (a, b) => [x0, a[1] + (b[1] - a[1]) * (x0 - a[0]) / (b[0] - a[0])]], [p => p[0] <= x1, (a, b) => [x1, a[1] + (b[1] - a[1]) * (x1 - a[0]) / (b[0] - a[0])]],
+      [p => p[1] >= y0, (a, b) => [a[0] + (b[0] - a[0]) * (y0 - a[1]) / (b[1] - a[1]), y0]], [p => p[1] <= y1, (a, b) => [a[0] + (b[0] - a[0]) * (y1 - a[1]) / (b[1] - a[1]), y1]]]) {
+      const inp = out; out = []; if (!inp.length) break;
+      for (let i = 0; i < inp.length; i++) { const a = inp[i], b = inp[(i + 1) % inp.length], ia = inside(a), ib = inside(b);
+        if (ia) out.push(a); if (ia !== ib) out.push(cut(a, b)); } }
+    return out;
+  }
+  // inside intervals of a line x = c (axis 0) or y = c (axis 1) across a polygon
+  function polyCuts(poly, axis, c) {
+    const o = 1 - axis, hits = [];
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length];
+      if ((a[axis] <= c && b[axis] > c) || (b[axis] <= c && a[axis] > c)) hits.push(a[o] + (b[o] - a[o]) * (c - a[axis]) / (b[axis] - a[axis])); }
+    hits.sort((p, q) => p - q); const iv = []; for (let i = 0; i + 1 < hits.length; i += 2) if (hits[i + 1] - hits[i] > 1) iv.push([hits[i], hits[i + 1]]); return iv;
+  }
   function skyGeom(sk) {
     // 3D model in mm: x right, y away from the wall (plan, screen-down), z up.
     // segs: members {pts:[[x,y,z]..], kind:'mul'|'tr', role, between, bend, wall}; panes: {poly:[[x,y,z]..], w, h, tri}
@@ -875,11 +926,31 @@
     const wall = !!sk.wall, t = sk.type;
     if (t === 'flat') {
       // dir: which way the water runs (the arrow): down (default, high side at the wall y = 0), up, right (high at x = 0), left
-      const dir = sk.dir || 'down', alongX = dir === 'left' || dir === 'right', L = +sk.L, W = +sk.W, span = alongX ? L : W, byCm = sk.hHi != null && sk.hHi !== '', lo = byCm ? Math.max(0, +sk.hLo || 0) * 10 : 0, a = (+sk.slope || 5) * Math.PI / 180;
+      const pf0 = sk.poly ? polyFromSides(sk.poly.sides, sk.poly.diags) : null;
+      const dir = sk.dir || 'down', alongX = dir === 'left' || dir === 'right', L = pf0 && pf0.ok ? pf0.L : +sk.L, W = pf0 && pf0.ok ? pf0.W : +sk.W, span = alongX ? L : W, byCm = sk.hHi != null && sk.hHi !== '', lo = byCm ? Math.max(0, +sk.hLo || 0) * 10 : 0, a = (+sk.slope || 5) * Math.PI / 180;
       const rise = byCm ? Math.max(0, (+sk.hHi || 0) * 10 - lo) : span * Math.tan(a), nx = Math.max(1, +sk.nx || 1), ny = Math.max(1, +sk.ny || 1); // by cm: the high side and the low side heights (cm) instead of an angle
       g.slopeDeg = Math.atan2(rise, span) * 180 / Math.PI; g.lo = lo;
       const z = (x, y) => lo + (dir === 'up' ? rise * y / W : dir === 'right' ? rise * (1 - x / L) : dir === 'left' ? rise * x / L : rise * (1 - y / W)), P = (x, y) => [x, y, z(x, y)];
       g.dir = dir;
+      if (sk.poly) { // irregular outline from the side lengths
+        const pf = polyFromSides(sk.poly.sides, sk.poly.diags); g.pf = pf; if (!pf.ok) { g.L = L; g.W = W; g.rise = rise; g.polyErr = pf.msg; return g; }
+        const pg = pf.pts, n = pg.length; g.poly = pg; g.L = L; g.W = W; g.rise = rise;
+        for (let i = 0; i < n; i++) { const a = pg[i], b = pg[(i + 1) % n], onWall = wall && i === 0;
+          seg([P(a[0], a[1]), P(b[0], b[1])], 'mul', onWall ? 'ضلع على الحائط' : 'إطار محيط — ضلع ' + String.fromCharCode(65 + i) + String.fromCharCode(65 + (i + 1) % n), { wall: onWall, edge: i });
+          if (onWall) g.flash += Math.hypot(b[0] - a[0], b[1] - a[1]); g.anchors += 1 + Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1000); }
+        const xs = Array.from({ length: nx - 1 }, (_, i) => L * (i + 1) / nx), ys = Array.from({ length: ny - 1 }, (_, j) => W * (j + 1) / ny);
+        for (const x of xs) for (const [y0, y1] of polyCuts(pg, 0, x)) { seg([P(x, y0), P(x, y1)], 'mul', 'رافتر وسط'); g.anchors += 2; }
+        for (const y of ys) for (const [x0, x1] of polyCuts(pg, 1, y)) { const cuts = [x0, ...xs.filter(x => x > x0 + 1 && x < x1 - 1), x1];
+          for (let k = 0; k + 1 < cuts.length; k++) { seg([P(cuts[k], y), P(cuts[k + 1], y)], 'tr', 'عرضي (ترانزوم)', { between: 1 }); g.joints += 2; } }
+        const X = [0, ...xs, L], Y = [0, ...ys, W];
+        for (let j = 0; j + 1 < Y.length; j++) for (let i = 0; i + 1 < X.length; i++) {
+          const c = clipRect(pg, X[i], Y[j], X[i + 1], Y[j + 1]); if (c.length < 3) continue;
+          let ar = 0; for (let k = 0; k < c.length; k++) ar += c[k][0] * c[(k + 1) % c.length][1] - c[(k + 1) % c.length][0] * c[k][1]; if (Math.abs(ar) / 2 < 2500) continue;
+          const bx0 = Math.min(...c.map(p => p[0])), bx1 = Math.max(...c.map(p => p[0])), by0 = Math.min(...c.map(p => p[1])), by1 = Math.max(...c.map(p => p[1]));
+          const rect = c.length === 4 && Math.abs(Math.abs(ar) / 2 - (bx1 - bx0) * (by1 - by0)) < 100;
+          g.panes.push({ poly: c.map(p => P(p[0], p[1])), w: D3(P(bx0, by0), P(bx1, by0)), h: D3(P(bx0, by0), P(bx0, by1)), irr: !rect }); }
+        return g;
+      }
       const N = sk.lshape ? (() => { const nw = Math.min(+sk.lshape.nw || 0, L - 200), nh = Math.min(+sk.lshape.nh || 0, W - 200), c = sk.lshape.corner || 'RB';
         const x0 = c[0] === 'R' ? L - nw : 0, y0 = c[1] === 'B' ? W - nh : 0; return { x0, x1: x0 + nw, y0, y1: y0 + nh }; })() : null;
       g.rise = rise; g.notch = N; g.L = L; g.W = W;
@@ -961,6 +1032,11 @@
   }
   // flat skylight: the faces left open between the roof and the sloped glass — the 2 sides (trapezoids) and the high / low ends; a face on the wall needs no sheet
   function skySides(sk, g) {
+    if (g.poly) { const pg = g.poly, n = pg.length; const out2 = [];
+      const zAt = (x, y) => { const lo2 = g.lo || 0, r = g.rise || 0, d = g.dir || 'down'; return lo2 + (d === 'up' ? r * y / g.W : d === 'right' ? r * (1 - x / g.L) : d === 'left' ? r * x / g.L : r * (1 - y / g.W)); };
+      for (let i = 0; i < n; i++) { if (sk.wall && i === 0) continue; const a = pg[i], b = pg[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]), h1 = zAt(a[0], a[1]), h2 = zAt(b[0], b[1]);
+        if (h1 + h2 > 1) out2.push({ k: 'e' + i, n: 'ضلع ' + String.fromCharCode(65 + i) + String.fromCharCode(65 + (i + 1) % n), a: len * (h1 + h2) / 2, w: len, h1, h2 }); }
+      return out2; }
     const dir = g.dir || 'down', ax = dir === 'left' || dir === 'right', S = ax ? g.L : g.W, C = ax ? g.W : g.L, lo = g.lo || 0, hi = lo + (g.rise || 0), wall = !!sk.wall, f = [];
     const wallAt = ax ? 'side0' : dir === 'down' ? 'hi' : 'lo'; // the wall is on y = 0
     for (const k of ['side0', 'side1']) if (!(wall && wallAt === k)) f.push({ k, n: 'جنب', a: S * (hi + lo) / 2, w: S, h1: hi, h2: lo });
@@ -982,7 +1058,7 @@
     }
     for (const p of g.panes) {
       const gw = ssg ? p.w - 20 : p.w - face + 30, gh = ssg ? p.h - 20 : p.h - face + 30;
-      out.glass.push({ name: item.glass, w: Math.round(gw), h: Math.round(gh), label: p.tri ? 'زجاج مثلث (يتقص من مستطيل)' : 'زجاج سكاي لايت' });
+      out.glass.push({ name: item.glass, w: Math.round(gw), h: Math.round(gh), label: p.tri ? 'زجاج مثلث (يتقص من مستطيل)' : p.irr ? 'زجاج غير منتظم (يتقص من مستطيل)' : 'زجاج سكاي لايت' });
       if (ssg) { add(sub, (p.tri ? 1.6 : 2) * (gw + gh), 1, '45/45', 'كاسيت (إطار لصق)'); silicone += 2 * (gw + gh); }
     }
     out.conn.push({ name: 'زاوية تثبيت (أنكر)', n: g.anchors, price: P('anchor'), sk: 'cwp:anchor' });
@@ -1200,6 +1276,6 @@
     for (const [i, x] of n.entries()) if (lockSig(x) !== lockSig(o.get(x.id))) return `المادة ${x.num || i + 1}: ممنوع تغيير المقاسات أو العدد أو التقسيم أو القواطع أو مكان التركيب (داخلي/خارجي) أو النظام`;
     return '';
   }
-  const api = { skySides, lockSig, lockCheck, SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
+  const api = { polyFromSides, skySides, lockSig, lockCheck, SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
   if (typeof module !== 'undefined') module.exports = api; else root.Eng = api;
 })(this);
