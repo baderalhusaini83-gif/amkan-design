@@ -216,6 +216,7 @@ td input{min-height:22px}
 @media print{body{overflow:visible;height:auto}.win{display:block;height:auto}.tbar,#tabs,#ribbon,.tools,.noprint{display:none!important}.page{height:auto;overflow:visible;padding:0}.sheet{box-shadow:none;width:100%}}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 svg [style*="var(--sym)"]{filter:drop-shadow(0 0 .7px rgba(255,255,255,.95)) drop-shadow(0 0 .5px rgba(0,0,0,.55))} /* opening lines / arrows: orange with a thin light+dark halo — readable on any aluminium or glass colour */
+.noset label:has(#kPrDef), .noset label:has(#dRateDef) { display: none !important; }
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('amkan.theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -535,8 +536,12 @@ addEventListener('beforeunload', e => { if (SAVE.pend.size || SAVE.busy) { e.pre
 setInterval(() => { /* safety net: anything changed without a save call is saved too */ try { if (P && ME && canEditP(P) && !P._tmp) { const j = JSON.stringify(P); if (SAVE.last && j !== SAVE.last) save(); SAVE.last = j; } } catch (e) {} }, 15000);
 const store = {
   get(k, d) { if (SRV.on && SHARED.has(k)) return k in MEM ? JSON.parse(JSON.stringify(MEM[k])) : d; if (BIG.has(k) && LDB.loaded) return k in LDB.cache ? structuredClone(LDB.cache[k]) : d; return lsGet(k, d); },
-  set(k, v) {
+  set(k, v, opt) {
     if (SRV.on && SHARED.has(k)) {
+      // company settings (prices, rules, defaults) are saved for everyone only by who has «الإعدادات»; anyone else's change is undone
+      // right away with a note, so nobody prices with settings that exist only on his own screen (opt.sys = a program migration, always kept in memory)
+      if (k === 'amkan.over' && !(opt && opt.sys) && !can('settings')) { if (v === overrides) { for (const q of Object.keys(overrides)) delete overrides[q]; Object.assign(overrides, JSON.parse(JSON.stringify(MEM[k] || {}))); }
+        amkToast('ما انحفظ: تغيير إعدادات الشركة يحتاج صلاحية «الإعدادات» — كلم المدير'); return; }
       MEM[k] = JSON.parse(JSON.stringify(v));
       if (k === 'amkan.projects') syncProjects(MEM[k]);
       else if (k === 'amkan.over' && can('settings')) api('PUT', 'overrides', v).catch(e => { syncErr = e.message; showSync(); });
@@ -855,7 +860,10 @@ function fixAdds(it, r) { const a = [];
   if (!a.length) return; const v = a.reduce((t, x) => t + x[1], 0); r.fixAdd = a; r.sale = Object.assign({}, r.sale, { acc: r.sale.acc + v, total: r.sale.total + v }); }
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
 // curtain wall, skylight, pipes and folding have their own letter series (CW1, SKY1, PIPE1, FOLD1…) outside the normal 1, 2, 3 numbering
-const NUM_PFX = { cw: 'CW', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', slide: 'W' }; // sliding: W1, W2… named «سحاب W1» unless the user types another name
+// one rule for every new item: windows and sliding share the W series (W1, W2…), doors D1…, and each special kind its own letters; old plain numbers stay as they were
+const NUM_PFX = { win: 'W', slide: 'W', door: 'D', cw: 'CW', fl: 'FL', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL' };
+// an automatic W/D number follows the item when its kind changes (a window gets a door leaf → D3); a number typed by hand or an old plain number is never touched
+function fixNumSeries(it) { const m = /^(W|D)(\d+)$/.exec(String(it.num || '')), pf = numPfx(it); if (!m || m[1] === pf || !['W', 'D'].includes(pf) || it.numHand) return; const was = it.num, nn = nextNum(it); it.num = nn; if (isDefName(it.name, was)) it.name = defName(it, nn); }
 const defName = (it, n) => (itemCat(it) === 'slide' ? 'سحاب ' : 'المادة ') + n, isDefName = (nm, n) => nm === 'المادة ' + n || nm === 'سحاب ' + n;
 const numPfx = it => it ? NUM_PFX[itemCat(it)] || '' : '';
 const nextNum = it => { const pf = numPfx(it); if (pf) { const re = new RegExp('^' + pf + '(\\d+)$', 'i'); return pf + (P.items.reduce((m, x) => { const g = re.exec(String(x.num || '').trim()); return g ? Math.max(m, +g[1]) : m; }, 0) + 1); }
@@ -934,7 +942,7 @@ const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) &
 const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
 const contractDiff = p => !!(p && p.contract && (JSON.stringify(p.items || []) !== p.contract.items || (p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money)));
 let limOK = null; // last saved state that passed the limited-edit rules
-const save = () => { if (!P || !ME || !canEditP(P)) return;
+const save = () => { if (!P || !ME || !canEditP(P)) return; if (!ACTIVE_ST.includes(P.status)) (P.items || []).forEach(fixNumSeries);
   if (salesLim(P)) { if (!limOK || limOK.ref !== P) limOK = { id: P.id, ref: P, items: (P.salesBase || {}).items || '[]' };
     const bad = Eng.lockCheck(JSON.parse(limOK.items), P.items);
     if (bad) { P.items = JSON.parse(limOK.items); cur = Math.min(cur, P.items.length - 1); setTimeout(() => { render(); winDlg('تعديل مو مسموح', `<p>🔒 ${esc(bad)}.</p><p class="hint">المسموح لك: إلغاء أو إضافة درف، دبل أكشن، قلاب، درف أبواب، كعب ↔ فريم كامل، المسكات والدفاشات والأقفال بكل أنواعها، الشفاطات، لون الزجاج ولون الألمنيوم، اتجاه الفولدنق، شكل درف السحاب ومسكاتها. التقسيم والمقاسات ومكان التركيب عند قسم التصميم.</p>`); }); return; }
@@ -2660,7 +2668,7 @@ function skyDialog(base, onOk) {
       <div id="kProws" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;margin-top:6px"></div><div id="kPinfo" style="margin-top:6px;font-size:13px;font-weight:700"></div></div>` +
     `<div id="skD">${fr('القطر', num('kD', sk.D), 'قطر الدائرة (ملم)')}</div>` +
     `<div id="skRise">${fr('الارتفاع', num('kR', sk.rise), 'كم يرتفع من القاعدة لين أعلى نقطة (ملم)')}</div>` +
-    `<div id="skSlope">${fr('طريقة الميلان', `<select id="kSm"><option value="deg">بالدرجة</option><option value="cm" ${sk.hHi != null && sk.hHi !== '' ? 'selected' : ''}>بالسنتي (ارتفاع البداية والنهاية)</option></select>`)}<div id="kSdeg">${fr('الميلان (درجة)', num('kS', sk.slope), 'عشان ينزل الماء. 5 درجات تكفي عادة')}</div><div id="kScm"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px;padding:6px 8px;border:1px dashed #e07b00;border-radius:6px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kHA" type="checkbox" ${sk.autoH ? 'checked' : ''}>⚡ احسب الارتفاع تلقائي</label><span class="hint">على ميلان</span><input id="kAD" class="s" type="number" step="0.5" min="1" max="50" value="${skyAutoCm()}" style="width:64px"><span class="hint">سم لكل متر — <span id="kAH"></span>. إذا كتبت الارتفاع بيدك يوقف التلقائي.</span></div>${fr('ارتفاع البداية (سم)', `<input id="kHi" class="s" type="number" step="0.5" value="${sk.hHi ?? 20}">`, 'الطرف العالي — من عند ذيل سهم الميلان')}${fr('ارتفاع النهاية (سم)', `<input id="kLo" class="s" type="number" step="0.5" value="${sk.hLo ?? 0}">`, 'الطرف الواطي — عند راس السهم (0 = على السطح)')}</div>${fr('اتجاه الميلان', `<select id="kDir">${[['down', '↓ لتحت (العالي عند الحائط)'], ['up', '↑ لفوق'], ['right', '→ لليمين'], ['left', '← لليسار']].map(([k, t]) => `<option value="${k}" ${(sk.dir || 'down') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`, 'الماء ينزل باتجاه السهم')}</div>` +
+    `<div id="skSlope">${fr('طريقة الميلان', `<select id="kSm"><option value="deg">بالدرجة</option><option value="cm" ${sk.hHi != null && sk.hHi !== '' ? 'selected' : ''}>بالسنتي (ارتفاع البداية والنهاية)</option></select>`)}<div id="kSdeg">${fr('الميلان (درجة)', num('kS', sk.slope), 'عشان ينزل الماء. 5 درجات تكفي عادة')}</div><div id="kScm"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px;padding:6px 8px;border:1px dashed #e07b00;border-radius:6px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kHA" type="checkbox" ${sk.autoH ? 'checked' : ''}>⚡ احسب الارتفاع تلقائي</label><span class="hint">على ميلان</span><input id="kAD" class="s" type="number" step="0.5" min="1" max="50" value="${skyAutoCm()}" style="width:64px" ${can('settings') ? '' : 'disabled title="تغييرها يحتاج صلاحية الإعدادات"'}><span class="hint">سم لكل متر — <span id="kAH"></span>. إذا كتبت الارتفاع بيدك يوقف التلقائي.</span></div>${fr('ارتفاع البداية (سم)', `<input id="kHi" class="s" type="number" step="0.5" value="${sk.hHi ?? 20}">`, 'الطرف العالي — من عند ذيل سهم الميلان')}${fr('ارتفاع النهاية (سم)', `<input id="kLo" class="s" type="number" step="0.5" value="${sk.hLo ?? 0}">`, 'الطرف الواطي — عند راس السهم (0 = على السطح)')}</div>${fr('اتجاه الميلان', `<select id="kDir">${[['down', '↓ لتحت (العالي عند الحائط)'], ['up', '↑ لفوق'], ['right', '→ لليمين'], ['left', '← لليسار']].map(([k, t]) => `<option value="${k}" ${(sk.dir || 'down') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`, 'الماء ينزل باتجاه السهم')}</div>` +
     `<div style="display:flex;gap:16px;margin:4px 0 6px;flex-wrap:wrap"><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kWall" type="checkbox" ${sk.wall ? 'checked' : ''}>🧱 ملاصق لحائط <span id="kWt">(من ورا)</span></label><span id="kWs" style="display:none;gap:4px;align-items:center;flex-wrap:wrap"></span><label id="kSSw" style="margin:0;display:${sk.type === 'flat' ? 'flex' : 'none'};gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kSS" type="checkbox" ${sk.sideSheet !== false ? 'checked' : ''}>▨ تسكير الجوانب بشيت بلون الألمنيوم</label>
       <label id="kLrow" style="margin:0;display:flex;gap:6px;align-items:center;color:inherit;font-weight:700"><input id="kL1" type="checkbox" ${sk.lshape ? 'checked' : ''}>شكل حرف L</label></div>` +
     `<div id="skL">${fr('مكان الفراغ', `<select id="kLc">${[['RB', 'تحت يمين'], ['LB', 'تحت يسار'], ['RT', 'فوق يمين'], ['LT', 'فوق يسار']].map(([k, t]) => `<option value="${k}" ${((sk.lshape || {}).corner || 'RB') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}${fr('عرض الفراغ', num('kLw', (sk.lshape || {}).nw || Math.round(sk.L / 2)))}${fr('طول الفراغ', num('kLh', (sk.lshape || {}).nh || Math.round(sk.W / 2)))}</div>` +
@@ -2768,9 +2776,10 @@ function itemDialog(base, onOk) {
       Object.assign(it, { num: newNum, name: $('#dName').value, code: $('#dCode').value, sys, glass: $('#dG').value, W: dimOk($('#dW').value), H: dimOk($('#dH').value), qty: Math.max(1, Math.round(+$('#dQ').value || 1)) });
       { const sh = $('#dSh').value; if (sh) it.shade = sh; else delete it.shade; syncColor(it); }
       if (!edit && newNum === String(num)) { const nn = nextNum(it); if (isDefName(it.name, num)) it.name = defName(it, nn); it.num = nn; }
-      if (edit && oldNum !== newNum && /^\d+$/.test(newNum)) { // renumber the items below this one in sequence
-        const at = P.items.findIndex(x => x.id === it.id); let k = +newNum;
-        if (at >= 0) for (let j = at + 1; j < P.items.length; j++) if (!numPfx(P.items[j])) P.items[j].num = String(++k); // letter series (CW, SKY, PIPE, FOLD) keep their own numbers
+      if (!edit || oldNum !== newNum) { if (newNum && newNum !== String(num) && !/^(W|D)\d+$/.test(newNum)) it.numHand = 1; else delete it.numHand; } // typed by hand: keep it
+      if (edit && oldNum !== newNum && /^([A-Z]*)(\d+)$/i.test(newNum)) { // renumber the items below this one in the same series
+        const [, pf, d] = /^([A-Z]*)(\d+)$/i.exec(newNum), at = P.items.findIndex(x => x.id === it.id); let k = +d;
+        if (at >= 0) for (let j = at + 1; j < P.items.length; j++) { const x = P.items[j], g = /^([A-Z]*)(\d+)$/i.exec(String(x.num || '')); if (g && g[1].toUpperCase() === pf.toUpperCase()) { const was = x.num; x.num = pf + (++k); if (isDefName(x.name, was)) x.name = defName(x, x.num); } }
       }
       if (ss && ss.type === 'CurtainWall' && $('#dCwNoB').value === '1') it.cwNoB = true; else delete it.cwNoB; if (ss && ss.type === 'CurtainWall' && $('#dCwNoB').value === 'keep') it.cwKeepB = true; else delete it.cwKeepB;
       if ($('#dMesh') && $('#dMesh').checked) it.mesh = true; else delete it.mesh;
@@ -5904,7 +5913,7 @@ let setView = 'lib';
 const RULE_WHAT = [['door', 'درفة باب'], ['win', 'درفة شباك'], ['slide', 'ضلفة سحاب'], ['fix', 'ثابت'], ['item', 'المادة كاملة']];
 const RULE_DIM = [['W', 'العرض (مم)'], ['H', 'الارتفاع (مم)'], ['A', 'المساحة (م²)']];
 const DEF_RULES = [{ what: 'door', dim: 'W', op: 'max', v: 1140, sys: '*', lvl: 'warn', on: true }]; // a door leaf up to 1140 wide is normal (with a normal lock under 2500 high)
-const migDoorW = () => { if (Array.isArray(overrides.rules) && !overrides.doorW1140) { overrides.rules.forEach(u => { if (u.what === 'door' && u.dim === 'W' && !u.sysType && +u.v === 1000) u.v = 1140; }); overrides.doorW1140 = 1; store.set('amkan.over', overrides); } }; migDoorW();
+const migDoorW = () => { if (Array.isArray(overrides.rules) && !overrides.doorW1140) { overrides.rules.forEach(u => { if (u.what === 'door' && u.dim === 'W' && !u.sysType && +u.v === 1000) u.v = 1140; }); overrides.doorW1140 = 1; store.set('amkan.over', overrides, { sys: 1 }); } }; migDoorW();
 const PIPE_DOOR_RULE = { what: 'door', dim: 'W', op: 'max', v: 1200, sys: '*', sysType: 'Pipes', lvl: 'warn', on: true }; // pipe gates: a leaf may be up to 1200 wide
 // the door width limit moved from 950 to 1000: carry saved rules over once
 if (Array.isArray(overrides.rules) && !overrides.rulesV2) { overrides.rules.forEach(r => { if (r.what === 'door' && r.dim === 'W' && r.op === 'max' && +r.v === 950) r.v = 1000; }); overrides.rulesV2 = 1; store.set('amkan.over', overrides); }
@@ -6386,6 +6395,7 @@ let rendering = false, renderAgain = false, holdRender = false, heldRender = fal
 document.addEventListener('pointerdown', ev => { const a = document.activeElement; if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a !== ev.target && !(a.closest && a.closest('dialog'))) holdRender = true; }, true);
 document.addEventListener('pointerup', () => { if (holdRender) setTimeout(() => { holdRender = false; if (heldRender) { heldRender = false; render(); } }, 0); }, true);
 function render() {
+  document.body.classList.toggle('noset', !!ME && !can('settings')); // hides the «save as default for everyone» boxes from who can't save settings
   if (P && salesLim(P) && (!limOK || limOK.ref !== P)) limOK = { id: P.id, ref: P, items: JSON.stringify(P.items) }; // limited editing: the state as opened is the reference
   if (holdRender) { heldRender = true; return; }
   if (rendering) { renderAgain = true; return; } // a field's blur/change firing in the middle of a redraw: redraw once more afterwards instead of twice at the same time
@@ -6543,7 +6553,7 @@ const FL_GLASS = '10mm سيكوريت مفرد';
 if (overrides.flDed && +overrides.flDed.maxW === 800) { overrides.flDed.maxW = 1000; store.set('amkan.over', overrides); } /* frameless: max panel width is now 1000 */
 // Amkan's own frameless deductions (Dec 2026) are the defaults now; the half (end) leaf takes half a big leaf + halfAdd (it overlaps its neighbour)
 const FL_DED = { railDed: 77, sideDed: 70, baseDed: 81, gap: 3, glassH: 205, halfAdd: 58.5, maxW: 1000, minW: 600, maxH: 3300 };
-if (overrides.flDed && overrides.flDed.halfAdd == null) { if (+overrides.flDed.baseDed === 77) overrides.flDed.baseDed = 81; overrides.flDed.halfAdd = 58.5; store.set('amkan.over', overrides); } /* 3 × 805 + 461 on the 3793 sample */
+if (overrides.flDed && overrides.flDed.halfAdd == null) { if (+overrides.flDed.baseDed === 77) overrides.flDed.baseDed = 81; overrides.flDed.halfAdd = 58.5; store.set('amkan.over', overrides, { sys: 1 }); } /* 3 × 805 + 461 on the 3793 sample */
 Eng.flDed = () => { const o = Object.assign({}, overrides.flDed || {}); if (o.halfAdd == null) { if (+o.baseDed === 77) o.baseDed = 81; o.halfAdd = FL_DED.halfAdd; } return Object.assign({}, FL_DED, o); }; // old saved settings (77, no half rule) are read as the company rule, whatever order the settings arrive in // read live by the engine: a change in the deductions shows at once on the screen and every printout
 function addFrameless(L) {
   if (L.profiles['ag-b15108']) return;
@@ -6573,7 +6583,7 @@ function addDeco(L) {
   L.parts.push({ id: 'part-deco-2x1', profile: 'deco-2x1', color: null, bar: 6000, price: 0.25, code: '2x1' });
   Object.assign(L.cwPrices = L.cwPrices || {}, { decoDed: 12, decoCross: 0.1, decoClip: 0.05, decoPct: 10 });
 }
-window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); } });
+window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();

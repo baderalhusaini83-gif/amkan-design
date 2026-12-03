@@ -101,7 +101,7 @@ const sees = (u, p) => owns(u, p) || can(u, 'seeAll') || !!shareOf(u, p);
 const limited = (u, p) => !owns(u, p) && !can(u, 'editAll') && u.role !== 'admin' && (shareOf(u, p) || {}).level === 'sales' && !!p.salesBase; // sales colleague after the design: fittings only
 const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit' || limited(u, p);
 let ENG = null; try { ENG = require(path.join(PUB, 'engine.js')); } catch (e) { console.error('engine.js not loaded: limited editing is not checked on the server'); }
-const MONEY = ['saved', 'payments', 'discount', 'winDisc'];
+const MONEY = ['saved', 'payments', 'discount', 'winDisc', 'moneyLog'];
 const ACTIVE = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
 // price settings: who has neither «prices» nor «cost» gets the settings without any cost or selling price in them
 const seesMoney = u => can(u, 'prices') || can(u, 'cost');
@@ -291,6 +291,15 @@ async function apiRoute(req, res, route) {
         if (ACTIVE.includes(old.status) && !can(me, 'editContract') && !lim) { p.items = old.items; for (const k of ['oh', 'winDisc', 'discount', 'tax']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.contractChg) p.contractChg = old.contractChg; else delete p.contractChg; if (!ACTIVE.includes(p.status)) p.status = old.status; } }
       if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin' || can(me, 'editAll'))) p.shared = old.shared; /* the owner, the manager or the design department (edits everyone's drawings) share */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ }
       else { p.owner = me.id; p.ownerName = me.name; }
+      // money guard: the page does the pricing, so the server makes sure nobody without the right changes the price terms, and keeps its own
+      // record of every change of discount / price table / contract value (who and when come from the login here, not from the page)
+      const PT = ['oh', 'winDisc', 'discount', 'tax'], same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      if (old && !can(me, 'discount') && me.role !== 'admin') for (const k of PT) if (k in old) p[k] = old[k]; else delete p[k];
+      if (p.contract && !(old && old.contract)) p.contract = Object.assign({}, p.contract, { by: me.name || me.username, t: Date.now(), srv: { uid: me.id, t: Date.now() } }); // a new contract: signed by the logged-in user, server time
+      { const log = Array.isArray(old && old.moneyLog) ? old.moneyLog.slice() : [], who = me.name || me.username;
+        for (const k of PT) if (old && !same(old[k], p[k])) log.push({ t: Date.now(), who, k, from: old[k] ?? null, to: p[k] ?? null });
+        const n0 = old && old.contract ? old.contract.net : null, n1 = p.contract ? p.contract.net : null; if ((old || p.contract) && !same(n0, n1)) log.push({ t: Date.now(), who, k: 'contract.net', from: n0, to: n1 });
+        if (log.length) p.moneyLog = log.slice(-500); else delete p.moneyLog; }
       writeJSON(projFile(id), p); return send(res, 200, { ok: 1 });
     }
     if (req.method === 'DELETE') {
