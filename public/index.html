@@ -3473,7 +3473,7 @@ function pdPlan(type, side, open, wpx) { // architectural plan (seen from above)
   if (!open) g += `<text x="${wpx / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#c62828" font-weight="700">⚠ جهة الفتح مو محددة</text>`;
   else { const a = fx0 + jt, b = fx1 - jt; g += R ? leaf(b, Lm, -1) + leaf(a, Ls, 1) : leaf(a, Lm, 1) + leaf(b, Ls, -1); }
   const tOut = out ? 14 : wy - 8, tIn = out ? wy + wt + 16 : H - 6;
-  g += `<text x="${wpx / 2}" y="${out ? 14 : wy - 7}" text-anchor="middle" font-size="11" fill="#555">خارج الغرفة ↑ Outside</text><text x="${wpx / 2}" y="${out ? wy + wt + 15 : H - 5}" text-anchor="middle" font-size="11" fill="#555">داخل الغرفة ↓ Inside</text>`;
+  g += `<text x="${wpx / 2}" y="${out ? 14 : wy - 7}" text-anchor="middle" font-size="11" fill="#555">خارج ↑ Outside</text><text x="${wpx / 2}" y="${out ? wy + wt + 15 : H - 5}" text-anchor="middle" font-size="11" fill="#555">داخل ↓ Inside</text>`;
   return `<svg viewBox="0 0 ${wpx} ${H}" width="${wpx}" height="${H}" style="direction:ltr;max-width:100%;background:#fff"><defs><pattern id="pdh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e9e9e9"/><path d="M0 0V6" stroke="#8a8a8a"/></pattern></defs>${g}</svg>`
     + (open ? `<div style="text-align:center;font-size:11px;font-weight:700;color:#1f3d99">${out ? 'يفتح للخارج / Opens out' : 'يفتح للداخل / Opens in'}</div>` : '');
 }
