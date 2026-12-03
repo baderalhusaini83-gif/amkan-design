@@ -30,7 +30,10 @@ const ROLE_P = {
   admin: ALL_P,
   design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, convert: 1, printShapes: 1, store: 1 },
   sales: { newProject: 1, setStatus: 1, history: 1, attach: 1, design: 1, printShapes: 1, prices: 1, quote: 1, discount: 1, payments: 1, importExport: 1 },
-  store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, prices: 1, cost: 1 }
+  store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, prices: 1, cost: 1 },
+  tech: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1 }, // technicians, execution, maintenance: drawings and cutting lists, no money
+  acct: { seeAll: 1, history: 1, prices: 1, quote: 1, payments: 1 }, // accounting: prices and payments, no drawing
+  viewer: { seeAll: 1, history: 1, printShapes: 1 } // read only
 };
 const permsOf = u => Object.assign({}, ROLE_P[u.role] || ROLE_P.sales, u.perms || {});
 const can = (u, p) => u.role === 'admin' || !!permsOf(u)[p];
@@ -55,7 +58,7 @@ const lockOf = id => { const l = locks[id]; if (l && Date.now() - l.t > LOCK_MS)
 // /design/ because both sit on the same host; we pass it to Django, which says who is signed in.
 const DJ = (process.env.DJANGO_SSO || '').replace(/\/?$/, '/'), DJ_ON = DJ.length > 1, DJ_KEY = process.env.AMKAN_KEY || '';
 const SSO_ONLY = process.env.SSO_ONLY === '1'; // no local PIN logins (except the first-time setup)
-const DJ_ROLE = { admin: 'admin', manager: 'admin', design: 'design', designer: 'design', sales: 'sales', store: 'store', purchasing: 'store' };
+const DJ_ROLE = { admin: 'admin', manager: 'admin', design: 'design', designer: 'design', sales: 'sales', store: 'store', purchasing: 'store', tech: 'tech', acct: 'acct', viewer: 'viewer' };
 async function djCall(req, p, o = {}) {
   if (!DJ_ON) return null;
   const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
