@@ -2154,6 +2154,15 @@ function transomDialog(it, path, upd) {
   const hint = () => { $('#tHint').textContent = 'السحاب تحت يصير ' + (h - (+$('#tH').value || 0)) + ' ملم'; }; $('#tH').oninput = hint; hint(); setTimeout(() => { $('#tH').focus(); $('#tH').select(); });
 }
 // selected mullion: type its exact place instead of dragging (works when two columns have bars at different heights)
+// move a bar and every bar lined up with it (same height / same line in the other columns, fixed panes and leaves), like dragging — so typing a size keeps the curtain wall rows straight
+function moveMullionLinked(it, mp, k, inner, d) {
+  const n0 = nodeAt(it.tree, pathOf(mp)), n = inner ? (n0 || {}).inner : n0; if (!n || !n.at) return false;
+  const r0 = calc(it), me = r0.mull.find(x => x.path.join('.') === String(mp) && x.k === k && !!x.inner === !!inner);
+  const mates = !me ? [] : r0.mull.filter(x => x !== me && !x.meet && x.dir === me.dir && Math.abs(x.at - me.at) < 3).map(x => { const m0 = nodeAt(it.tree, x.path), nd = x.inner ? (m0 || {}).inner : m0; return nd && nd.at && nd !== n ? { nd, k: x.k, o: nd.at.slice() } : null; }).filter(Boolean);
+  const o = n.at.slice();
+  if (moveMullion(n, k, d) && mates.every(q => moveMullion(q.nd, q.k, d))) { n.eg = false; mates.forEach(q => { q.nd.eg = false; }); return true; }
+  n.at = o; mates.forEach(q => { q.nd.at = q.o; }); return false;
+}
 function mulInfo(it, r) {
   if (!selM) return null; const m = r.mull.find(x => x.path.join('.') === selM.p && x.k === selM.k && !!x.inner === !!selM.inner); if (!m) return null;
   let n = null; try { n = nodeAt(it.tree, pathOf(selM.p)); if (selM.inner) n = n && n.inner; } catch (e) {} if (!n || !n.at) return null;
@@ -2170,7 +2179,7 @@ function mulBox(it, r) {
 }
 function bindMulBox(it, upd) {
   const q = mulInfo(it, calc(it)); if (!q || !$('#mAbs')) return;
-  const go = d => { if (!d) return; snap(it); redo.length = 0; if (moveMullion(q.n, selM.k, d)) { q.n.eg = false; upd(); } else { hist.pop(); winDlg('القاطع', '<p>المقاس صغير وايد — لازم يبقى على الأقل 150 ملم بكل جهة.</p>'); } };
+  const go = d => { if (!d) return; snap(it); redo.length = 0; if (moveMullionLinked(it, selM.p, selM.k, selM.inner, d)) { upd(); } else { hist.pop(); winDlg('القاطع', '<p>المقاس صغير وايد — لازم يبقى على الأقل 150 ملم بكل جهة.</p>'); } };
   const bind = (id, f) => { const e = $(id); e.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); f(Math.round(+e.value)); } }; e.onchange = () => f(Math.round(+e.value)); e.onfocus = () => e.select(); };
   let busy = false; const once = f => v => { if (busy || !(v > 0)) return; busy = true; f(v); };
   bind('#mAbs', once(v => go(v - q.abs)));
@@ -2303,7 +2312,7 @@ function bindFigure(it, upd) {
       else if (t.dataset.d === 'HS') it.shape.hs = Math.max(200, Math.min(+it.H, v)); else if (t.dataset.d === 'R') it.shape.r = Math.max(0, Math.min(+it.W / 2, +it.H, v));
       else if (t.dataset.d === 'RS') { it.shape.r = Math.max(0, Math.min(+it.W / 2, +it.H, +it.H - (v - 50))); }
       else if (t.dataset.d === 'PE') it.pipe = Object.assign({}, it.pipe, { ext: Math.max(50, Math.min(+it.H - 500, v)) });
-      else { const n0 = nodeAt(it.tree, pathOf(t.dataset.mp)), n = t.dataset.in ? n0.inner : n0, k = +t.dataset.mk, d = v - +t.dataset.len; moveMullion(n, k, t.dataset.side === 'a' ? d : -d); n.eg = false; }
+      else { const k = +t.dataset.mk, d = v - +t.dataset.len; moveMullionLinked(it, t.dataset.mp, k, !!t.dataset.in, t.dataset.side === 'a' ? d : -d); }
       upd(); };
     inp.onkeydown = ev => { if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); };
     inp.onblur = () => done(true);
