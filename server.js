@@ -98,7 +98,9 @@ function allProjects() { return fs.readdirSync(PROJ).filter(f => f.endsWith('.js
 const owns = (u, p) => !p.owner || p.owner === u.id;
 const shareOf = (u, p) => (Array.isArray(p.shared) ? p.shared : []).find(x => x.id === u.id); // colleagues the owner shared the project with
 const sees = (u, p) => owns(u, p) || can(u, 'seeAll') || !!shareOf(u, p);
-const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit';
+const limited = (u, p) => !owns(u, p) && !can(u, 'editAll') && u.role !== 'admin' && (shareOf(u, p) || {}).level === 'sales' && !!p.salesBase; // sales colleague after the design: fittings only
+const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit' || limited(u, p);
+let ENG = null; try { ENG = require(path.join(PUB, 'engine.js')); } catch (e) { console.error('engine.js not loaded: limited editing is not checked on the server'); }
 const MONEY = ['saved', 'payments', 'discount', 'winDisc'];
 const ACTIVE = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
 // price settings: who has neither «prices» nor «cost» gets the settings without any cost or selling price in them
@@ -280,11 +282,13 @@ async function apiRoute(req, res, route) {
       const l = lockOf(id); if (l && l.uid !== me.id) return send(res, 423, { error: 'locked', by: l.name, since: l.since });
       locks[id] = { uid: me.id, name: me.name || me.username, since: l ? l.since : Date.now(), t: Date.now() };
       const p = await body(req); p.id = id; delete p._lock;
+      const lim = old && limited(me, old);
+      if (lim) { const bad = ENG ? ENG.lockCheck(old.items, p.items) : 'ما قدرت أتحقق من التعديل'; if (bad) return send(res, 403, { error: bad }); p.salesBase = old.salesBase; p.shared = old.shared; if (old.contract) p.contract = old.contract; }
       if (old && old.fu) { const seen = new Set((p.fu || []).map(x => x.id)); p.fu = (p.fu || []).concat(old.fu.filter(x => !seen.has(x.id))).sort((a, b) => a.t - b.t).slice(-300);
         if ((old.fuT || 0) > (p.fuT || 0)) { for (const k of ['followUp', 'temp', 'fuT']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.status === 'خسرنا العميل' && p.status === 'طلب تسعير') { p.status = old.status; p.lost = old.lost; p.stT = old.stT; } } }
       // after the contract: the signed snapshot can't be touched, the drawing stays as signed and the status can't go back — unless «editContract»
       if (old && old.contract) { if (me.role !== 'admin') p.contract = old.contract;
-        if (ACTIVE.includes(old.status) && !can(me, 'editContract')) { p.items = old.items; for (const k of ['oh', 'winDisc', 'discount', 'tax']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.contractChg) p.contractChg = old.contractChg; else delete p.contractChg; if (!ACTIVE.includes(p.status)) p.status = old.status; } }
+        if (ACTIVE.includes(old.status) && !can(me, 'editContract') && !lim) { p.items = old.items; for (const k of ['oh', 'winDisc', 'discount', 'tax']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.contractChg) p.contractChg = old.contractChg; else delete p.contractChg; if (!ACTIVE.includes(p.status)) p.status = old.status; } }
       if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin' || can(me, 'editAll'))) p.shared = old.shared; /* the owner, the manager or the design department (edits everyone's drawings) share */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ }
       else { p.owner = me.id; p.ownerName = me.name; }
       writeJSON(projFile(id), p); return send(res, 200, { ok: 1 });

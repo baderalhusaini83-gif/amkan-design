@@ -541,7 +541,9 @@ const ownsP = p => !!ME && (!p.owner || p.owner === ME.id);
 // project sharing (مشاركة): the owner adds colleagues to a project, each one can view or edit it
 const shareOf = p => (p && Array.isArray(p.shared) ? p.shared : []).find(x => ME && x.id === ME.id);
 const canSeeP = p => ownsP(p) || can('seeAll') || !!shareOf(p);
-const canEditP = p => (ownsP(p) || can('editAll') || (shareOf(p) || {}).level === 'edit') && can('design');
+const canEditP = p => (ownsP(p) || can('editAll') || (shareOf(p) || {}).level === 'edit') && can('design') || salesLim(p);
+// «مبيعات — تعديل محدود»: the designer hands the finished design to a sales colleague, who may only add or remove openings and fittings (never sizes or division); additions are priced and must be paid before printing the shapes
+const salesLim = p => !!(p && ME && (shareOf(p) || {}).level === 'sales' && !ownsP(p) && !can('editAll') && ME.role !== 'admin' && p.salesBase);
 const canShareP = p => ownsP(p) || (ME && ME.role === 'admin') || can('editAll'); // the design department works on everyone's projects, so it can bring colleagues in too
 const visibleProjects = () => Object.values(store.get('amkan.projects', {})).filter(canSeeP).sort((a, b) => (b.updated || 0) - (a.updated || 0));
 
@@ -822,14 +824,24 @@ function stampPages() {
     d.innerHTML = `طبعه: <b>${esc(who)}</b> · <span dir="ltr">${when}</span>`; d.style.cssText = 'font-size:10px;color:#666;text-align:left;margin-top:6px;border-top:1px dashed #ccc;padding-top:3px';
     const ft = pg.querySelector('.shft, .iqf'); if (ft) { d.style.cssText = 'font-size:10px;color:#555'; d.className = 'pstamp'; ft.querySelector('.pstamp')?.remove(); ft.appendChild(d); } else pg.appendChild(d); });
 }
+function salesAddAmt(p) { // price of what was added since the designer handed the project over: per item, only increases count
+  if (!p.salesBase) return 0; let base = []; try { base = JSON.parse(p.salesBase.items); } catch (e) {} const B = new Map(base.map(x => [x.id, x])); let a = 0;
+  for (const it of p.items) { if (it.hold) continue; const b = B.get(it.id); if (!b) continue; try { const d = priced(it).sale.total - priced(b).sale.total; if (d > 0.0005) a += d * (+it.qty || 1); } catch (e) {} }
+  return a;
+}
+const salesPaid = p => (p.payments || []).filter(x => p.salesBase && String(x.date || '') >= p.salesBase.date).reduce((a, x) => a + (+x.amount || 0), 0);
+const salesDue = p => Math.max(0, salesAddAmt(p) - salesPaid(p));
 async function shareDialog() {
   let people = []; try { people = await USERS.people(); } catch (e) { return winDlg('المشاركة', `<p>${esc(e.message)}</p>`); }
   const sh = (P.shared || []).slice(), others = people.filter(u => u.id !== P.owner && u.id !== (ME && !P.owner ? ME.id : ''));
   const row = u => { const x = sh.find(y => y.id === u.id); return `<tr><td><b>${esc(u.name || u.username)}</b><br><small class="hint">${ROLES[u.role] || ''}</small></td>
-    <td><select data-sh="${esc(u.id)}"><option value="">— بدون —</option><option value="view" ${x && x.level === 'view' ? 'selected' : ''}>يشوف بس</option><option value="edit" ${x && x.level === 'edit' ? 'selected' : ''}>يشوف ويعدل</option></select></td></tr>`; };
+    <td><select data-sh="${esc(u.id)}"><option value="">— بدون —</option><option value="view" ${x && x.level === 'view' ? 'selected' : ''}>يشوف بس</option><option value="edit" ${x && x.level === 'edit' ? 'selected' : ''}>يشوف ويعدل</option><option value="sales" ${x && x.level === 'sales' ? 'selected' : ''}>مبيعات — تعديل محدود</option></select></td></tr>`; };
   winDlg('مشاركة المشروع — ' + (P.name || ''), `<p class="hint" style="margin-top:0">صاحب المشروع: <b>${esc(P.ownerName || (ME && ME.name) || '')}</b>. اختار الزملاء الي يشتغلون معاك على هالمشروع وشنو يقدرون يسوون.</p>
     ${others.length ? `<table class="plist"><thead><tr><th>الموظف</th><th>الصلاحية</th></tr></thead><tbody>${others.map(row).join('')}</tbody></table>` : '<p class="hint">ما في موظفين ثانيين. ضيفهم من الإعدادات ← لوحة الصلاحيات.</p>'}`,
-    () => { const out = []; document.querySelectorAll('#dlg [data-sh]').forEach(e => { if (e.value) { const u = people.find(p => p.id === e.dataset.sh); out.push({ id: u.id, name: u.name || u.username, level: e.value }); } }); P.shared = out; save(); render(); });
+    () => { const out = []; document.querySelectorAll('#dlg [data-sh]').forEach(e => { if (e.value) { const u = people.find(p => p.id === e.dataset.sh); out.push({ id: u.id, name: u.name || u.username, level: e.value }); } }); P.shared = out;
+      if (out.some(x => x.level === 'sales') && (!P.salesBase || ($('#shBase') && $('#shBase').checked))) P.salesBase = { t: Date.now(), date: new Date().toISOString().slice(0, 10), items: JSON.stringify(P.items), by: ME ? ME.name || ME.username : '' };
+      save(); render(); });
+  $('#dlg .hint').insertAdjacentHTML('afterend', `<p class="hint" style="margin:4px 0;font-size:12px"><b>مبيعات — تعديل محدود:</b> بعد ما يخلص التصميم. يقدر يلغي أو يضيف درف ودبل أكشن وقلاب ودرف أبواب، يغير كعب ↔ فريم كامل، المسكات والدفاشات والأقفال، الشفاطات، لون الزجاج والألمنيوم، اتجاه الفولدنق وشكل درف السحاب. ما يقدر يغير المقاسات ولا التقسيم ولا القواطع ولا مكان التركيب. الإضافات تنحسب بسعر النظام، وما يطبع الأشكال إلا بعد ما يندفع مبلغها.</p>${P.salesBase ? `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin:0 0 6px"><input type="checkbox" id="shBase">اعتمد الرسم الحالي كأساس جديد للإضافات (آخر أساس: ${new Date(P.salesBase.t).toLocaleDateString('en-GB')})</label>` : ''}`);
 }
 function historyDialog(who0) { /* each user's own changes: pick a name on the side and see only what he did, day by day */
   const all = (P.log || []).slice().reverse(), K = { add: 'إضافة مادة', edit: 'تعديل', del: 'حذف مادة' }, KC = { add: '#1b7a3a', edit: '#1d5f93', del: '#b42318' };
@@ -854,10 +866,15 @@ function savePO() {
   const pid = P.id; api('PUT', 'projects/' + encodeURIComponent(pid) + '/po', { po: P.po || null }).then(r => { if (r && r.iss && P && P.id === pid) { P.po = P.po || {}; const before = JSON.stringify(P.po.iss || []); P.po.iss = r.iss; if (all[pid]) { all[pid].po = JSON.parse(JSON.stringify(P.po)); (SNAP['amkan.projects'] || {})[pid] = JSON.stringify(all[pid]); } if (before !== JSON.stringify(r.iss) && tab === 'store') render(); } }).catch(e => winDlg('طلبات الشراء', `<p>ما انحفظ: ${esc(e.message)}</p>`));
 }
 // after the contract the drawing is frozen: only «يعدل المخطط بعد العقد» may change it, and every such change is flagged with the old and new value
-const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) && !can('editContract'));
+const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) && !can('editContract') && !salesLim(p));
 const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
 const contractDiff = p => !!(p && p.contract && (JSON.stringify(p.items || []) !== p.contract.items || (p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money)));
+let limOK = null; // last saved state that passed the limited-edit rules
 const save = () => { if (!P || !ME || !canEditP(P)) return;
+  if (salesLim(P)) { if (!limOK || limOK.ref !== P) limOK = { id: P.id, ref: P, items: (P.salesBase || {}).items || '[]' };
+    const bad = Eng.lockCheck(JSON.parse(limOK.items), P.items);
+    if (bad) { P.items = JSON.parse(limOK.items); cur = Math.min(cur, P.items.length - 1); setTimeout(() => { render(); winDlg('تعديل مو مسموح', `<p>🔒 ${esc(bad)}.</p><p class="hint">المسموح لك: إلغاء أو إضافة درف، دبل أكشن، قلاب، درف أبواب، كعب ↔ فريم كامل، المسكات والدفاشات والأقفال بكل أنواعها، الشفاطات، لون الزجاج ولون الألمنيوم، اتجاه الفولدنق، شكل درف السحاب ومسكاتها. التقسيم والمقاسات ومكان التركيب عند قسم التصميم.</p>`); }); return; }
+    limOK.items = JSON.stringify(P.items); P.salesAdd = { amount: Math.round(salesAddAmt(P) * 1000) / 1000, t: Date.now(), by: ME.name || ME.username }; }
   if (ACTIVE_ST.includes(P.status) && !P.contract && !P._tmp) P.contract = { t: Date.now(), by: 'تلقائي — مشروع معقود من قبل', saleRules: ruleSnap(), net: quoteCalc().net, items: JSON.stringify(P.items || []), money: JSON.stringify(moneyOf(P)) }; // a contract signed before the lock existed: freeze it as it is now
   if (contractDiff(P) && ACTIVE_ST.includes(P.status)) {
     if (contractLocked(P)) { P.items = JSON.parse(P.contract.items); if (P.contract.money) Object.assign(P, JSON.parse(P.contract.money)); cur = Math.min(cur, P.items.length - 1); hist.length = 0; redo.length = 0; setTimeout(() => { render(); winDlg('المخطط معتمد بعقد', `<p>🔒 هالمشروع صار <b>عقد</b> بتاريخ ${new Date(P.contract.t).toLocaleDateString('en-GB')}، والمخطط ما يتعدل.</p><p>أي تعديل على المواد أو المقاسات أو الخصم أو الضريبة أو جدول التسعير بعد العقد يحتاج المدير (صلاحية «يعدل المخطط بعد العقد»). رجّعت المخطط مثل ما انعقد.</p>`); }); return; }
@@ -2177,6 +2194,7 @@ function bindFigure(it, upd) {
     if (!n) return;
     m.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
+      if (salesLim(P)) return amkToast('🔒 تحريك القواطع عند قسم التصميم');
       if (tool !== 'sel') armedClick = true;
       if (tool === 'del') { snap(it); redo.length = 0; if (inner) delInner(it, path, k); else delMullion(it, path, k); selM = null; return upd(); }
       if (tool === 'eq') { snap(it); redo.length = 0; n.eg = false; equalize(it, path); return upd(); }
@@ -2195,6 +2213,7 @@ function bindFigure(it, upd) {
   });
   svg.querySelectorAll('.rz').forEach(h => h.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
+    if (salesLim(P)) return amkToast('🔒 تغيير المقاسات عند قسم التصميم');
     const isW = h.dataset.rz === 'W', start = svgPt(svg, e), oW = +it.W, oH = +it.H, before = JSON.stringify(it); let moved = false;
     const tip = document.createElement('div'); tip.className = 'rztip'; fig.appendChild(tip);
     const mv = ev => { const p = svgPt(svg, ev); const d = isW ? p.x - start.x : -(p.y - start.y); const v = Math.max(300, Math.round(((isW ? oW : oH) + d) / 10) * 10);
@@ -2789,6 +2808,10 @@ function renderDesign() {
   const totals = activeItems().reduce((a, x) => a + priced(x).sale.total * x.qty, 0);
   if (selC != null && !(() => { try { return nodeAt(it.tree, pathOf(selC)); } catch (e) { return null; } })()) selC = null;
   $('#ribbon').innerHTML = s && s.type === 'Pipes' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('البايبات', RB('pipeSet', 'الإعدادات') + RB('pDir', (it.pipe || {}).dir === 'H' ? 'خليها عمودي' : 'خليها أفقي') + RB('pKick', 'كعب الباب') + RB('pNoTop', (it.pipe || {}).noTop ? 'رجّع الإطار كامل' : 'فريم جنبين بس') + RB('pPre', 'باب + جانبي + فوق') + RB('pDoorR', 'باب (المسكة يمين)') + RB('pDoorL', 'باب (المسكة يسار)') + RB('pDbl', 'درفتين') + RB('pOneHalf', 'درفة ونص') + RB('pOneQ', 'درفة وربع') + RB('pFlip', 'اقلب الاتجاه') + RB('fix', 'بايبات (بدون باب)')) + GRP('الحشوة', `<div class="g2">${RS('fillSheet') + RS('fillDummy') + RS('fillPipe')}</div>`) + GRP('قواطع', `<div class="g2">${RS('vm') + RS('hm')}</div>`) + GRP('تعديل', `<div class="g2">${RS('del')}</div>`) + GRP('رجوع', RB('undoB', 'تراجع') + RB('redoB', 'إعادة')) : s && s.type === 'Frameless' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فريم ليس', RB('flSet', 'عدد الدرف والتصفيط') + RB('flDed', 'التخصيمات')) : s && s.type === 'Folding' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فولدنق', RB('foldSet', 'عدد الدرف والاتجاه') + RB('foldDed', 'التخصيمات')) + GRP('ديكور', RB('deco', 'ديكور داخل الجام')) + `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;color:#c0392b;font-weight:700;font-size:12.5px;max-width:190px;text-align:center">المسكة الرئيسية تنحط بروحها 👆 اضغط على أي درفة عشان تضيف مسكة إضافية</div>` : it.sky ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('sky', 'سكاي لايت') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('السكاي لايت', RB('skyEdit', 'تعديل المقاسات والشكل')) : designRibbon(sliding, s && s.type === 'CurtainWall');
+  if (salesLim(P)) { // limited editing: the division / size tools go away
+    document.querySelectorAll('#ribbon .rg').forEach(g => { const c = (g.querySelector('small') || {}).textContent || ''; if (/المادة الجديدة|موليون|لوحة|اقتران|الحشوة|البايبات|فريم ليس|السكاي لايت|زاوية L|قواطع|تعديل/.test(c)) g.remove(); });
+    document.querySelectorAll('#ribbon [data-tool]').forEach(b => { if (/^(vm|hm|v\d|h\d|ev|eh|egv|egh|vg|hg|g22|g33|hAll|del|eq|eqg|flip|panel|unpanel|flcw|slabs|deco|fill\w+|cwFoldM)$/.test(b.dataset.tool)) b.remove(); });
+    $('#ribbon').insertAdjacentHTML('beforeend', `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;max-width:240px;font-size:12px;color:#8a3a00;text-align:center">🔒 تعديل محدود (مبيعات)<br>إضافات حالية: <b>${kd(salesAddAmt(P))}</b> د.ك${salesDue(P) > 0.0005 ? `<br><span style="color:#c62828">باقي دفع ${kd(salesDue(P))} د.ك قبل طباعة الأشكال</span>` : ''}</div>`); }
   const tb = (id, k, t, on) => `<button class="ib ${on ? 'on' : ''}" id="${id}" title="${t}">${tIco(k, 18)}</button>`;
   $('#main').innerHTML = `<div class="dz">
   <div class="lh">${tb('bDel', 'trash', 'حذف المادة')}${tb('bHold', it.hold ? 'bulbOff' : 'bulb', 'تعليق المادة (هولد): المادة المطفية ما تنحسب ولا تنطبع. Ctrl+ضغط على المواد عشان تحدد أكثر من وحدة')}${tb('bWait', 'wait', 'متوقفة — الموقع مو جاهز: المادة تبقى بالعقد والسعر، بس تطلع بكتاب القطع المتوقفة. Ctrl+ضغط لأكثر من وحدة', it.wait)}${tb('bDup', 'copy', 'نسخ المادة')}${isAdmin() ? tb('bInfo', 'bulb2', 'تفاصيل التكلفة والإكسسوارات') : ''}${tb('bSort', 'sort', 'ترتيب وترقيم المواد')}<b>قائمة المواد</b></div>
@@ -5440,6 +5463,7 @@ function renderPrint() {
   if (printView === 'req') printView = 'quote'; // طلب تسعير is retired: the price tables live on the quotation now
   if (printView === 'shapes' && !can('printShapes') && can('prices') && can('quote')) printView = 'quote';
   $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الزجاج', [['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
+  if (salesLim(P) && salesDue(P) > 0.0005 && ['shapes', 'gApp'].includes(printView)) { $('#main').innerHTML = `<section class="card" style="max-width:640px;margin:30px auto;text-align:center"><h2>🔒 طباعة الأشكال مقفولة</h2><p>فيه إضافات على المشروع بقيمة <b>${kd(salesAddAmt(P))}</b> د.ك (حسب أسعار النظام)، والمدفوع منها <b>${kd(Math.min(salesPaid(P), salesAddAmt(P)))}</b> د.ك.</p><p>بعد موافقة العميل ودفع الباقي <b>${kd(salesDue(P))}</b> د.ك، سجّل الدفعة من «المشروع ← المدفوعات» وتنفتح الطباعة على طول.</p>${can('payments') ? '<button id="slPay" class="gr">💰 تسجيل دفعة</button>' : ''}</section>`; if ($('#slPay')) $('#slPay').onclick = () => payDialog(); return bindActs(); }
   ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq })[printView]();
   bindActs();
 }
@@ -5931,6 +5955,7 @@ let rendering = false, renderAgain = false, holdRender = false, heldRender = fal
 document.addEventListener('pointerdown', ev => { const a = document.activeElement; if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a !== ev.target && !(a.closest && a.closest('dialog'))) holdRender = true; }, true);
 document.addEventListener('pointerup', () => { if (holdRender) setTimeout(() => { holdRender = false; if (heldRender) { heldRender = false; render(); } }, 0); }, true);
 function render() {
+  if (P && salesLim(P) && (!limOK || limOK.ref !== P)) limOK = { id: P.id, ref: P, items: JSON.stringify(P.items) }; // limited editing: the state as opened is the reference
   if (holdRender) { heldRender = true; return; }
   if (rendering) { renderAgain = true; return; } // a field's blur/change firing in the middle of a redraw: redraw once more afterwards instead of twice at the same time
   rendering = true; try { renderOnce(); } finally { rendering = false; }

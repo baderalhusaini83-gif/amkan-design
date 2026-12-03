@@ -1147,6 +1147,22 @@
     return proj;
   }
 
-  const api = { SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
+  // limited editing (sales colleague after the design is done): only what doesn't change sizes, division or mounting may change.
+  // The «lock signature» keeps sizes, quantity, system, mounting, outline and the whole division; a pane may turn fixed ↔ leaf freely (sashes, tilt, doors, handles, locks, fans, glass, colours)
+  function lockSig(it) {
+    const T = n => { if (!n || typeof n !== 'object') return null;
+      if (n.t === 'split') return ['s', n.dir, (n.at || []).map(x => Math.round(+x)), (n.kids || []).map(T)];
+      if (n.t === 'slide') return ['slide', +n.n || 2]; if (n.t === 'fold') return ['fold', +n.n || 0];
+      if (n.t === 'fix' || n.t === 'wing') return ['leaf', n.inner ? [n.inner.dir, (n.inner.at || []).map(x => Math.round(+x))] : null, n.bars ? JSON.stringify(n.bars) : null];
+      return [n.t]; };
+    return JSON.stringify([Math.round(+it.W), Math.round(+it.H), +it.qty || 1, it.sys || '', it.mount || '', (it.noLip || []).slice().sort(), (it.noFrame || []).slice().sort(), it.shape || null, it.curve || null, it.box || null, it.sky || null, it.plise ? [it.plise.leaves] : null, it.cornerG || null, it.pipe || null, T(it.tree)]);
+  }
+  function lockCheck(oldItems, newItems) { // '' = allowed, otherwise the reason (Arabic)
+    const o = new Map((oldItems || []).map(x => [x.id, x])), n = newItems || [];
+    if (n.length !== o.size || n.some(x => !o.has(x.id))) return 'ما تقدر تضيف مادة جديدة أو تحذف مادة — هذا شغل قسم التصميم';
+    for (const [i, x] of n.entries()) if (lockSig(x) !== lockSig(o.get(x.id))) return `المادة ${x.num || i + 1}: ممنوع تغيير المقاسات أو العدد أو التقسيم أو القواطع أو مكان التركيب (داخلي/خارجي) أو النظام`;
+    return '';
+  }
+  const api = { lockSig, lockCheck, SHAPE_LIB, shapeEdges, shapePoly, flCfg, foldCfg, foldTs, foldMainJ, skyGeom, makeLib, compute, price, optimise, importProject, guid, FN };
   if (typeof module !== 'undefined') module.exports = api; else root.Eng = api;
 })(this);
