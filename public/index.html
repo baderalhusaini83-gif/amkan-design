@@ -3481,7 +3481,7 @@ const pdPlanOf = x => { const p = String(x.dir || '').split('_'); return pdPlan(
 const pdCode = s => `${s.below}_${s.type}_${s.side}${s.fix ? '_fix' : ''}`;
 const pdSplit = x => { const d0 = pdDir(x.dir); return d0 ? { below: d0.fb, type: d0.code.split('_')[1], side: /_l(_fix)?$/.test(d0.code) ? 'l' : 'r', fix: d0.code.endsWith('_fix') } : { below: x.below || '', type: '', side: '', fix: null }; };
 const PD_TYPES = [['single', 'درفة'], ['double', 'درفتين'], ['1half', 'درفة ونص'], ['1qtr', 'درفة وربع']];
-const PD_REQ = [['lock', 'نوع القفل'], ['handle', 'يده عادية'], ['place', 'مكان التركيب'], ['cylinder', 'نوع السلندر'], ['closer', 'الدفاش'], ['filling', 'نوع الحشوة'], ['glass', 'نوع الزجاج'], ['profile', 'نوع القطاع'], ['leaves', 'عدد الدرفات']];
+const PD_REQ = [['lock', 'نوع القفل'], ['handle', 'يده عادية'], ['cylinder', 'نوع السلندر'], ['closer', 'الدفاش'], ['filling', 'نوع الحشوة'], ['glass', 'نوع الزجاج'], ['profile', 'نوع القطاع'], ['leaves', 'عدد الدرفات']];
 const pdNewNo = L2 => (P.pdSeq = Math.max(+P.pdSeq || 0, ...L2.map(z => +z.no || 0)) + 1);
 let PDW = null; /* the editor's working copy: { id, x, s, des, auto:Set, dirty } */
 const pdOpen = (id, tpl) => { const L2 = pdList(), r = id ? L2.find(z => z.id === id) : null;
@@ -3525,7 +3525,7 @@ function pdEditor() {
       ${rec ? `<button id="pdPr1">🖨 طباعة</button><button id="pdSig" ${st === 'draft' || st === 'signed' ? 'disabled' : ''} title="${st === 'draft' ? 'اطبع الاعتماد أول، وبعد ما يوقعه العميل ارفع صورته' : 'ارفع صورة الاعتماد الموقّع'}">✍ رفع الموقّع</button>${rec.signed ? '<button id="pdSigV">👁 النسخة الموقّعة</button>' : ''}<button id="pdDup" title="نسخة جديدة من هذا الباب">⧉ نسخ</button>${locked ? '' : '<button id="pdDel" style="color:#c00">✕ حذف</button>'}` : ''}</div>
     ${locked ? `<div class="pdlock">🔒 هذا الاعتماد موقّع من العميل ومقفل. التعديل للمدير أو المفوضين بس.</div>` : rec && rec.signed ? `<div class="pdlock" style="background:#fff5e0;border-color:#f0c070;color:#8a5a00">⚠ هذا الاعتماد موقّع. أي تعديل وتحفظه يلغي التوقيع ويحتاج يتطبع ويتوقّع من جديد.</div>` : ''}
     <div class="pdbody"><fieldset ${locked ? 'disabled' : ''}><div>
-    <div class="pdrow"><label>${lb('من الأسفل', 1)} ${chips('below', PD_OPT.below.map(o => [o[0], isEN() ? o[2] : o[1]]), s.below)}</label><label>${lb('جهة الفتح', 1)} ${chips('opening', [['inward', 'للداخل'], ['outward', 'للخارج']], x.opening)}</label><label>${lb('مكان التركيب', 1)}<span class="pdau" id="pdA_place" hidden>تلقائي</span> <span style="display:inline-block;min-width:120px">${sel('place', x.place)}</span></label></div>
+    <div class="pdrow"><label>${lb('من الأسفل', 1)} ${chips('below', PD_OPT.below.map(o => [o[0], isEN() ? o[2] : o[1]]), s.below)}</label><label>${lb('جهة الفتح', 1)} ${chips('opening', [['inward', 'للداخل'], ['outward', 'للخارج']], x.opening)}</label><label>${lb('مكان التركيب')} <small class="hint">(اختياري)</small> ${chips('place', PD_OPT.place.map(o => [o[0], isEN() ? o[2] : o[1]]), x.place)}</label></div>
     <div class="pdrow"><label>${lb('نوع الباب', 1)} <span class="pdt" id="pdTypes"></span></label><label>${lb('اتجاه الدرفة', 1)} ${chips('side', [['r', 'يمين'], ['l', 'يسار']], s.side)}</label><label>${lb('ثابت فوق', 1)} ${chips('fix', [['0', 'بدون'], ['1', 'مع ثابت']], s.fix == null ? '' : s.fix ? '1' : '0')}</label></div>
     <div class="pdsec">الديزاين * <small class="hint" style="font-weight:normal">— اضغط على الشكل</small></div><div class="pdg" id="pdGal"></div>
     <div class="pdf4">
@@ -3556,7 +3556,7 @@ function pdEditor() {
     $('#pdGal').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { W.des = b.dataset.d; setAuto('filling', PD_FILL[W.des]); mark(); draw(); });
   };
   if (!locked) {
-    $('#pdEd').querySelectorAll('.pdch').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); const k = g.dataset.g, v = b.dataset.v; if (k === 'location' || k === 'opening') x[k] = v; else if (k === 'fix') { s.fix = v === '1'; $('#pdFixBox').hidden = !s.fix; } else s[k] = v; mark(); draw(); }));
+    $('#pdEd').querySelectorAll('.pdch').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); const k = g.dataset.g, v = b.dataset.v; if (k === 'place') { x.place = x.place === v ? '' : v; if (!x.place) b.classList.remove('on'); } else if (k === 'location' || k === 'opening') x[k] = v; else if (k === 'fix') { s.fix = v === '1'; $('#pdFixBox').hidden = !s.fix; } else s[k] = v; mark(); draw(); }));
     ['filling', 'leaves', 'cylinder'].forEach(k => $('#pd_' + k).addEventListener('change', () => { W.auto.delete(k); $('#pdA_' + k).hidden = true; }));
     $('#pdEd').addEventListener('click', e => { const z = e.target.closest('.pdch,#pdTypes,#pdGal'); if (z) z.classList.remove('pdbad'); });
     $('#pdEd').addEventListener('input', e => { e.target.classList.remove('pdbad'); mark(); if (/pdWd|pdHt|pdFixH/.test(e.target.id)) draw(); });
@@ -3598,7 +3598,7 @@ async function pdSave(next) {
   PD_REQ.forEach(([k, a]) => need(k === 'glass' && !GL ? true : v('#pd_' + k), a, $('#pd_' + k)));
   if (miss.length) { amkToast('لازم تختار: ' + miss.map(m => m[0]).join('، ')); miss[0][1] && miss[0][1].scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   const y = Object.assign({}, x, { below: s.below, dir: pdCode(s), design: W.des, color: v('#pdCol').trim(), wd: v('#pdWd').trim(), ht: v('#pdHt').trim(), fixH: s.fix ? v('#pdFixH').trim() : '', numPlace: v('#pdNum').trim(), notes: v('#pdNotes') });
-  PD_REQ.forEach(([k]) => { y[k] = v('#pd_' + k); }); if (!GL) y.glass = y.glass || '';
+  PD_REQ.forEach(([k]) => { if (k !== 'place') y[k] = v('#pd_' + k); }); y.place = x.place || ''; if (!GL) y.glass = y.glass || '';
   let f = $('#pdPdf').files[0]; if (f && f.size > 600e3) { amkToast('🗜 يضغط الملف…', 'info'); const z = await shrinkFile(f); f = z.file; if (z.after < z.before) amkToast(`🗜 الملف صار ${mb(z.after)} بدال ${mb(z.before)}`, 'ok'); }
   if (f) { if (f.size > 3e6) return amkToast('ملف الـPDF حتى بعد الضغط أكبر من 3 ميغا — حطه بالمرفقات'); y.pdf = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result); rd.readAsDataURL(f); }); y.pdfName = f.name; }
   if (rec) { if (rec.signed && pdHash(y) !== rec.signed.hash) { y.history = (rec.history || []).concat([Object.assign({ undone: new Date().toISOString(), undoneBy: ME ? ME.name || ME.username : '' }, rec.signed)]); y.signed = null; } L2[L2.indexOf(rec)] = y; }
