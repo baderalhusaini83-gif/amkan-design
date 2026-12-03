@@ -3000,7 +3000,9 @@ function delSelected() {
   const it = P.items[cur]; if (!it) return;
   if (selM) { snap(it); redo.length = 0; if (selM.inner) delInner(it, pathOf(selM.p), selM.k); else delMullion(it, pathOf(selM.p), selM.k); selM = null; }
   else if (selC != null) { snap(it); redo.length = 0; if (!delCell(it, pathOf(selC), selH, selPane)) { hist.pop(); return winDlg('حذف', '<p>هذا زجاج ثابت وما جنبه موليون ينشال. لو تبي تحذف المادة كلها استخدم سلة المهملات فوق قائمة المواد.</p>'); } selC = null; }
-  else return winDlg('حذف', '<p>حدد أول الضلفة أو الموليون بالرسمة (اضغط عليه)، وبعدين اضغط حذف.</p>');
+  else { const delAll = () => { const b = $('#bDel'); if (b) b.click(); };
+    if (it.plise || it.sky || it.box || it.pipe) return delAll(); // no selectable cells: delete the item itself
+    return winDlg('حذف', '<p>ما في شي محدد بالرسمة. حدد الضلفة أو الموليون (اضغط عليه) وبعدين اضغط حذف — أو احذف المادة كلها.</p>', () => setTimeout(delAll, 0), { ok: 'حذف المادة كلها' }); }
   save(); render();
 }
 function doRedo() { const h = redo.pop(); if (!h) return; hist.push(snapAll()); restoreSnap(h); save(); render(); }
