@@ -387,11 +387,31 @@ function lockLost() { // someone else holds it now (we were idle, or the admin t
 }
 // put a fresh server copy into memory without sending it back
 function memPut(p) { const all = MEM['amkan.projects'] = MEM['amkan.projects'] || {}; all[p.id] = JSON.parse(JSON.stringify(p)); const sn = SNAP['amkan.projects'] = SNAP['amkan.projects'] || {}; sn[p.id] = JSON.stringify(all[p.id]); }
-async function refreshProjects() { // pull the latest list (new projects, colleagues' saves, who has what open)
+// ---------- the project list on the company server: the first load is kept on this device, after that only what changed comes down ----------
+// (a few KB instead of the whole company's projects every time — thousands of projects stay fast). The copy on the device is per user and
+// per permissions, holds only what the server already has (never unsaved edits), and is wiped on «تسجيل الخروج».
+const SYNC = { t: 0, busy: null, cacheT: null };
+const pcKey = () => { if (!ME) return ''; let h = 5381; for (const ch of JSON.stringify([ME.role || '', ME.perms || {}])) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return 'pc:' + ME.id + ':' + h.toString(36); }; // other permissions = another copy
+function projApply(r, full) { // r = { projects, ids, locks, now } from GET /projects
+  const all = full ? {} : (MEM['amkan.projects'] || {}), sn = full ? {} : (SNAP['amkan.projects'] || {}), old = MEM['amkan.projects'] || {};
+  const mine = id => P && P.id === id && (LOCK.id === id || P._tmp); // the project open here with its lock: what is on this screen wins
+  for (const p of r.projects || []) { if (mine(p.id) && old[p.id]) { all[p.id] = old[p.id]; sn[p.id] = (SNAP['amkan.projects'] || {})[p.id] || JSON.stringify(old[p.id]); continue; } all[p.id] = p; sn[p.id] = JSON.stringify(p); }
+  if (Array.isArray(r.ids)) { const keep = new Set(r.ids); for (const id of Object.keys(all)) if (!keep.has(id) && !mine(id)) { delete all[id]; delete sn[id]; } } // gone or no longer yours: drop it here (never a delete on the server)
+  if (r.locks) for (const id of Object.keys(all)) { if (mine(id)) continue; const p = all[id], was = p._lock || ''; if (r.locks[id]) p._lock = r.locks[id]; else delete p._lock; if ((p._lock || '') !== was) sn[id] = JSON.stringify(p); }
+  MEM['amkan.projects'] = all; SNAP['amkan.projects'] = sn; if (r.now) SYNC.t = r.now; pcSave();
+  return Array.isArray(r.ids) ? r.ids.filter(id => !all[id]) : [];
+}
+function pcSave() { if (!SRV.on || !ME) return; clearTimeout(SYNC.cacheT); SYNC.cacheT = setTimeout(() => { try { const snap = Object.assign({}, SNAP['amkan.projects'] || {}); for (const id of SAVE.pend) delete snap[id]; /* not yet on the server: fetched fresh next time */ LDB.put(pcKey(), { v: 1, t: SYNC.t, snap }).catch(() => {}); } catch (e) {} }, 4000); }
+async function pcClear() { try { for (const k of await LDB.keys()) if (String(k).startsWith('pc:')) await LDB.del(k); } catch (e) {} }
+async function refreshProjects() { // pull what changed since the last pull (new projects, colleagues' saves, who has what open)
   if (!SRV.on) return;
-  try { const r = await api('GET', 'projects'); const keep = MEM['amkan.projects'] || {}; MEM['amkan.projects'] = {}; SNAP['amkan.projects'] = {};
-    for (const p of r.projects) { if (P && p.id === P.id && LOCK.id === P.id) { MEM['amkan.projects'][p.id] = keep[p.id] || P; SNAP['amkan.projects'][p.id] = JSON.stringify(keep[p.id] || P); } else memPut(p); }
-  } catch (e) {}
+  if (SYNC.busy) return SYNC.busy;
+  SYNC.busy = (async () => { try {
+    if (!SYNC.t) { projApply(await api('GET', 'projects'), true); return; }
+    const miss = projApply(await api('GET', 'projects?since=' + SYNC.t));
+    for (let i = 0; i < miss.length; i += 200) { const r = await api('GET', 'projects?ids=' + miss.slice(i, i + 200).map(encodeURIComponent).join(',')); projApply({ projects: r.projects }); }
+  } catch (e) {} finally { SYNC.busy = null; } })();
+  return SYNC.busy;
 }
 async function openProject(id, o = {}) {
   const done = p => { if (EMBED) try { window.parent.postMessage({ amkan: 'project', id: p.id }, location.origin); } catch (e) {} if (LOCK.id && LOCK.id !== p.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; selC = null; selM = null; multiSel.clear(); if (o.then) o.then(); render(); };
@@ -566,7 +586,7 @@ const PERM_T = Object.fromEntries(PERM_G.flatMap(g => g[1]));
 const ALL_P = Object.fromEntries(Object.keys(PERM_T).map(k => [k, 1]));
 const ROLE_P = {
   admin: ALL_P,
-  design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, convert: 1, printShapes: 1, store: 1 },
+  design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, editContract: 1, convert: 1, printShapes: 1, store: 1 }, // the design department corrects the drawing after the site measurement, even after the contract (every change is flagged with the old and new value)
   sales: { newProject: 1, setStatus: 1, history: 1, attach: 1, design: 1, convert: 1, printShapes: 1, prices: 1, quote: 1, discount: 1, payments: 1, importExport: 1 },
   store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, cost: 1 }, // purchasing: purchase costs only — no sale prices, contract value or discount
   tech: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1 }, // technicians, execution, maintenance: drawings and cutting lists, no money
@@ -633,16 +653,22 @@ const USERS = {
       return null; }
     let id = null; try { id = sessionStorage.getItem('amkan.me'); } catch (e) {} const u = id && lsGet('amkan.users', []).find(x => x.id === id); if (!u) return null; const { hash, salt, ...pub } = u; return pub;
   },
-  logout() { try { sessionStorage.removeItem('amkan.tok'); sessionStorage.removeItem('amkan.me'); } catch (e) {} if (SRV.on) api('POST', 'logout').catch(() => {}); if (SRV.sso) { (EMBED ? window.top : window).location.href = '/'; return; } location.reload(); }
+  logout() { try { sessionStorage.removeItem('amkan.tok'); sessionStorage.removeItem('amkan.me'); } catch (e) {} pcClear(); if (SRV.on) api('POST', 'logout').catch(() => {}); if (SRV.sso) { (EMBED ? window.top : window).location.href = '/'; return; } location.reload(); }
 };
 async function detectServer() {
   try { const c = new AbortController(); const t = setTimeout(() => c.abort(), 2500); const r = await fetch('api/ping', { signal: c.signal }); clearTimeout(t); const j = await r.json(); SRV.on = !!(j && j.amkan); SRV.setup = !!(j && j.setup); SRV.sso = !!(j && j.sso); SRV.ssoOnly = !!(j && j.ssoOnly); } catch (e) { SRV.on = false; }
 }
 async function loadShared() {
   if (!SRV.on) return;
+  let cached = null; try { cached = await LDB.get(pcKey()); } catch (e) {}
+  if (cached && cached.v === 1 && cached.t && cached.snap) { // this device has the list from last time: start from it and pull only what changed
+    const all = {}; for (const [k, j] of Object.entries(cached.snap)) try { all[k] = JSON.parse(j); } catch (e) {}
+    MEM['amkan.projects'] = all; SNAP['amkan.projects'] = Object.assign({}, cached.snap); SYNC.t = cached.t;
+    const ov = await api('GET', 'overrides'); MEM['amkan.over'] = ov.overrides || {};
+    await refreshProjects(); if (!SYNC.t) projApply(await api('GET', 'projects'), true);
+    return; }
   const [pr, ov] = await Promise.all([api('GET', 'projects'), api('GET', 'overrides')]);
-  const all = {}; for (const p of pr.projects) all[p.id] = p;
-  MEM['amkan.projects'] = all; SNAP['amkan.projects'] = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, JSON.stringify(v)]));
+  projApply(pr, true);
   MEM['amkan.over'] = ov.overrides || {};
 }
 // login / first-run screen; resolves with the signed-in user
@@ -960,7 +986,7 @@ const save = () => { if (!P || !ME || !canEditP(P)) return; if (!ACTIVE_ST.inclu
   if (ACTIVE_ST.includes(P.status) && !P.contract && !P._tmp) P.contract = { t: Date.now(), by: 'تلقائي — مشروع معقود من قبل', saleRules: ruleSnap(), net: quoteCalc().net, items: JSON.stringify(P.items || []), money: JSON.stringify(moneyOf(P)) }; // a contract signed before the lock existed: freeze it as it is now
   if (contractDiff(P) && ACTIVE_ST.includes(P.status)) {
     if (contractLocked(P)) { P.items = JSON.parse(P.contract.items); if (P.contract.money) Object.assign(P, JSON.parse(P.contract.money)); cur = Math.min(cur, P.items.length - 1); hist.length = 0; redo.length = 0; setTimeout(() => { render(); winDlg('المخطط معتمد بعقد', `<p>🔒 هالمشروع صار <b>عقد</b> بتاريخ ${new Date(P.contract.t).toLocaleDateString('en-GB')}، والمخطط ما يتعدل.</p><p>أي تعديل على المواد أو المقاسات أو الخصم أو الضريبة أو جدول التسعير بعد العقد يحتاج المدير (صلاحية «يعدل المخطط بعد العقد»). رجّعت المخطط مثل ما انعقد.</p>`); }); return; }
-    P.contractChg = { t: Date.now(), by: ME.name || ME.username, net: quoteCalc().net };
+    P.contractChg = { t: Date.now(), by: ME.name || ME.username, net: can('prices') ? quoteCalc().net : null }; // without «prices» the discount and the contract's price rules are not on this screen, so no number is guessed here
   } else if (P.contractChg && !contractDiff(P)) delete P.contractChg; if (P._tmp) { if (!P.items.length) return; delete P._tmp; if (SRV.on && !LOCK.id) { LOCK.id = P.id; lockBeat(); } } if (!P.owner) { P.owner = ME.id; P.ownerName = ME.name; } P.items.forEach(balance); logChanges(); P.updated = Date.now(); const all = store.get('amkan.projects', {}); all[P.id] = P; store.set('amkan.projects', all); store.set('amkan.last', P.id); try { SAVE.last = JSON.stringify(P); } catch (e) {} snapKeep(); };
 
 // glass colour in the drawing, read from the glass name: reflective (عاكس / ds / stopsol) = AGC Stopsol Classic (Belgium) — its "black" is really the grey;

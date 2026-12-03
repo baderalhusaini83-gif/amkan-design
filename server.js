@@ -28,7 +28,7 @@ const saveUsers = u => writeJSON(fileOf('users.json'), u);
 const ALL_P = Object.fromEntries(['editContract', 'newProject', 'deleteProject', 'seeAll', 'setStatus', 'finalDesign', 'fileNo', 'history', 'importExport', 'attach', 'design', 'editAll', 'convert', 'printShapes', 'prices', 'cost', 'quote', 'discount', 'm2Low', 'payments', 'store', 'po', 'poCost', 'poApprove', 'vendors', 'settings', 'rules', 'backup', 'users'].map(k => [k, 1]));
 const ROLE_P = {
   admin: ALL_P,
-  design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, convert: 1, printShapes: 1, store: 1 },
+  design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, editContract: 1, convert: 1, printShapes: 1, store: 1 }, // the design department corrects the drawing after the site measurement, even after the contract (every change is flagged with the old and new value)
   sales: { newProject: 1, setStatus: 1, history: 1, attach: 1, design: 1, convert: 1, printShapes: 1, prices: 1, quote: 1, discount: 1, payments: 1, importExport: 1 },
   store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, cost: 1 }, // purchasing: purchase costs only, no sale prices
   tech: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1 }, // technicians, execution, maintenance: drawings and cutting lists, no money
@@ -94,7 +94,14 @@ function attApply(list, op, who) {
 
 // ---------- projects ----------
 const projFile = id => path.join(PROJ, id + '.json');
-function allProjects() { return fs.readdirSync(PROJ).filter(f => f.endsWith('.json')).map(f => readJSON(path.join(PROJ, f), null)).filter(Boolean); }
+// projects are kept parsed in memory and read again only when their file changed (mtime/size) — thousands of projects stay fast
+const PCACHE = new Map();
+function projEntries() { const out = [];
+  for (const f of fs.readdirSync(PROJ)) { if (!f.endsWith('.json')) continue; const fp = path.join(PROJ, f), id = f.slice(0, -5); let st; try { st = fs.statSync(fp); } catch (e) { continue; }
+    let c = PCACHE.get(id); if (!c || c.m !== st.mtimeMs || c.n !== st.size) { const p = readJSON(fp, null); if (!p) continue; c = { m: st.mtimeMs, n: st.size, p }; PCACHE.set(id, c); } out.push(c); }
+  if (PCACHE.size > out.length) { const live = new Set(out.map(c => c.p.id)); for (const k of PCACHE.keys()) if (!live.has(k)) PCACHE.delete(k); }
+  return out; }
+function allProjects() { return projEntries().map(c => JSON.parse(JSON.stringify(c.p))); }
 const owns = (u, p) => !p.owner || p.owner === u.id;
 const shareOf = (u, p) => (Array.isArray(p.shared) ? p.shared : []).find(x => x.id === u.id); // colleagues the owner shared the project with
 const sees = (u, p) => owns(u, p) || can(u, 'seeAll') || !!shareOf(u, p);
@@ -239,8 +246,14 @@ async function apiRoute(req, res, route) {
     r.st = b.yes ? 'ok' : 'rej'; r.ap = { by: me.name || me.username, t: Date.now(), note }; writeJSON(projFile(p.id), p); return send(res, 200, { ok: 1, rec: r });
   }
   if (route === 'projects' && req.method === 'GET') {
-    const list = allProjects().filter(p => sees(me, p)).map(p => { const c = Object.assign({}, forUser(me, p)), l = lockOf(p.id); if (l && l.uid !== me.id) c._lock = l.name; return c; });
-    return send(res, 200, { projects: list });
+    // ?since=<server time> sends only the projects changed since then, plus the ids you can see (to drop deleted ones) and who has what open;
+    // ?ids=a,b sends those projects; no query = everything (first load)
+    const qs = new URL(req.url, 'http://x').searchParams, now = Date.now(), since = +qs.get('since') || 0, want = qs.get('ids'), ws = want ? new Set(want.split(',').slice(0, 5000)) : null;
+    const vis = projEntries().filter(c => sees(me, c.p)), locksV = {};
+    for (const c of vis) { const l = lockOf(c.p.id); if (l && l.uid !== me.id) locksV[c.p.id] = l.name; }
+    const pick = ws ? vis.filter(c => ws.has(c.p.id)) : since ? vis.filter(c => c.m >= since - 3000) : vis;
+    const list = pick.map(c => { const x = Object.assign({}, forUser(me, JSON.parse(JSON.stringify(c.p)))); if (locksV[x.id]) x._lock = locksV[x.id]; return x; });
+    return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
   let lk = /^projects\/([^/]+)\/(lock|po|fu|pay)$/.exec(route);
@@ -308,7 +321,7 @@ async function apiRoute(req, res, route) {
       // after the contract: the signed snapshot can't be touched, the drawing stays as signed and the status can't go back — unless «editContract»
       if (old && old.contract) { if (me.role !== 'admin') p.contract = old.contract;
         if (ACTIVE.includes(old.status) && !can(me, 'editContract') && !lim) { p.items = old.items; for (const k of ['oh', 'winDisc', 'discount', 'discAmt', 'tax']) if (k in old) p[k] = old[k]; else delete p[k]; if (old.contractChg) p.contractChg = old.contractChg; else delete p.contractChg; if (!ACTIVE.includes(p.status)) p.status = old.status; } }
-      if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin' || can(me, 'editAll'))) p.shared = old.shared; /* the owner, the manager or the design department (edits everyone's drawings) share */ if (!can(me, 'prices')) for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ if (old.payments) p.payments = old.payments; else delete p.payments; /* payments change only through /pay */ }
+      if (old) { p.owner = old.owner; p.ownerName = old.ownerName; if (!(owns(me, old) || me.role === 'admin' || can(me, 'editAll'))) p.shared = old.shared; /* the owner, the manager or the design department (edits everyone's drawings) share */ if (!can(me, 'prices')) { for (const k of MONEY) if (k in old) p[k] = old[k]; else delete p[k]; if (p.contractChg) p.contractChg = Object.assign({}, p.contractChg, { net: old.contractChg && old.contractChg.t === p.contractChg.t ? old.contractChg.net ?? null : null }); } if (old.po) p.po = old.po; else delete p.po; /* purchase orders change only through /po */ if (old.payments) p.payments = old.payments; else delete p.payments; /* payments change only through /pay */ }
       else { p.owner = me.id; p.ownerName = me.name; }
       // money guard: the page does the pricing, so the server makes sure nobody without the right changes the price terms, and keeps its own
       // record of every change of discount / price table / contract value (who and when come from the login here, not from the page)
