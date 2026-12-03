@@ -557,7 +557,7 @@
     const t = item.tree && item.tree.t === 'fl' ? item.tree : null, W = +item.W, d = (s && s.fl) || {};
     let n0 = 2; if (!(t && +t.n)) { const mx = +d.maxW || 1000, base = +d.baseDed || 90, gp = +d.gap || 3; while (n0 < 16 && (W - base - gp * (n0 - 1)) / (n0 - .5) > mx) n0++; } /* auto leaves: the fewest whose big leaf fits the max width (the end leaf is half) */
     const n = Math.max(2, Math.min(16, t && +t.n ? +t.n : n0));
-    return { n, stack: t && t.stack === 'R' ? 'R' : 'L', hw: t && +t.hw > 0 ? +t.hw : 0 };
+    return { n, stack: t && t.stack === 'R' ? 'R' : 'L', hw: t && +t.hw > 0 ? +t.hw : 0, man: t && Array.isArray(t.ws) && t.ws.length === n ? t.ws.map(x => +x > 0 ? +x : 0) : null };
   }
   // ---------- pipe screen (بايبات 5×5 / 10×10): pipe frame + mullions, every cell filled with vertical pipes; doors are pipe leaves ----------
   // item.pipe = { gap: clear space between pipes (mm), openTop: verticals run past the top rail, ext: how far (mm) }
@@ -655,13 +655,18 @@
   }
 
   function computeFrameless(lib, item, s, out, ctx) {
-    const W = +item.W, H = +item.H, d = s.fl || {}, { n, stack, hw } = flCfg(item, s);
+    const W = +item.W, H = +item.H, d = s.fl || {}, { n, stack, hw, man } = flCfg(item, s);
     const add = (id, len, cnt, ang, role) => { if (lib.prof[id] && len > 0 && cnt > 0) out.pieces.push({ prof: id, len: Math.round(len), n: cnt, ang, role }); };
     add('ag-b15108', W, 1, '90/90', 'المسار العلوي');
     const gap = +d.gap || 3, net = W - (+d.baseDed || 90) - gap * (n - 1);
     // hinged leaf at the stack side (its width can be set by hand), the last leaf at the far end is always half a big leaf, the rest are equal big leaves
     const hi = stack === 'L' ? 0 : n - 1, half = stack === 'L' ? n - 1 : 0;
-    const big = hw ? (net - hw) / (n - 1.5) : net / (n - .5), ws = Array.from({ length: n }, (_, i) => i === hi ? (hw || big) : i === half ? big / 2 : big);
+    const big = hw ? (net - hw) / (n - 1.5) : net / (n - .5); let ws = Array.from({ length: n }, (_, i) => i === hi ? (hw || big) : i === half ? big / 2 : big);
+    if (man && man.some(x => x > 0)) { // glass widths typed by hand: the empty ones share what is left (the end leaf counts half)
+      const fixed = man.reduce((a, x) => a + x, 0), wt = man.map((x, i) => x > 0 ? 0 : i === half ? .5 : 1), tw = wt.reduce((a, x) => a + x, 0), rest = net - fixed;
+      ws = man.map((x, i) => x > 0 ? x : tw ? rest * wt[i] / tw : 0);
+      if (!tw && Math.abs(rest) > 1) out.warn.push(`مجموع عرض الألواح ${Math.round(fixed)} ${rest > 0 ? 'أقل' : 'أكثر'} من المطلوب ${Math.round(net)} بـ ${Math.abs(Math.round(rest))} ملم — خل وحدة فاضية تاخذ الباقي`);
+      if (tw && rest / tw < 100) out.warn.push('الألواح اللي كتبتها أكبر من عرض المادة — صغّرها'); }
     const railAdd = ((W - (+d.railDed || 90)) - net) / n; // rail is a little longer than its glass (share of the gaps)
     const railRows = new Map(); ws.forEach((w, i) => { const key = Math.round((w + railAdd) * 10) / 10, role = i === hi ? 'أعلى وأسفل الدرفة المفصلية (الباب)' : i === half ? 'أعلى وأسفل الدرفة النصفية' : 'أعلى وأسفل الدرفة'; const k2 = role + '|' + key; railRows.set(k2, { len: key, role, n: (railRows.get(k2) || { n: 0 }).n + 2 }); });
     for (const r2 of railRows.values()) add('ag-b15107', r2.len, r2.n, '90/90', r2.role);
