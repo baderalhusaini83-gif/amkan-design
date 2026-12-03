@@ -2410,11 +2410,12 @@ function flDedDialog() {
   const d = Object.assign({}, FL_DED, overrides.flDed || {});
   const row = (k, t, h) => fr(t, `<input id="fl_${k}" class="s" type="number" step="any" value="${d[k]}">`, h);
   winDlg('تخصيمات الفريم ليس',
-    `<p class="hint" style="margin:0 0 6px">مأخوذة من الدراسة (مثال 4500 × 3000). عدّلها إذا المصنع أعطاك أرقام ثانية</p>` +
+    `<p class="hint" style="margin:0 0 6px">هذي الأرقام الافتراضية للشركة. أي تعديل هني ينحفظ ويصير هو الافتراضي لكل المشاريع. <button type="button" id="flDef" style="padding:0 8px">↺ رجّع أرقام الشركة</button></p>` +
     row('railDed', 'تخصيم القطاع الأفقي B15107', 'طول القطعة = (العرض − هذا) ÷ عدد الدرف') + row('sideDed', 'تخصيم الجانبي B15109 / B15111', 'طول القطعة = الارتفاع − هذا') +
-    row('baseDed', 'الخصم الأساسي لعرض الزجاج', '60 إلى 100 حسب عدد الدرف ونوعها') + row('gap', 'الفراغ بين الدرف') + row('glassH', 'تخصيم ارتفاع الزجاج') +
+    row('baseDed', 'الخصم الأساسي لعرض الزجاج', '60 إلى 100 حسب عدد الدرف ونوعها') + row('halfAdd', 'زيادة اللوح النصفي', 'اللوح النصفي = نص اللوح الكبير + هذا') + row('gap', 'الفراغ بين الدرف') + row('glassH', 'تخصيم ارتفاع الزجاج') +
     row('maxW', 'أقصى عرض للوح') + row('minW', 'أقل عرض للوح') + row('maxH', 'أقصى ارتفاع للنظام'),
     () => { const o = {}; for (const k in FL_DED) o[k] = +$('#fl_' + k).value || 0; overrides.flDed = o; store.set('amkan.over', overrides); const fs = lib.sys['fl-ag']; if (fs) fs.fl = Object.assign({}, FL_DED, o); render(); });
+  $('#flDef').onclick = () => { for (const k in FL_DED) $('#fl_' + k).value = FL_DED[k]; };
 }
 function foldDedDialog() {
   const d = Object.assign({}, FOLD_DED, overrides.foldDed || {});
@@ -6183,7 +6184,9 @@ function addFolding(L) {
 // Frameless sliding glass wall — Albert Genau (from the user's study, rev 02). Weights not given → price per metre 0 until entered
 const FL_GLASS = '10mm سيكوريت مفرد';
 if (overrides.flDed && +overrides.flDed.maxW === 800) { overrides.flDed.maxW = 1000; store.set('amkan.over', overrides); } /* frameless: max panel width is now 1000 */
-const FL_DED = { railDed: 90, sideDed: 75, baseDed: 90, gap: 3, glassH: 200, maxW: 1000, minW: 600, maxH: 3300 };
+// Amkan's own frameless deductions (Dec 2026) are the defaults now; the half (end) leaf takes half a big leaf + halfAdd (it overlaps its neighbour)
+const FL_DED = { railDed: 77, sideDed: 70, baseDed: 81, gap: 3, glassH: 205, halfAdd: 58.5, maxW: 1000, minW: 600, maxH: 3300 };
+if (overrides.flDed && overrides.flDed.halfAdd == null) { if (+overrides.flDed.baseDed === 77) overrides.flDed.baseDed = 81; overrides.flDed.halfAdd = 58.5; store.set('amkan.over', overrides); } /* 3 × 805 + 461 on the 3793 sample */
 function addFrameless(L) {
   if (L.profiles['ag-b15108']) return;
   const P = (id, name, H2, W, code) => { L.profiles[id] = { id, name, type: 'Other', producer: 'Albert Genau', H1: 0, H2, H3: 0, H4: 0, W, weight: 0, kerf: 5, minWaste: 300 }; L.parts.push({ id: 'part-' + id, profile: id, color: null, bar: 6000, price: 0, code }); };
