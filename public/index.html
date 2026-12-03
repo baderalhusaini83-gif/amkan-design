@@ -2784,7 +2784,7 @@ function costDialog(it) {
 
 // ---------- design view ----------
 let selC = null, selM = null, armedClick = false, selH = null, selPane = null; // selH: which leaf of a double leaf (L/R), selPane: which pane of a leaf split by a bar
-const dOpts = (bad) => ({ ga: 1, bad, sel: selM ? null : selC, selH, selM, noleaf: true, nodim: !view.dims, nosub: !view.sub, noguide: !view.guides });
+const dOpts = (bad) => ({ ga: tool.startsWith('ga:') ? 1 : 0, bad, sel: selM ? null : selC, selH, selM, noleaf: true, nodim: !view.dims, nosub: !view.sub, noguide: !view.guides });
 function renderDesign() {
   if (view.plan) return renderPlan();
   if (view.facade) return renderFacade();
@@ -2822,6 +2822,7 @@ function renderDesign() {
   <div class="lh">${tb('bDel', 'trash', 'حذف المادة')}${tb('bHold', it.hold ? 'bulbOff' : 'bulb', 'تعليق المادة (هولد): المادة المطفية ما تنحسب ولا تنطبع. Ctrl+ضغط على المواد عشان تحدد أكثر من وحدة')}${tb('bWait', 'wait', 'متوقفة — الموقع مو جاهز: المادة تبقى بالعقد والسعر، بس تطلع بكتاب القطع المتوقفة. Ctrl+ضغط لأكثر من وحدة', it.wait)}${tb('bDup', 'copy', 'نسخ المادة')}${isAdmin() ? tb('bInfo', 'bulb2', 'تفاصيل التكلفة والإكسسوارات') : ''}${tb('bSort', 'sort', 'ترتيب وترقيم المواد')}<b>قائمة المواد</b></div>
   <div class="tb2">${tb('bX', 'x', 'إلغاء الأداة والتحديد (Esc)')}<button class="ib" id="bUndo" ${hist.length ? '' : 'disabled'} title="تراجع Ctrl+Z">${tIco('undo', 18)}</button><button class="ib" id="bRedo" ${redo.length ? '' : 'disabled'} title="إعادة Ctrl+Y">${tIco('redo', 18)}</button><button class="ib" id="bFlip" title="عكس جهة الفتح والمسكة للدرفة المحددة">${tIco('flip', 18)}</button><button class="ib" id="bDelSel" title="حذف المحدد (Delete): الضلفة تصير ثابت، والثابت يندمج مع اللي جنبه">${tIco('del', 18)}</button><i class="sep"></i>
     ${tb('vDims', 'vDims', 'إظهار المقاسات', view.dims)}${tb('vSub', 'vSub', 'مقاسات الموليون', view.sub)}${tb('vGuide', 'vGuide', 'خطوط الإرشاد', view.guides)}<i class="sep"></i>${tb('bFrm', 'frm', 'الإطار الخارجي والحاجب: حذف أي جهة')}${tb('bDB', 'kick', 'أسفل الباب والعتبة')}${tb('bEdit', 'edit', 'بيانات المادة')}${isAdmin() ? tb('bCost', 'cost', 'تفاصيل التكلفة') : ''}<i class="sep"></i>
+    ${ioNeed(it) ? `<span class="pp" title="التركيب واتجاه الفتح — لازم يتحدد ويوقّع عليه العميل"><label style="${it.ioSet && it.open ? '' : 'color:#c62828;font-weight:700'}">${it.ioSet && it.open ? '' : '⚠ '}التركيب</label><select id="ioM" style="${it.ioSet ? '' : 'outline:2px solid #e53935'}">${Object.entries(IO_M).map(([k, t]) => `<option value="${k}" ${(it.mount || 'in') === k ? 'selected' : ''}>${t}</option>`).join('')}</select><select id="ioO" style="${it.open ? '' : 'outline:2px solid #e53935'}"><option value="">${ioSlide(it) ? 'المتحركة؟' : 'الفتح؟'}</option>${Object.entries(ioSlide(it) ? { in: 'المتحركة داخل', out: 'المتحركة برا' } : { in: 'يفتح للداخل', out: 'يفتح للخارج' }).map(([k, t]) => `<option value="${k}" ${it.open === k ? 'selected' : ''}>${t}</option>`).join('')}</select></span><i class="sep"></i>` : ''}
     <span class="pp"><label>النظام</label><select id="iSys">${!sysOk(it.sys) ? '<option selected>غير معروف</option>' : ''}${sysList().map(x => `<option value="${x.id}" ${x.id === it.sys ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
       ${(() => { const ss = lib.sys[it.sys]; if (!ss) return ''; const of = t => ss.profiles.map(x => lib.prof[x.id]).filter(p => p && p.type === t); const sel = (id, lbl, list, v, tip) => list.length > 1 ? `<label>${lbl}</label><select id="${id}" title="${tip}"><option value="">تلقائي</option>${list.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '';
         return sel('iFrP', 'الفريم', of('Frame'), it.frameP, 'تلقائي: الأساسي، وإذا التركيب بدون حاجب ياخذ الفريم بدون حاجب') + sel('iMuP', 'التي', of('Mullian'), it.mullP, 'قطاع التي (الموليون) لهالمادة'); })()}
@@ -2842,6 +2843,7 @@ function renderDesign() {
         return lhsSel + hioSel + `<label>الضلف</label><select id="iN">${[2, 3].concat(sn === 4 ? [4] : []).map(n => `<option ${sn === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`; })() : ''}</span></div>
   <div class="list">${P.items.map((x, i) => `<div class="it ${i === cur ? 'on' : ''} ${multiSel.has(x.id) ? 'msel' : ''} ${x.hold ? 'held' : ''}" data-i="${i}"><div class="tx"><span>${esc(x.num || i + 1)}${(() => { try { return checkRules(x, calc(x)).length ? ' <b style="color:#d81b1b" title="فيها تحذير من أساسيات الرسم">⚠</b>' : ''; } catch (e) { return ''; } })()}</span><span>${x.W} * ${x.H}</span><span>${x.qty}&nbsp;&nbsp;العدد</span>${x.hold ? '<span class="hb">هولد</span>' : ''}${x.wait ? '<span class="hb" style="background:#ff9800" title="' + esc(x.wait.why || '') + '">⏸ متوقفة</span>' : ''}</div><div class="th">${mini(x)}</div><button class="go" data-go="${i}" title="بيانات المادة">»</button></div>`).join('')}</div>
   <div class="fig ${tool !== 'sel' ? 'armed' : ''} ${tool === 'del' ? 'delm' : ''}" id="fig">${it.cornerG && view.c3d !== 0 && corner3d(it) ? corner3d(it) : !it.cornerG && view.i3d && !it.sky ? item3d(it) : `<div class="zw" style="transform:scale(${zoom})">${draw(it, dOpts(badMap))}</div>`}
+    ${ioNeed(it) ? `<div title="منظر من فوق: مكان الإطار على الجدار واتجاه الفتح" style="position:absolute;left:8px;top:8px;background:#fff;border:1px solid ${it.ioSet && it.open ? '#90caf9' : '#e53935'};border-radius:6px;padding:2px 6px;z-index:3;text-align:center;font-size:11.5px">${ioPlan(it, 150)}<div style="font-weight:700;color:${it.ioSet && it.open ? '#0d47a1' : '#c62828'}">${esc(ioTxt(it))}</div>${P.ioApp && P.ioApp.sig[it.id] !== undefined && P.ioApp.sig[it.id] !== ioSig(it) ? '<div style="color:#c62828;font-weight:700">⚠ تغيّر بعد توقيع العميل</div>' : ''}</div>` : ''}
     ${it.curve ? `<div style="position:absolute;right:8px;top:8px;background:#e8f4fd;border:1px solid #90caf9;color:#0d47a1;border-radius:6px;padding:4px 8px;font-size:12.5px;z-index:3;display:flex;gap:6px;align-items:center"><svg width="46" height="18" viewBox="0 0 46 18"><path d="M3 15Q23 -3 43 15" fill="none" stroke="#1565c0" stroke-width="3"/></svg>كيرف — الوتر ${it.curve.chord} · العمق ${it.curve.depth} · R ${it.curve.R} · المفرود ${it.W}</div>` : ''}
     ${it.note ? `<div class="itnote" data-tool="note" title="اضغط عشان تعدلها" style="position:absolute;left:8px;bottom:8px;max-width:45%;background:#fff8c4;border:1px solid #e0b84a;color:#5a3d00;border-radius:6px;padding:4px 8px;font-size:12.5px;cursor:pointer;z-index:3;white-space:pre-wrap">📝 ${esc(it.note)}</div>` : ''}
     ${warns.length ? `<div class="rwarn" title="${esc(warns.map(w => w.text).join('\n'))}">⚠ ${esc(warns[0].text)}${warns.length > 1 ? ` <b>(+${warns.length - 1})</b>` : ''}</div>` : ''}
@@ -3688,6 +3690,7 @@ function bindDesign(it) {
       upd(); }; } ['#iPF', '#iPG', '#iPD'].forEach(q => { const el = $(q); if (el) el.onchange = () => { snap(it); redo.length = 0; it.pipeFill = { p: +$('#iPF').value || 50, gap: Math.max(10, +$('#iPG').value || 100), dir: $('#iPD').value === 'H' ? 'H' : 'V' }; save(); render(); }; }); if ($('#iHIO')) $('#iHIO').onchange = e => { snap(it); redo.length = 0; const f = x => { if (!x) return; if (x.t === 'slide') { if (e.target.value) x.hio = e.target.value; else delete x.hio; } (x.kids || []).forEach(f); }; f(it.tree); save(); render(); };
   if ($('#iLH')) $('#iLH').onchange = e => { snap(it); redo.length = 0; const f = x => { if (!x) return; if (x.t === 'slide') { if (e.target.value === 'L') x.lhs = 'L'; else delete x.lhs; } (x.kids || []).forEach(f); }; f(it.tree); save(); render(); };
   bind('#iN', v => { const f = x => { if (!x) return; if (x.t === 'slide') { x.n = +v; delete x.cfg; } (x.kids || []).forEach(f); }; f(it.tree); });
+  if ($('#ioM')) { $('#ioM').onchange = e => { snap(it); redo.length = 0; it.mount = e.target.value; if (it.mount === 'out' || it.mount === 'mid') it.noLip = ['T', 'B', 'L', 'R']; else if (it.noLip && it.noLip.length === 4) it.noLip = []; it.ioSet = 1; upd(); }; $('#ioO').onchange = e => { snap(it); redo.length = 0; it.open = e.target.value; it.ioSet = 1; upd(); }; }
   bind('#iSys', v => { it.sys = v; const s = lib.sys[v]; if (s.type === 'TwoRailSliding') it.tree = { t: 'slide', n: 2 }; else if (it.tree.t === 'slide') it.tree = { t: 'fix' }; syncColor(it); });
   const zw = document.querySelector('.zw');
   $('#zR').oninput = e => { zoom = +e.target.value; zw.style.transform = `scale(${zoom})`; };
@@ -3894,6 +3897,68 @@ function bindLt(L) {
       if (j && j.body) up(() => { L.body = j.body; if (j.subject) L.subject = j.subject; }); }
     catch (e) { amkToast('الصياغة الذكية ما اشتغلت هالمرة — النص التلقائي باقي'); b.disabled = false; b.textContent = '✨ صياغة ذكية'; } };
 }
+// ---------- installation side and opening direction (التركيب والفتح): asked on every door, folding, sliding and frameless item, drawn as a plan view, signed by the client, and watched after ----------
+const ioNeed = it => !it.sky && !it.plise && ['door', 'fold', 'slide', 'fl'].includes(itemCat(it)) || (itemCat(it) === 'pipe' && JSON.stringify(it.tree || {}).includes('"Door"'));
+const IO_M = { in: 'من الداخل', out: 'من الخارج', mid: 'بالوسط' }, IO_O = { in: 'للداخل', out: 'للخارج' };
+const ioSlide = it => itemCat(it) === 'slide';
+const ioTxt = it => `تركيب ${IO_M[it.mount || 'in']} — ${ioSlide(it) ? 'الدرفة المتحركة ' + ({ in: 'الداخلية', out: 'الخارجية' }[it.open] || '؟') : 'يفتح ' + (IO_O[it.open] || '؟')}`;
+const ioMissing = () => P.items.filter(x => !x.hold && ioNeed(x) && !(x.ioSet && x.open));
+const ioSig = it => (it.mount || 'in') + '/' + (it.open || '');
+function ioWarn(it) { // practical consequences, shown to the designer and the client before they sign
+  const m = it.mount || 'in', o = it.open, c = itemCat(it), w = []; if (!o) return w;
+  if (c !== 'slide') {
+    if (m === 'out' && o === 'in') w.push('التركيب من الخارج والفتح للداخل: الدرفة تمر داخل سماكة الجدار — تأكد إن الجدار والرخام ما يمنعون الفتح، وزاوية الفتح أقل من 180°.');
+    if (m === 'in' && o === 'out') w.push('التركيب من الداخل والفتح للخارج: الدرفة تطلع من فتحة الجدار — لازم الفتحة نظيفة ومستوية، والمفصلات تكون بارزة عن الجدار.');
+    if (o === 'out') w.push('الفتح للخارج: تأكد إن ما في درج أو ممر أو شي يصدم فيه برا، والمسكة الخارجية بقفل.');
+    if (o === 'in') w.push('الفتح للداخل: لازم مساحة فاضية داخل بعرض الدرفة (أثاث، ستائر، مكيف).' + (c === 'door' || c === 'fold' ? ' وإذا الباب على الخارج يحتاج عتبة تمنع المية.' : ''));
+    if (c === 'fold') { let h = []; try { h = Eng.foldCfg(it).h || []; } catch (e) {} if (h.length && o === 'in' && h.every(x => !x || x === 'out')) w.push('المسكات كلها برا والدرف تفتح للداخل — راجع جهة المسكة.'); if (h.length && o === 'out' && h.every(x => !x || x === 'in')) w.push('المسكات كلها داخل والدرف تفتح للخارج — راجع جهة المسكة.'); }
+  } else { if (m === 'out') w.push('السحاب مركب من الخارج: السكة الخارجية لازم تنصرف عنها المية بشكل صحيح.'); }
+  return w;
+}
+function ioPlan(it, wpx) { // plan view (seen from above): wall section, the frame on its face, the swing and the inside/outside of the house
+  wpx = wpx || 210; const m = it.mount || 'in', o = it.open, slide = ioSlide(it), H = wpx * .5, wy0 = H * .3, wy1 = H * .62, fx0 = wpx * .2, fx1 = wpx * .8;
+  const fy = m === 'out' ? wy0 : m === 'mid' ? (wy0 + wy1) / 2 : wy1; // y grows toward the inside (bottom = inside of the house)
+  let g = `<rect x="0" y="${wy0}" width="${fx0}" height="${wy1 - wy0}" fill="url(#ioh)" stroke="#555"/><rect x="${fx1}" y="${wy0}" width="${wpx - fx1}" height="${wy1 - wy0}" fill="url(#ioh)" stroke="#555"/>`;
+  g += `<rect x="${fx0}" y="${fy - 3}" width="${fx1 - fx0}" height="6" fill="#1f3d99"/>`;
+  if (slide) { const ys = o === 'out' ? fy - 9 : fy + 9; g += `<rect x="${fx0 + 6}" y="${ys - 2}" width="${(fx1 - fx0) * .55}" height="4" fill="#ef6c00"/><path d="M${fx0 + (fx1 - fx0) * .45} ${ys}h${(fx1 - fx0) * .35}" stroke="#ef6c00" stroke-width="1.5" marker-end="url(#ioa)"/>`; }
+  else if (o) { const L2 = (fx1 - fx0) * .75, dy = o === 'in' ? 1 : -1, hx = fx0 + 2; g += `<path d="M${hx} ${fy} L${hx} ${fy + dy * L2}" stroke="#ef6c00" stroke-width="3"/><path d="M${hx} ${fy + dy * L2} A${L2} ${L2} 0 0 ${dy > 0 ? 0 : 1} ${hx + L2} ${fy}" fill="none" stroke="#ef6c00" stroke-dasharray="4 3"/>`; }
+  else g += `<text x="${wpx / 2}" y="${fy - 8}" text-anchor="middle" font-size="12" fill="#c62828" font-weight="700">⚠ الفتح مو محدد</text>`;
+  g += `<text x="${wpx / 2}" y="11" text-anchor="middle" font-size="11" fill="#555">خارج البيت ↑</text><text x="${wpx / 2}" y="${H + 1}" text-anchor="middle" font-size="11" fill="#555">داخل البيت ↓</text>`;
+  return `<svg viewBox="0 0 ${wpx} ${H + 4}" width="${wpx}" height="${H + 4}" style="direction:ltr"><defs><pattern id="ioh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#eee"/><path d="M0 0V6" stroke="#aaa" stroke-width="2"/></pattern><marker id="ioa" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6z" fill="#ef6c00"/></marker></defs>${g}</svg>`;
+}
+function ioApproveDialog() { // the client signed the printed approval: remember what he signed for every item
+  winDlg('اعتماد العميل للتركيب والفتح', `<p>تسجّل إن العميل وقّع على ورقة «اعتماد التركيب واتجاه الفتح» بتاريخ اليوم؟</p><p class="hint">بعدها أي تغيير بالتركيب أو الفتح لأي مادة يطلع تنبيه أحمر بالتصميم وبقائمة القص وطلب الشراء، لين ما يعتمده العميل من جديد.</p>`,
+    () => { P.ioApp = { t: Date.now(), by: ME ? ME.name || ME.username : '', sig: Object.fromEntries(P.items.filter(ioNeed).map(x => [x.id, ioSig(x)])) }; save(); render(); }, { ok: 'سجّل الاعتماد' });
+}
+const ioChanged = () => P.ioApp ? P.items.filter(x => ioNeed(x) && !x.hold && P.ioApp.sig[x.id] !== undefined && P.ioApp.sig[x.id] !== ioSig(x) || (ioNeed(x) && !x.hold && P.ioApp.sig[x.id] === undefined)) : [];
+const ioBanner = () => { if (!P || !P.ioApp) return ''; const ch = ioChanged(); return ch.length ? `<div style="background:#ffebee;border:1px solid #e57373;color:#b71c1c;padding:6px 10px;border-radius:6px;margin:0 0 8px;font-weight:700">⚠ تغيّر التركيب أو الفتح بعد اعتماد العميل (${new Date(P.ioApp.t).toLocaleDateString('en-GB')}) للمواد: ${ch.map(x => esc(inum(x)) + ' (' + esc(ioTxt(x)) + ')').join('، ')} — اطبع «اعتماد التركيب والفتح» وخذ توقيع العميل من جديد قبل التصنيع.</div>` : ''; };
+function renderIoApp() {
+  const L2 = P.items.filter(x => !x.hold && ioNeed(x)), miss = ioMissing(), dt = new Date().toLocaleDateString('en-GB');
+  const row = it => { const w = ioWarn(it); return `<div class="ioc"><div class="ioh2"><b>${esc(inum(it))}</b> ${esc(it.name || '')} <small>${it.W} × ${it.H} · ${esc((lib.sys[it.sys] || {}).name || '')}</small></div>
+    <div class="iob"><div class="iod">${draw(it, { mini: 1, uid: 'io' + it.id }).replace('<svg', '<svg style="width:100%;height:100%"')}</div><div class="iop">${ioPlan(it)}<div class="iot ${it.ioSet && it.open ? '' : 'bad'}">${esc(ioTxt(it))}</div>
+    <div class="noprint" style="display:flex;gap:4px;margin-top:4px"><select data-iom="${it.id}">${Object.entries(IO_M).map(([k, t]) => `<option value="${k}" ${(it.mount || 'in') === k ? 'selected' : ''}>تركيب ${t}</option>`).join('')}</select><select data-ioo="${it.id}"><option value="">— ${ioSlide(it) ? 'الدرفة المتحركة' : 'الفتح'} —</option>${Object.entries(ioSlide(it) ? { in: 'المتحركة الداخلية', out: 'المتحركة الخارجية' } : { in: 'يفتح للداخل', out: 'يفتح للخارج' }).map(([k, t]) => `<option value="${k}" ${it.open === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div></div>
+    ${w.length ? `<ul class="iow">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<div class="ioq"><span>☐ موافق</span><span>توقيع العميل: ____________</span></div></div>`; };
+  $('#main').innerHTML = `<style>
+    .iopg{width:min(100%,794px);margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:24px 32px;font:13px/1.6 Tahoma,Arial,sans-serif;direction:rtl}
+    .iopg .hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1f3d99;padding-bottom:6px}.iopg .hd b{font-size:17px;color:#1f3d99;display:block}.iopg .hd img{height:52px}
+    .iopg h1{text-align:center;font-size:18px;background:#e3f2fd;padding:4px;margin:10px 0}
+    .ioc{border:1px solid #c9ccd2;border-radius:6px;margin:8px 0;break-inside:avoid}.ioh2{background:#f4f6fa;padding:4px 10px}.iob{display:grid;grid-template-columns:1fr 230px;gap:8px;padding:6px 10px}.iod{height:150px}
+    .iot{font-weight:700;text-align:center;color:#1f3d99}.iot.bad{color:#c62828}.iow{margin:0 10px 4px;padding-inline-start:18px;font-size:11.5px;color:#8a3a00}.ioq{display:flex;justify-content:space-between;padding:4px 10px 8px;font-size:12px}
+    @media print{.iopg{box-shadow:none;margin:0;width:100%;padding:8mm 10mm}}
+  </style>
+  <div class="tools noprint" style="flex-wrap:wrap">${miss.length ? `<b style="color:#c62828">⚠ ${miss.length} مادة ما انحدد لها التركيب والفتح — حددها تحت قبل الطباعة.</b>` : '<b style="color:#2e7d32">✓ كل المواد محدد لها التركيب والفتح</b>'}${can('design') || canEditP(P) ? `<button id="ioOk" class="gr" ${miss.length ? 'disabled' : ''}>✍ العميل وقّع — سجّل الاعتماد</button>` : ''}${P.ioApp ? `<span class="hint">آخر اعتماد: ${new Date(P.ioApp.t).toLocaleDateString('en-GB')} (${esc(P.ioApp.by)})</span>` : ''}</div>
+  <div class="noprint">${ioBanner()}</div>
+  <div class="iopg"><div class="hd"><div><b>${CO_NAME}</b><small dir="ltr">${CO_EN}</small></div><img src="logo.jpg" alt="امكان"></div>
+    <h1>اعتماد طريقة التركيب واتجاه الفتح</h1>
+    <p>العميل: <b>${esc(P.client || P.name || '')}</b> · ملف: <b dir="ltr">${esc(P.fileNo || '')}</b> · العنوان: ${esc(P.address || '')} · التاريخ: <b dir="ltr">${dt}</b></p>
+    <p style="font-size:12px">الرسمة الصغيرة يمين كل مادة هي <b>منظر من فوق</b>: الخط الأزرق مكان الإطار على الجدار، والبرتقالي الدرفة واتجاه فتحها. فوق = خارج البيت، تحت = داخل البيت.</p>
+    ${L2.length ? L2.map(row).join('') : '<p class="hint">ما في أبواب أو فولدنق أو سحاب بهالمشروع.</p>'}
+    <p style="font-size:12px;margin-top:14px">أقر أنا الموقع أدناه بأنه تم شرح طريقة التركيب (من الداخل / من الخارج / بالوسط) واتجاه الفتح لكل مادة أعلاه على المخطط وفي الموقع، وأوافق عليها كما هي، وأي تغيير بعد التوقيع يعتبر تعديلاً تترتب عليه تكلفة إضافية ومدة إضافية.</p>
+    <div style="display:flex;justify-content:space-between;margin-top:30px"><span>اسم العميل وتوقيعه: ______________</span><span>المصمم: ${esc(ME ? ME.name || '' : '')} ______________</span></div></div>`;
+  const ed = canEditP(P);
+  document.querySelectorAll('[data-iom],[data-ioo]').forEach(e => { e.disabled = !ed; e.onchange = () => { const it = P.items.find(x => x.id === (e.dataset.iom || e.dataset.ioo)); if (!it) return; if (e.dataset.iom) { it.mount = e.value; if (e.value === 'out' || e.value === 'mid') it.noLip = ['T', 'B', 'L', 'R']; else if (it.noLip && it.noLip.length === 4) it.noLip = []; } else it.open = e.value; it.ioSet = 1; save(); render(); }; });
+  if ($('#ioOk')) $('#ioOk').onclick = ioApproveDialog;
+}
 // drawings only, no money: every item big with its sizes, its number and the system (profile series) name — company letterhead on every page
 const CO_NAME = 'شركة امكان العالمية لأعمال الألمنيوم (ذ.م.م)', CO_EN = 'AMKAN International Aluminium Co. W.L.L';
 const SH_ACK = 'أقر أنا الموقع أدناه بأنه تم شرح جميع الرسومات الموضحة في هذا المخطط وطريقة تركيبها على الواقع، وأوافق عليها كما هي. وأي تعديل يطلب بعد التوقيع تترتب عليه رسوم إضافية.';
@@ -3910,7 +3975,7 @@ function renderShapes() {
     return `<div class="shc">
       <div class="shh"><span class="shn">${esc(it.num || i + 1)}</span><div class="sht"><b>${esc(s.name || it.sys || '')}</b><small>${esc(it.name || '')}</small></div><span class="shq">العدد <b>${it.qty || 1}</b></span></div>
       <div class="shd">${draw(it, { noguide: true, sky3d: false, uid: 'p' + i + '_' + (uidN++) })}</div>
-      <div class="shm"><span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span><span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span></div>${it.curve ? `<div class="shnt" style="background:#e8f4fd;border-color:#90caf9;color:#0d47a1">◠ كيرف على جدار دائري — الوتر ${it.curve.chord} · عمق القوس ${it.curve.depth} · نصف القطر ${it.curve.R} · العرض المفرود ${it.W}</div>` : ''}${it.note ? `<div class="shnt">📝 ${esc(it.note)}</div>` : ''}</div>`;
+      <div class="shm"><span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span><span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span></div>${ioNeed(it) ? `<div class="shnt" style="background:#e8f0fe;border-color:#90caf9;color:#0d47a1;display:flex;align-items:center;gap:8px">${ioPlan(it, 120)}<b>${esc(ioTxt(it))}</b></div>` : ''}${it.curve ? `<div class="shnt" style="background:#e8f4fd;border-color:#90caf9;color:#0d47a1">◠ كيرف على جدار دائري — الوتر ${it.curve.chord} · عمق القوس ${it.curve.depth} · نصف القطر ${it.curve.R} · العرض المفرود ${it.W}</div>` : ''}${it.note ? `<div class="shnt">📝 ${esc(it.note)}</div>` : ''}</div>`;
   };
   $('#main').innerHTML = `<style>
     .shp{width:min(100%,794px);height:1123px;margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:28px 34px 18px;display:flex;flex-direction:column;font:12.5px/1.35 Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl}
@@ -4547,7 +4612,8 @@ function renderCut() {
   const glass = []; activeItems().forEach((it, i) => calc(it).glass.forEach(g => glass.push({ ...g, qty: it.qty, item: i + 1 })));
   const prof = res.filter(g => !g.gasket), gas = res.filter(g => g.gasket);
   const totBars = prof.reduce((a, g) => a + g.bars.length, 0);
-  $('#main').innerHTML = `<div class="kpi" style="margin:0 0 14px"><div class="big"><span class="hint">أعواد قطاع مطلوبة</span><b>${totBars}</b></div><div><span class="hint">ألواح زجاج</span><b>${glass.reduce((a, g) => a + g.qty, 0)}</b><span class="hint">${glass.reduce((a, g) => a + g.area * g.qty, 0).toFixed(1)} م²</span></div><div><span class="hint">نسبة الهدر</span><b>${prof.length ? Math.round(100 * (1 - prof.reduce((a, g) => a + g.used, 0) / prof.reduce((a, g) => a + g.bars.length * g.bar, 0))) : 0}%</b></div></div>
+  const ioIt = activeItems().filter(ioNeed);
+  $('#main').innerHTML = ioBanner() + (ioIt.length ? `<section class="card" style="margin-bottom:12px"><h2>التركيب واتجاه الفتح (للتصنيع)</h2><div style="display:flex;flex-wrap:wrap;gap:10px">${ioIt.map(it => `<div style="border:1px solid var(--line);border-radius:6px;padding:4px 8px;text-align:center"><b>${esc(inum(it))}</b> <small>${it.W}×${it.H}</small><br>${ioPlan(it, 120)}<br><b style="color:${it.ioSet && it.open ? '#0d47a1' : '#c62828'}">${esc(ioTxt(it))}</b></div>`).join('')}</div></section>` : '') + `<div class="kpi" style="margin:0 0 14px"><div class="big"><span class="hint">أعواد قطاع مطلوبة</span><b>${totBars}</b></div><div><span class="hint">ألواح زجاج</span><b>${glass.reduce((a, g) => a + g.qty, 0)}</b><span class="hint">${glass.reduce((a, g) => a + g.area * g.qty, 0).toFixed(1)} م²</span></div><div><span class="hint">نسبة الهدر</span><b>${prof.length ? Math.round(100 * (1 - prof.reduce((a, g) => a + g.used, 0) / prof.reduce((a, g) => a + g.bars.length * g.bar, 0))) : 0}%</b></div></div>
   ${prof.map(g => `<section class="card" style="margin-bottom:12px"><h2>${esc(g.code)} <span class="tag">${esc(g.name)}</span></h2>
     ${g.joints ? `<p style="margin:0 0 6px;background:#fff3e0;color:#8a3a00;border:1px solid #ffcc80;border-radius:6px;padding:5px 8px">⚠️ ${g.longN} قطعة أطول من العود (${g.bar} ملم): تنقص عود كامل + الباقي وتنوصل بـ <b>${g.joints} كونكتر وصل</b>.</p>` : ''}
     <p class="hint" style="margin:0 0 6px">${g.bars.length} عود × ${g.bar} ملم · هدر ${(g.waste * 100).toFixed(1)}% · ${g.reusable} بواقي قابلة للاستخدام (≥ ${g.minW} ملم) · سماكة القص ${g.kerf} ملم</p>
@@ -4888,7 +4954,7 @@ function bindActs() {
     if (a === 'jimp') { jsonMode = 'project'; return $('#fJson').click(); }
     if (a === 'logout') return USERS.logout();
     if (a === 'print') return doPrint();
-    if (['req', 'quote', 'shapes', 'contract', 'compare', 'letters', 'gApp', 'gReq'].includes(a)) { printView = a; return render(); }
+    if (['req', 'quote', 'shapes', 'contract', 'compare', 'letters', 'gApp', 'gReq', 'ioApp'].includes(a)) { printView = a; return render(); }
     if (a === 'lt_chg' || a === 'lt_wait') { printView = 'letters'; letterNew(a === 'lt_chg' ? 'chg' : 'wait'); return render(); }
     if (a === 'cut' || a === 'glass' || a === 'po') { storeView = a; if (a === 'po') { poView = 'table'; poOnly = ''; } return render(); }
     if (PO_GRP[a]) { storeView = 'po'; poView = 'sheets'; poOnly = PO_GRP[a]; poCol = ''; poRec = ''; return render(); }
@@ -5463,19 +5529,21 @@ function rebindRequest() {
   $('#rD').onchange = e => { P.discount = Math.max(0, Math.min(100, +e.target.value || 0)); save(); render(); };
 }
 function renderPrint() {
-  if (!can('prices') && !['shapes', 'letters', 'gApp', 'gReq'].includes(printView)) printView = 'shapes';
+  if (!can('prices') && !['shapes', 'letters', 'gApp', 'gReq', 'ioApp'].includes(printView)) printView = 'shapes';
   if (printView === 'contract' && !can('quote')) printView = 'shapes';
   if (printView === 'req') printView = 'quote'; // طلب تسعير is retired: the price tables live on the quotation now
   if (printView === 'shapes' && !can('printShapes') && can('prices') && can('quote')) printView = 'quote';
-  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الزجاج', [['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
+  $('#ribbon').innerHTML = simpleRibbon([['التقارير', (can('printShapes') ? [['shapes', 'الأشكال (بدون أسعار)']] : []).concat(can('prices') && can('quote') ? [['quote', 'عرض السعر'], ['compare', 'مقارنة أنظمة'], ['contract', 'العقد']] : [])], ['الاعتمادات', [['ioApp', 'التركيب واتجاه الفتح'], ['gApp', 'اعتماد الزجاج'], ['gReq', 'طلب الزجاج للمصنع']]], ['الكتب', [['lt_chg', 'كتاب إضافات وتعديلات'], ['lt_wait', 'كتاب القطع المتوقفة'], ['letters', 'كل الكتب']]], ['الطبع', [['print', 'طباعة / PDF']]]], printView);
+  if (['shapes', 'contract'].includes(printView) && P.items.length && ioMissing().length) { const m = ioMissing(); $('#main').innerHTML = `<section class="card" style="max-width:680px;margin:30px auto"><h2>⚠ قبل الطباعة: التركيب واتجاه الفتح</h2><p>هالمواد ما انحدد لها التركيب (داخل / خارج / بالوسط) والفتح (للداخل / للخارج): <b>${m.map(x => esc(inum(x))).join('، ')}</b>.</p><p class="hint">هالنقطة سبب أغلب الهالك — لازم تنحدد لكل باب وفولدنق وسحاب وفريم ليس قبل ما يطلع المخطط للعميل.</p><button class="gr" id="ioGo">حددها الحين</button></section>`; $('#ioGo').onclick = () => { printView = 'ioApp'; render(); }; return bindActs(); }
   if (salesLim(P) && salesDue(P) > 0.0005 && ['shapes', 'gApp'].includes(printView)) { $('#main').innerHTML = `<section class="card" style="max-width:640px;margin:30px auto;text-align:center"><h2>🔒 طباعة الأشكال مقفولة</h2><p>فيه إضافات على المشروع بقيمة <b>${kd(salesAddAmt(P))}</b> د.ك (حسب أسعار النظام)، والمدفوع منها <b>${kd(Math.min(salesPaid(P), salesAddAmt(P)))}</b> د.ك.</p><p>بعد موافقة العميل ودفع الباقي <b>${kd(salesDue(P))}</b> د.ك، سجّل الدفعة من «المشروع ← المدفوعات» وتنفتح الطباعة على طول.</p>${can('payments') ? '<button id="slPay" class="gr">💰 تسجيل دفعة</button>' : ''}</section>`; if ($('#slPay')) $('#slPay').onclick = () => payDialog(); return bindActs(); }
-  ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq })[printView]();
+  ({ shapes: renderShapes, req: renderRequest, quote: renderQuote, compare: renderCompare, contract: renderContract, letters: renderLetters, gApp: renderGlassApp, gReq: renderGlassReq, ioApp: renderIoApp })[printView]();
   bindActs();
 }
 function renderStore() {
   $('#ribbon').innerHTML = simpleRibbon([['المستودع', (can('store') ? [['cut', 'تحسين قطع البروفيل'], ['glass', 'قائمة الزجاج']] : [])]].concat(can('po') ? [['طلبات الشراء — كل طلب بروحه', [['poAl', 'الألمنيوم'], ['poAcc', 'الإكسسوارات KHF'], ['poAcc2', 'إكسسوارات أخرى (غير KHF)'], ['poGk', 'الربلات'], ['poGl', 'الزجاج'], ['poIn', 'الحشوات والبايبات'], ['poPt', 'الصبغ (البروفايلات + الشيت)'], ['po', 'جدول التعديل']]]] : []).concat([['الطبع', [['print', 'طباعة']]]]), storeView === 'po' && poView !== 'table' && poOnly ? PO_KEYS[poOnly] : storeView);
   if (!can('store') && can('po')) storeView = 'po';
   if (storeView === 'po') { if (can('po')) renderPO(); else storeView = 'cut'; }
+  if (storeView === 'po' && P && P.ioApp && ioChanged().length) $('#main').insertAdjacentHTML('afterbegin', ioBanner());
   if (storeView !== 'po') renderCut();
   if (storeView === 'glass') { const secs = [...document.querySelectorAll('#main section')]; const g = secs.find(s => s.querySelector('h2')?.textContent === 'الزجاج'); if (g) { document.querySelectorAll('#main > :not(section)').forEach(e => e.remove()); secs.forEach(s => { if (s !== g) s.remove(); }); } }
   bindActs();
