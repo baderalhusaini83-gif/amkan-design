@@ -2406,7 +2406,7 @@ function drawSky(it, opts = {}) {
   const lab = (x, y, t, rot, col) => `<text x="${x}" y="${y}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" ${rot ? `transform="rotate(-90 ${x} ${y})"` : ''} style="fill:${col || 'var(--dim)'};stroke:var(--cv);stroke-width:${fs * .4};paint-order:stroke;font-family:Arial,sans-serif">${t}</text>`;
   const hd = (a, b, y, t) => `<path d="M${a} ${y}H${b}M${a} ${y - fs * .4}v${fs * .8}M${b} ${y - fs * .4}v${fs * .8}" style="${dl}"/>` + lab((a + b) / 2, y, t);
   const vd = (a, b, x, t) => `<path d="M${x} ${a}V${b}M${x - fs * .4} ${a}h${fs * .8}M${x - fs * .4} ${b}h${fs * .8}" style="${dl}"/>` + lab(x, (a + b) / 2, t, 1);
-  let dims = '';
+  let dims = '', sideB = 0;
   if (big && !persp) {
     const bx = sk.type === 'dome' ? g.center[0] - L / 2 : 0, by = sk.type === 'dome' && !sk.wall ? g.center[1] - L / 2 : 0;
     dims += hd(bx, bx + L, by + Wd + U * .09, Math.round(L)) + vd(by, by + Wd, bx - U * .09, Math.round(Wd));
@@ -2415,10 +2415,32 @@ function drawSky(it, opts = {}) {
       dims += `<g class="skarr" style="cursor:pointer"><title>اتجاه الميلان (المية تنزل مع السهم) — اضغط عشان تلفه</title><circle cx="${ax}" cy="${ay}" r="${len * 1.35}" style="fill:rgba(224,123,0,.08);stroke:#e07b00;stroke-width:${lw};stroke-dasharray:${lw * 6} ${lw * 4}"/><path d="M${bx2} ${by2}L${ex} ${ey}M${ex - dv[0] * ah * 1.4 + px * ah} ${ey - dv[1] * ah * 1.4 + py * ah}L${ex} ${ey}L${ex - dv[0] * ah * 1.4 - px * ah} ${ey - dv[1] * ah * 1.4 - py * ah}" style="stroke:#e07b00;stroke-width:${lw * 4};fill:none"/></g>` + lab(ax, ay - len * 1.6, 'الميلان ↻', 0, '#e07b00'); }
     dims += lab(bx + L / 2, by + Wd + U * .17, (sk.type === 'flat' ? (sk.hHi != null && sk.hHi !== '' ? `الميلان من ${+sk.hHi} سم إلى ${+sk.hLo || 0} سم (${(g.slopeDeg || 0).toFixed(1)}°)` : `الميلان ${sk.slope}° — يرتفع ${Math.round(rise)} ملم`) : `الارتفاع ${Math.round(rise)} ملم`) + (sk.wall ? ' — ملاصق للحائط' : ''), 0, '#e07b00');
     if (sk.wall) dims += lab(bx + L / 2, -U * .025 - U * .05, 'الحائط', 0, '#8a6d3b');
+    if (sk.type === 'flat' && !opts.noSide) { // side section (مقطع جانبي): how the slope looks from the side — high end, low end, glass length, angle, water direction
+      const dir = g.dir || 'down', ax = dir === 'left' || dir === 'right', S = ax ? L : Wd, n = Math.max(1, +(ax ? sk.nx : sk.ny) || 1), lo = g.lo || 0, hi = lo + rise, hiL = dir === 'down' || dir === 'right';
+      const k = Math.min(25, Math.max(1, S * .22 / Math.max(hi, 1))), hD = hi * k; // the heights are drawn bigger than the real scale so the slope reads clearly (noted under the drawing)
+      const top = Wd + U * .34, base = top + hD + U * .16, z = t => hiL ? hi - (hi - lo) * t / S : lo + (hi - lo) * t / S, Y = t => base - z(t) * k, cm = v => +(v / 10).toFixed(1);
+      const gl = Math.round(Math.hypot(S, hi - lo)), th = Math.max(pw * .9, U / 160), cw = U / 70;
+      let o2 = lab(S / 2, top, 'مقطع جانبي — شكل الميلان من الجنب  ·  Side section', 0, '#2e3192');
+      o2 += `<rect x="${-U * .06}" y="${base}" width="${S + U * .12}" height="${U * .022}" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw}"/>`; // the slab / roof
+      if (sk.wall && !ax) { const wx = hiL ? -U * .06 : S; o2 += `<rect x="${wx}" y="${base - hD - U * .1}" width="${U * .06}" height="${hD + U * .1}" style="fill:url(#skw);stroke:#8a6d3b;stroke-width:${lw}"/>`; }
+      for (const t of [0, S]) if (z(t) > 1) o2 += `<rect x="${t === 0 ? 0 : S - cw}" y="${Y(t)}" width="${cw}" height="${z(t) * k}" style="fill:#d9d2c3;stroke:#8a6d3b;stroke-width:${lw}"/>`; // the curb (القاعدة) under each end
+      o2 += `<path d="M0 ${Y(0) - th * .9}L${S} ${Y(S) - th * .9}" style="stroke:#7fb3d5;stroke-width:${th * .7};stroke-linecap:round"/>`; // glass
+      o2 += `<path d="M0 ${Y(0)}L${S} ${Y(S)}" style="stroke:var(--edge);stroke-width:${th};stroke-linecap:round"/>`; // aluminium
+      for (let i = 0; i <= n; i++) { const t = S * i / n; o2 += `<rect x="${t - th * .9}" y="${Y(t) - th * .9}" width="${th * 1.8}" height="${th * 1.8}" style="fill:var(--edge)"/>`; } // the cross bars
+      { const a0 = hiL ? S * .38 : S * .62, a1 = hiL ? S * .62 : S * .38, off = U * .07, y0 = Y(a0) - off, y1 = Y(a1) - off, ah = U / 45, dx = a1 - a0, dy = y1 - y0, dl = Math.hypot(dx, dy), ux = dx / dl, uy = dy / dl;
+        o2 += `<path d="M${a0} ${y0}L${a1} ${y1}M${a1 - ux * ah * 1.4 - uy * ah * .7} ${y1 - uy * ah * 1.4 + ux * ah * .7}L${a1} ${y1}L${a1 - ux * ah * 1.4 + uy * ah * .7} ${y1 - uy * ah * 1.4 - ux * ah * .7}" style="stroke:#1f7fc4;stroke-width:${lw * 4};fill:none;stroke-linecap:round"/>` + lab((a0 + a1) / 2, Math.min(y0, y1) - U * .035, 'نزول المية', 0, '#1f7fc4'); }
+      const xh = hiL ? 0 : S, xl = hiL ? S : 0, sd = hiL ? -1 : 1, vx = (x, a, b, t, side) => { const X = x + side * U * .1; return `<path d="M${X} ${a}V${b}M${X - fs * .4} ${a}h${fs * .8}M${X - fs * .4} ${b}h${fs * .8}" style="${dl}"/>` + lab(X + side * fs * 1.9, (a + b) / 2, t, 0, '#e07b00'); };
+      o2 += vx(xh, Y(xh), base, cm(hi) + ' سم', sd) + lab(xh, Y(xh) - U * .05, 'الطرف العالي', 0, '#e07b00');
+      o2 += (lo > 1 ? vx(xl, Y(xl), base, cm(lo) + ' سم', -sd) : '') + lab(xl, base + U * .045, lo > 1 ? 'الطرف الواطي' : 'الطرف الواطي = صفر', 0, '#e07b00');
+      o2 += hd(0, S, base + U * .11, `${Math.round(S)} مم — المسافة الأفقية`);
+      o2 += lab(S / 2, base + U * .17, `طول الزجاج المايل ${gl} مم  ·  الميلان ${(g.slopeDeg || 0).toFixed(1)}°  ·  الفرق ${cm(hi - lo)} سم`, 0, '#e07b00');
+      if (k > 1.05) o2 += lab(S / 2, base + U * .22, 'الارتفاعات مكبّرة بالرسم للتوضيح — الأرقام هي الحقيقية', 0, 'var(--dim)');
+      dims += o2; sideB = top + hD + U * .44 - Wd - U * .22;
+    }
   }
   if (persp) dims += `<rect x="${(x0 + x1) / 2 - fs * 9.5}" y="${y1 + V * .3 - fs * .8}" width="${fs * 19}" height="${fs * 1.6}" rx="${fs * .3}" style="fill:#fff;fill-opacity:.85"/>` + lab((x0 + x1) / 2, y1 + V * .3, 'منظور من داخل الغرفة — تطالع لفوق من تحت السقف', 0, '#e07b00');
   else if (big) dims += lab((x0 + x1) / 2, y0 - (sk.wall ? U * .14 : U * .07), 'منظر من الخارج (من فوق)', 0, '#2e3192');
-  const pad = big ? (persp ? V * .3 : U * .2) : V * .03, pb = big ? (persp ? V * .4 : U * .22) : V * .03;
+  const pad = big ? (persp ? V * .3 : U * .2) : V * .03, pb = big ? (persp ? V * .4 : U * .22 + sideB) : V * .03;
   return `<svg viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + pad + pb}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="سكاي لايت"><defs><pattern id="skw" width="${U / 50}" height="${U / 50}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${U / 50}" height="${U / 50}" fill="#e9dcc3"/><path d="M0 0V${U / 50}" stroke="#b89b6a" stroke-width="${U / 300}"/></pattern></defs>${persp ? `<rect x="${x0 - V * 5}" y="${y0 - V * 5}" width="${V * 11}" height="${V * 11}" style="fill:#e9e6e0"/>` : ''}${o}${dims}</svg>`;
 }
 function foldDialog(it) {
