@@ -802,7 +802,7 @@ function boxSale(it, r) { if (!r.box) return; const b = boxSaleCfg(), m2 = (+it.
 const pipeFillRate = () => OVR().pipeFillRate != null && OVR().pipeFillRate !== '' ? +OVR().pipeFillRate : 100;
 // pipes standing in an aluminium door/window instead of glass: added at 100 KD per m² of the pane they fill
 function pipeFillSale(it, r) { if (!(r.pipeFillM2 > 0) || r.areaSale) return; const v = r.pipeFillM2 * pipeFillRate(); r.pipeFillSale = v; r.sale = { profile: r.sale.profile, glass: r.sale.glass, acc: r.sale.acc + v, total: r.sale.total + v }; }
-const meshRate = () => OVR().meshRate != null && OVR().meshRate !== '' ? +OVR().meshRate : 35;
+const meshRate = () => Math.max(35, OVR().meshRate != null && OVR().meshRate !== '' ? +OVR().meshRate || 0 : 35); // never under 35 KD / m²
 // fly screen (منخل): on the item's opening sashes — 35 KD per m² (window/door leaves at their size; a sliding cell gets one leaf: its area ÷ number of leaves)
 const meshM2 = r => (r.cells || []).reduce((a, c) => { const w = (c.r.x1 - c.r.x0) / 1e3, h = (c.r.y1 - c.r.y0) / 1e3; return a + (c.t === 'wing' ? w * h : c.t === 'slide' ? w * h / (+c.n || 2) : 0); }, 0);
 function meshSale(it, r) { if (!it.mesh) return; const m2 = meshM2(r), v = m2 * meshRate(); r.mesh = { m2, sale: v }; r.sale = Object.assign({}, r.sale, { acc: r.sale.acc + v, total: r.sale.total + v }); }
@@ -2550,7 +2550,8 @@ function foldDedDialog() {
 // ---------- pleated insect screen (منخل بليسيه) — Emre «Junior» system: F1 frame 18.5×35, F2 sash 19.8×50.3, 19 mm pleated mesh ----------
 // a stand-alone item: it.plise = { leaves: 1|2, mesh: 'grey'|'black', sp: 250|300 (cord spacing mm) }. Costs and the sale rate are set by the manager on «قواعد أسعار البيع».
 const PLISE_LIM = { 1: { w: [600, 1600], h: [1000, 3000] }, 2: { w: [1600, 3600], h: [1200, 3000] } };
-const PLISE_DEF = { kasa: 0, kanat: 0, mesh: 0, cord: 0, tape: 0, magnet: 0, set: 0, rate: 0, min: 0 };
+const MESH_MIN = 35; // company rule: a square metre of insect screen (منخل) never sells under 35 KD
+const PLISE_DEF = { kasa: 0, kanat: 0, mesh: 0, cord: 0, tape: 0, magnet: 0, set: 0, rate: MESH_MIN, min: 0 };
 const pliseCfg = () => Object.assign({}, PLISE_DEF, OVR().plise || {});
 const pliseWarn = it => { const p = it.plise || {}, l = PLISE_LIM[p.leaves === 2 ? 2 : 1], W = +it.W, H = +it.H, w = [];
   if (W < l.w[0] || W > l.w[1]) w.push(`العرض لازم بين ${l.w[0]} و ${l.w[1]} ملم ${p.leaves === 2 ? 'للدبل' : 'للدرفة الوحدة'}`);
@@ -2574,7 +2575,7 @@ function pliseCalc(it) {
   return { pieces: [], glass: [], acc, conn: [], cells: [], mull: [], warn, doorBottom: null, frameSides: [], rub: [], sil: 0, weight: 0, plise: { parts, lines, n },
     cost: { profile: 0, glass: 0, acc: Math.round(total * 1000) / 1000, total: Math.round(total * 1000) / 1000 } };
 }
-function pliseSale(it) { const c = pliseCfg(), m2 = (+it.W || 0) * (+it.H || 0) / 1e6, sv = saleOf('plise:sale'), rate = sv != null ? +sv : +c.rate;
+function pliseSale(it) { const c = pliseCfg(), m2 = (+it.W || 0) * (+it.H || 0) / 1e6, sv = saleOf('plise:sale'), rate = Math.max(MESH_MIN, sv != null ? +sv : +c.rate || 0);
   const t = Math.max(m2 * rate, +c.min || 0); return { profile: 0, glass: 0, acc: 0, total: Math.round(t * 1000) / 1000 }; }
 function drawPlise(it, opts = {}) {
   const p = it.plise || {}, n = p.leaves === 2 ? 2 : 1, W = +it.W || 1000, H = +it.H || 2000, big = !opts.mini, f = 35, s = 50, U = Math.max(W, H);
