@@ -822,7 +822,25 @@ const areaSmall = () => { const o = OVR().areaSmall || {}; return { m2: o.m2 != 
 function cornerAngle(it, r) { if (!it.cornerG || it.cornerSide !== 'A' || r._cang) return; r._cang = 1; const m = (+it.H || 0) / 1000, pr = lib.cwPrice ? +lib.cwPrice('cornerAng') || 0 : 0;
   (r.conn = r.conn || []).push({ name: 'زاوية 5×5 على زاوية الشباك من برا (بلون الألمنيوم)', code: 'H-4602', n: Math.round(m * 100) / 100, unit: 'م', price: pr, sk: 'cwp:cornerAng' });
   r.cost = Object.assign({}, r.cost, { acc: r.cost.acc + m * pr, total: r.cost.total + m * pr }); }
+// iWinDoor pricing (the default): the sale price is worked out exactly like iWinDoor's «طلب تسعير» — every material at its iWinDoor library price,
+// raised by the project's price table: aluminium (bars with the colour waste + corner joints + a charge per metre of aluminium) by the profile %,
+// glass (m²) by the glass %, hardware sets by the accessory %. Our own sale rules (door table, sale price list, KHF sets…) are not used then.
+// Sliding / curtain wall / folding / pipes / skylights / boxes keep their price per m².
+const priceMode = () => { const o = OVR(); return o === overrides ? (o.priceMode || 'iwin') : (o.priceMode || 'legacy'); }; // a signed contract keeps the way it was priced
+const iwMeter = () => OVR().iwMeter != null && OVR().iwMeter !== '' ? +OVR().iwMeter : 0.351; // KD cost per metre of aluminium (iWinDoor adds it on every bar, bead included)
+const iwCorner = () => { const pc = Object.values(L.pieces || {}).find(x => x.type === 'CornerJoin' && /^corner joint$/i.test(String(x.name || '').trim()) && !String(x.code || '').trim()); return pc ? +pc.price || 0 : 0.5; };
+function iwSale(it, r, oh) {
+  let pr = 0, m = 0, cj = 0, gl = 0, ac = 0;
+  for (const p of r.pieces || []) { if (!(+p.unit > 0)) { pr += +p.cost || 0; continue; } const mt = (+p.cost || 0) / +p.unit, pt = lib.part(p.prof, p.color || it.color), raw = pt ? ((L.parts || []).find(x => x.id === pt.id) || pt).price : p.unit; pr += mt * (+raw || 0); m += mt; }
+  for (const c of r.conn || []) { if (/^pc:/.test(c.sk || '')) cj += (+c.n || 0) * iwCorner(); else ac += (+c.n || 0) * (+c.price || 0); }
+  for (const g of r.glass || []) { const gg = (L.glasses || []).find(x => x.name === g.name), raw = gg && !gg._alias ? +gg.price : lib.glassPrice(g.name); gl += (+g.charged || +g.area || 0) * (+raw || 0); }
+  for (const a of r.acc || []) ac += (+a.n || 1) * (a.iw != null ? +a.iw : +a.price || 0);
+  const P2 = (pr + cj + m * iwMeter()) * (1 + (+oh.profile || 0) / 100), G2 = gl * (1 + (+oh.glass || 0) / 100), A2 = ac * (1 + (+oh.acc || 0) / 100);
+  r.iw = { meters: m, profile: pr, corners: cj, perMetre: m * iwMeter(), glass: gl, acc: ac };
+  return { profile: P2, glass: G2, acc: A2, total: P2 + G2 + A2 };
+}
 const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
+  if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r); }
   if (it.sky) { const sp = skyPrice(it.sky); r.skyP = sp; r.sale = { profile: 0, glass: 0, acc: 0, total: sp.total }; }
   return r; };
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
@@ -5706,7 +5724,7 @@ function renderRequest() {
   const oh = P.oh; const sale = by.profile * (1 + oh.profile / 100) + by.piece * (1 + oh.acc / 100) + by.glass * (1 + oh.glass / 100) + by.acc * (1 + oh.acc / 100);
   const disc = sale * (+P.discount || 0) / 100;
   $('#main').innerHTML = `<section class="card"><h2>طلب تسعير — ${esc(P.name || '')}</h2>
-    <div class="tools"><label style="margin:0">إطار زيادة السعر</label><select id="rOh">${L.overheads.map((o, i) => `<option value="${i}" ${o.profile === oh.profile && o.glass === oh.glass && o.acc === oh.acc ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}<option value="c">مخصص</option></select>
+    <div class="tools"><label style="margin:0">إطار زيادة السعر</label><select id="rOh">${L.overheads.map((o, i) => `<option value="${i}" ${o.profile === oh.profile && o.glass === oh.glass && o.acc === oh.acc ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}<option value="c">مخصص</option></select>${priceMode() === 'iwin' ? `<label style="margin:0" title="مثل iWinDoor: تكلفة تنضاف على كل متر ألمنيوم (مع الخرزة) قبل نسبة البروفيل">+ لكل متر ألمنيوم</label><input id="rMt" type="number" step="0.001" value="${iwMeter()}" style="width:70px">` : ''}
       <label style="margin:0">البروفيل %</label><input data-oh="profile" type="number" value="${oh.profile}" style="width:70px"><label style="margin:0">الإكسسوار %</label><input data-oh="acc" type="number" value="${oh.acc}" style="width:70px"><label style="margin:0">الزجاج %</label><input data-oh="glass" type="number" value="${oh.glass}" style="width:70px"></div>
     <div class="scroll"><table class="stack"><thead><tr><th>العنوان</th><th>المجموعة</th><th class="n">المقدار</th><th>الوحدة</th><th class="n">سعر الوحدة (KD)</th><th class="n">السعر الإجمالي (KD)</th></tr></thead><tbody>
     ${list.map(r => `<tr><td>${esc(r.k)}</td><td>${cat[r.c]}</td><td class="n">${r.q.toFixed(2)}</td><td>${r.unit}</td><td class="n"><input data-rk="${esc(r.k)}" type="number" step="0.01" value="${(Math.round(r.u * 1000) / 1000)}" style="width:90px;min-height:32px;padding:3px 6px"></td><td class="n">${kd(r.q * r.u)}</td></tr>`).join('')}
@@ -5719,12 +5737,23 @@ function rebindRequest() {
   if (!can('discount')) document.querySelectorAll('#rD').forEach(e => e.disabled = true);
   if (!isAdmin()) document.querySelectorAll('#rOh,[data-oh]').forEach(e => { e.disabled = true; e.title = 'جدول التسعير يغيره المدير بس'; });
   document.querySelectorAll('[data-rk]').forEach(e => e.onchange = () => { P.saved = P.saved || {}; const v = parseFloat(e.value); if (isNaN(v)) delete P.saved[e.dataset.rk]; else P.saved[e.dataset.rk] = v; save(); render(); });
-  $('#rOh').onchange = e => { if (!isAdmin()) return; if (e.target.value !== 'c') { const o = L.overheads[+e.target.value]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; save(); render(); } };
+  $('#rOh').onchange = e => { if (!isAdmin()) return; if (e.target.value !== 'c') { const o = L.overheads[+e.target.value]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; P.ohOk = Date.now(); save(); render(); } };
   document.querySelectorAll('[data-oh]').forEach(e => e.onchange = () => { if (!isAdmin()) return; P.oh = Object.assign({}, P.oh, { [e.dataset.oh]: +e.value || 0, name: 'مخصص' }); save(); render(); });
+  if ($('#rMt')) { if (!isAdmin()) $('#rMt').disabled = true; $('#rMt').onchange = e => { if (!isAdmin()) return; const v = +e.target.value; if (v >= 0) { overrides.iwMeter = v; store.set('amkan.over', overrides); render(); } }; }
   $('#rD').onchange = e => { P.discount = Math.max(0, Math.min(100, +e.target.value || 0)); save(); render(); };
+}
+// like iWinDoor's «طلب تسعير»: before a project's prices are shown or its quotation / contract is printed, its price table is picked once
+function ohGate() {
+  if (priceMode() !== 'iwin' || !P || P.ohOk || !canEditP(P) || !['quote', 'contract', 'compare'].includes(printView) || !can('prices')) return false;
+  const cur = Math.max(0, L.overheads.findIndex(o => o.name === (P.oh || {}).name)), want = printView;
+  winDlg('اختار جدول السعر', `<p class="hint" style="margin:0 0 8px">قبل لا يطلع السعر أو ينطبع عرض السعر، حدد جدول السعر لهالمشروع (مثل «طلب تسعير» في iWinDoor). السعر = كل مادة بسعرها × نسبة الجدول.</p>
+    <table class="stack"><thead><tr><th></th><th>الجدول</th><th>البروفيل</th><th>الزجاج</th><th>الإكسسوار</th></tr></thead><tbody>${L.overheads.map((o, i) => `<tr><td><input type="radio" name="ohG" value="${i}" ${i === cur ? 'checked' : ''}></td><td>${esc(o.name)}</td><td>${o.profile}%</td><td>${o.glass}%</td><td>${o.acc}%</td></tr>`).join('')}</tbody></table>`,
+    () => { const i = +((document.querySelector('[name=ohG]:checked') || {}).value || 0), o = L.overheads[i]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; P.ohOk = Date.now(); printView = want; save(); render(); });
+  return true;
 }
 function renderPrint() {
   if (!can('prices') && !['shapes', 'letters', 'gApp', 'gReq', 'ioApp', 'flHoles'].includes(printView)) printView = 'shapes';
+  if (ohGate()) { printView = 'shapes'; }
   if (printView === 'contract' && !can('quote')) printView = 'shapes';
   if (printView === 'req') printView = 'quote'; // طلب تسعير is retired: the price tables live on the quotation now
   if (printView === 'shapes' && !can('printShapes') && can('prices') && can('quote')) printView = 'quote';
@@ -5900,7 +5929,7 @@ function renderErp() {
 // ======================= قواعد أسعار البيع: every fixed sale rule on one page for the manager — with defaults, reset, and who changed what =======================
 // a signed contract keeps the rules of the day it was signed (contract.saleRules), so a price change here never moves a signed price
 const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise'];
-const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); return o; };
+const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); o.priceMode = overrides.priceMode || 'iwin'; if (overrides.iwMeter != null) o.iwMeter = overrides.iwMeter; return o; };
 const SR_SALE_X = [['x:x24', 'قفل باب ثلاثي (زيادة على سعر الباب)'], ['x:x9', 'مسكة عادية مع مفتاح'], ['x:x10', 'مسكة مربعة'], ['x:x11', 'مسكة مربعة مع مفتاح'], ['x:x7', 'دفاش خارجي'], ['x:x8', 'دفاش داخلي'], ['x:x22', 'دفاش مخفي'], ['x:x25', 'قفل مركزي — لكل درفة باب'], ['x:x27', 'مسكة مركزية — لكل درفة شباك'], ['x:x23', 'قفل لسان عادي'], ['glass:10mm سيكوريت مفرد', 'زجاج 10 ملم سيكوريت مفرد (د.ك / م²)']];
 function srRules() { /* [group, id, label, unit, default, read, write] */
   const ov = (k, sub) => { const o = overrides[k]; return sub == null ? o : o && o[sub]; };

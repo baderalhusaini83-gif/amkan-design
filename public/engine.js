@@ -135,8 +135,8 @@
         if (o != null) return o;
         return (glass[name] || {}).price || 0;
       },
-      accPrice(a, sashH) {
-        const g = k => { const o = overrides['acc:' + a.id + ':' + k]; return o != null ? o : a[k]; };
+      accPrice(a, sashH, raw) { // raw: the iWinDoor library price (no local price overrides)
+        const g = k => { const o = raw ? null : overrides['acc:' + a.id + ':' + k]; return o != null ? o : a[k]; };
         if (a.calc === 'ThreeHeightRange') {
           if (sashH <= +S.WindowShortMediumMargin) return g('short');
           if (sashH <= +S.WindowMediumLongMargin) return g('medium');
@@ -343,7 +343,7 @@
       if (RB) { const dr = /Door/.test(fn || ''); rub(RB.frame, 2 * (sw + sh), 'إطار'); rub(dr ? RB.sashD : RB.sashW, 2 * (sw + sh), 'ضلفة'); rub(RB.water, 2 * (sw + sh), 'ماء'); if (dr) rub(RB.floor, sw, 'تحت الباب'); }
       corners(p, 4);
       const a = lib.acc(fn, s);
-      if (a) out.acc.push({ name: a.name, n: 1, price: lib.accPrice(a, sh) });
+      if (a) out.acc.push({ name: a.name, n: 1, price: lib.accPrice(a, sh), iw: lib.accPrice(a, sh - 2 * Math.max(0, (s.sashTol || 0) - 7), true) }); // iw: iWinDoor set price, picked by the opening height
       const ph = p ? p.H2 : 0;
       let kh = 0;
       if (useKick) { kh = Math.max(0, (kickP.H2 || 0) - ph); add(kickP, sw - 2 * (ph + (p ? p.H1 || 0 : 0)), 1, '90/90', 'كعب باب'); }
@@ -432,7 +432,7 @@
               out.acc.push({ name, code, n: q, price: pr, fixed: 1, bxSlide: 1 });
           } else {
           const a = lib.acc('Sliding', s);
-          if (a && !(cfg && cfg[i] === 'F')) out.acc.push({ name: a.name, n: 1, price: lib.accPrice(a, sh) });
+          if (a && !(cfg && cfg[i] === 'F')) out.acc.push({ name: a.name, n: 1, price: lib.accPrice(a, sh), iw: lib.accPrice(a, sh, true) });
           }
           const ph = sp ? sp.H2 : 0;
           const gw = sw - 2 * ph + 2 * BITE - gTol, gh = sh - 2 * ph + 2 * BITE - gTol;
@@ -822,7 +822,7 @@
         const cw = (r.x1 - r.x0) - ded(r.L) - ded(r.R), ch = (r.y1 - r.y0) - ded(r.T) - ded(r.B);
         out.cells.push({ path, r, t: 'wing', fn: node.fn, side: node.side || 'R', lw: Math.round(cw), lh: Math.round(ch) });
         add(vent, cw, 2, '45/45', 'ضلفة فتحة'); add(vent, ch, 2, '45/45', 'ضلفة فتحة');
-        const a = node.fn === 'PushOut' ? null : lib.acc(node.fn === 'Door' ? 'Door' : node.fn); if (a) out.acc.push({ name: a.name, n: 1, price: lib.accPrice(a, ch) });
+        const a = node.fn === 'PushOut' ? null : lib.acc(node.fn === 'Door' ? 'Door' : node.fn); if (a) out.acc.push({ name: a.name, n: 1, price: lib.accPrice(a, ch), iw: lib.accPrice(a, ch, true) });
         if (node.fn === 'PushOut') { out.cells[out.cells.length - 1].pushout = true; const po = lib.overrides['pushAcc'] ?? 28.5;
           out.acc.push({ name: 'طقم مسكة وإكسسوار بوش أوت (STACK CURTAIN WALL HANDLE)', code: '116110', n: 1, price: +po || 0, fixed: true, sk: 'pushAcc' }); } // Amkan code 116110 = the whole push-out sash set
         const vh = vent ? vent.H2 : 60;
