@@ -874,8 +874,10 @@
     const seg = (pts, kind, role, o) => g.segs.push(Object.assign({ pts, kind, role }, o || {}));
     const wall = !!sk.wall, t = sk.type;
     if (t === 'flat') {
-      const L = +sk.L, W = +sk.W, a = (+sk.slope || 5) * Math.PI / 180, rise = W * Math.tan(a), nx = Math.max(1, +sk.nx || 1), ny = Math.max(1, +sk.ny || 1);
-      const z = y => rise * (1 - y / W), P = (x, y) => [x, y, z(y)];
+      // dir: which way the water runs (the arrow): down (default, high side at the wall y = 0), up, right (high at x = 0), left
+      const dir = sk.dir || 'down', alongX = dir === 'left' || dir === 'right', L = +sk.L, W = +sk.W, a = (+sk.slope || 5) * Math.PI / 180, rise = (alongX ? L : W) * Math.tan(a), nx = Math.max(1, +sk.nx || 1), ny = Math.max(1, +sk.ny || 1);
+      const z = (x, y) => dir === 'up' ? rise * y / W : dir === 'right' ? rise * (1 - x / L) : dir === 'left' ? rise * x / L : rise * (1 - y / W), P = (x, y) => [x, y, z(x, y)];
+      g.dir = dir;
       const N = sk.lshape ? (() => { const nw = Math.min(+sk.lshape.nw || 0, L - 200), nh = Math.min(+sk.lshape.nh || 0, W - 200), c = sk.lshape.corner || 'RB';
         const x0 = c[0] === 'R' ? L - nw : 0, y0 = c[1] === 'B' ? W - nh : 0; return { x0, x1: x0 + nw, y0, y1: y0 + nh }; })() : null;
       g.rise = rise; g.notch = N; g.L = L; g.W = W;
@@ -895,7 +897,7 @@
         for (let j = 0; j <= ys.length - 1; j++) {
           const on = j < ys.length - 1 && (cell(i - 1, j) || cell(i, j)) && !inner('v:' + i + ':' + j, cell(i - 1, j), cell(i, j));
           if (on && start == null) start = j;
-          if ((!on || j === ys.length - 1) && start != null) { const e2 = on ? j + 1 : j; seg([P(xs[i], ys[start]), P(xs[i], ys[e2])], 'mul', edge(start) ? 'رافتر طرفي' : 'رافتر (عمود)'); g.anchors += 2; start = null; }
+          if ((!on || j === ys.length - 1) && start != null) { const e2 = on ? j + 1 : j, onWall = wall && ((dir === 'right' && i === 0) || (dir === 'left' && i === xs.length - 1)); seg([P(xs[i], ys[start]), P(xs[i], ys[e2])], 'mul', onWall ? 'لوح على الحائط' : edge(start) ? 'رافتر طرفي' : 'رافتر (عمود)', onWall ? { wall: true } : undefined); if (onWall) g.flash += ys[e2] - ys[start]; g.anchors += 2; start = null; }
         }
         for (let j = 0; j < ys.length - 1; j++) if (cell(i - 1, j) && cell(i, j)) g.keys = (g.keys || []).concat([{ k: 'v:' + i + ':' + j, a: P(xs[i], ys[j]), b: P(xs[i], ys[j + 1]), off: del.has('v:' + i + ':' + j) }]);
       }
@@ -903,7 +905,7 @@
       for (let j = 0; j < ys.length; j++) for (let i = 0; i < xs.length - 1; i++) {
         const up = cell(i, j - 1), dn = cell(i, j); if (!up && !dn) continue;
         if (up && dn) { const k = 'h:' + i + ':' + j; g.keys = (g.keys || []).concat([{ k, a: P(xs[i], ys[j]), b: P(xs[i + 1], ys[j]), off: del.has(k) }]); if (del.has(k)) continue; }
-        const onWall = wall && j === 0;
+        const onWall = wall && ((dir === 'down' && j === 0) || (dir === 'up' && j === ys.length - 1));
         seg([P(xs[i], ys[j]), P(xs[i + 1], ys[j])], 'tr', onWall ? 'لوح على الحائط' : up && dn ? 'عرضي (ترانزوم)' : 'عرضي طرفي', { between: 1, wall: onWall });
         if (onWall) g.flash += xs[i + 1] - xs[i];
         g.joints += 2;
@@ -916,7 +918,7 @@
         if (t2 === 'v' && cell(I - 1, J) && cell(I, J)) join(id(I - 1, J), id(I, J)); if (t2 === 'h' && cell(I, J - 1) && cell(I, J)) join(id(I, J - 1), id(I, J)); }
       const grp = {}; for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) if (cell(i, j)) (grp[fnd(id(i, j))] = grp[fnd(id(i, j))] || []).push([i, j]);
       for (const cs of Object.values(grp)) { const i0 = Math.min(...cs.map(c => c[0])), i1 = Math.max(...cs.map(c => c[0])) + 1, j0 = Math.min(...cs.map(c => c[1])), j1 = Math.max(...cs.map(c => c[1])) + 1;
-        g.panes.push({ poly: [P(xs[i0], ys[j0]), P(xs[i1], ys[j0]), P(xs[i1], ys[j1]), P(xs[i0], ys[j1])], w: xs[i1] - xs[i0], h: D3(P(0, ys[j0]), P(0, ys[j1])), big: cs.length > 1, odd: cs.length !== (i1 - i0) * (j1 - j0) }); }
+        g.panes.push({ poly: [P(xs[i0], ys[j0]), P(xs[i1], ys[j0]), P(xs[i1], ys[j1]), P(xs[i0], ys[j1])], w: D3(P(xs[i0], ys[j0]), P(xs[i1], ys[j0])), h: D3(P(xs[i0], ys[j0]), P(xs[i0], ys[j1])), big: cs.length > 1, odd: cs.length !== (i1 - i0) * (j1 - j0) }); }
     } else if (t === 'pyr') {
       const L = +sk.L, W = +sk.W, Hh = +sk.rise || 800, n = Math.max(1, +sk.n || 1);
       const A = wall ? [L / 2, 0, Hh] : [L / 2, W / 2, Hh];
