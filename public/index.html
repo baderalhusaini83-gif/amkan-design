@@ -1757,6 +1757,7 @@ const FRD = '<rect x="6.5" y="1.5" width="11" height="21" fill="#e4f2fc" stroke=
 const BL = d => `<path d="${d}" fill="none" stroke="#2b2bd0" stroke-width="1.2"/>`;
 const GR = d => `<path d="${d}" fill="none" stroke="#7d8b98" stroke-width="1.6"/>`;
 const TI = {
+  poPt: '<rect x="3" y="9" width="18" height="4" fill="#cfd8dc" stroke="#607d8b"/><rect x="3" y="15" width="18" height="4" fill="#cfd8dc" stroke="#607d8b"/><path d="M14 2l6 6-3 3-6-6z" fill="#e53935"/><path d="M11 5l-3 3" stroke="#8e24aa" stroke-width="2"/>',
   note: '<path d="M4 3h12l4 4v14H4z" fill="#fff8c4" stroke="#c89a00"/><path d="M7 9h10M7 13h10M7 17h6" stroke="#8a6a00" stroke-width="1.4"/>',
   hAll: '<rect x="2" y="4" width="9" height="16" fill="#e8f6ff" stroke="#3a8fd0"/><rect x="13" y="4" width="9" height="16" fill="#bfe3fa" stroke="#3a8fd0"/><path d="M1 10h22" stroke="#18a018" stroke-width="2.4"/>',
   plan: '<rect x="2" y="3" width="20" height="18" fill="#fff" stroke="#555"/><path d="M2 11h9v10M11 3v5M15 11h7" fill="none" stroke="#555" stroke-width="1.6"/><rect x="14" y="2" width="5" height="2.4" fill="#3a8fd0"/><rect x="1" y="14" width="2.4" height="5" fill="#ff6a00"/>',
@@ -4067,6 +4068,10 @@ function poLines() {
   { const [code, name] = khfCfg().codes.sheet; for (const cn in sheetP) { let tot = 0; const why = [];
       for (const sz in sheetP[cn]) { const [L, W] = sz.split('x').map(Number), cnt = sheetP[cn][sz], s1 = sheetsFor(L, W, cnt); tot += s1; why.push(`${L}×${W} ×${cnt} = ${s1}`); }
       add('الحشوات والبايبات', 'khf|' + code + '|' + cn, { code, name: name + ` (لوح 1250×2500 — كل قطعة بمقاسها: ${why.join(' · ')})`, col: cn, unit: 'PSC', q0: tot, price: khfPrice(code), grp: 'حشوات', khf: 1 }); } }
+  // paint shop order: every profile bar and every aluminium sheet of the project, per colour (copies — the aluminium and infill orders stay as they are)
+  { const T = {}; for (const l of Object.values(sup['الألمنيوم'] || {})) if (!/steel|ASI-INR|حديد/i.test(l.code + ' ' + l.name)) T['pt|' + l.key] = Object.assign({}, l, { key: 'pt|' + l.key, price: 0 });
+    for (const l of Object.values(sup['الحشوات والبايبات'] || {})) if (l.col && (l.khf || /شيت|sheet|ألواح|لوح ألمنيوم/i.test(l.code + ' ' + l.name))) T['pt|' + l.key] = Object.assign({}, l, { key: 'pt|' + l.key, price: 0 });
+    if (Object.keys(T).length) sup['الصبغ'] = T; }
   // KHF hardware (its price list) stays in «الإكسسوارات»; every other coded part (corners 401, closers, central lock 4221, SRT, sliding and folding parts…) is a separate order
   if (sup['الإكسسوارات']) { const A2 = sup['الإكسسوارات'], O = {}; for (const k in A2) if (!(/^khf\|/.test(k) || String(A2[k].code).trim() in KHF_PRICES)) { O[k] = A2[k]; delete A2[k]; } if (Object.keys(O).length) { const ord = {}; for (const k in sup) { ord[k] = sup[k]; if (k === 'الإكسسوارات') ord['إكسسوارات أخرى'] = O; } if (!ord['إكسسوارات أخرى']) ord['إكسسوارات أخرى'] = O; for (const k in sup) delete sup[k]; Object.assign(sup, ord); } }
   return Object.entries(sup).map(([s2, S]) => ({ sup: s2, lines: Object.values(S).filter(l => !X[l.key] && (l.q > 0 || Q[l.key] > 0)).map(l => { l.q = /^(rb|sil)\|/.test(l.key) ? Math.ceil(l.q - 1e-9) : Math.round(l.q * 100) / 100; l.qq = Q[l.key] != null ? +Q[l.key] : l.q; l.tot = l.qq * l.price;
@@ -4074,10 +4079,10 @@ function poLines() {
     .filter(x => x.lines.length).sort((a, b) => (a.sup === 'الألمنيوم' ? 0 : 1) - (b.sup === 'الألمنيوم' ? 0 : 1) || a.sup.localeCompare(b.sup, 'ar'));
 }
 let poView = 'table', poSup = '', poMode = 'erp', poOnly = '', poCol = '', poRec = '';
-const PO_GRP = { poAl: 'الألمنيوم', poAcc: 'الإكسسوارات', poAcc2: 'إكسسوارات أخرى', poGk: 'الربلات', poGl: 'الزجاج', poIn: 'الحشوات والبايبات' }, PO_KEYS = Object.fromEntries(Object.entries(PO_GRP).map(([k, v]) => [v, k]));
+const PO_GRP = { poAl: 'الألمنيوم', poAcc: 'الإكسسوارات', poAcc2: 'إكسسوارات أخرى', poGk: 'الربلات', poGl: 'الزجاج', poIn: 'الحشوات والبايبات', poPt: 'الصبغ' }, PO_KEYS = Object.fromEntries(Object.entries(PO_GRP).map(([k, v]) => [v, k]));
 // supplier companies per group (saved for every project in overrides.vendors); P.po.v = { group: company chosen for this order }
 const STORE_V = 'المخزن الداخلي';
-const VENDORS_DEF = { 'الألمنيوم': ['شركة الصفوة', 'شركة الماسة', 'شركة المغيرات'], 'الإكسسوارات': ['KHF'], 'إكسسوارات أخرى': [], 'الربلات': [STORE_V, 'المتحدة لإنتاج الربل'], 'الزجاج': [], 'الحشوات والبايبات': [] };
+const VENDORS_DEF = { 'الألمنيوم': ['شركة الصفوة', 'شركة الماسة', 'شركة المغيرات'], 'الإكسسوارات': ['KHF'], 'إكسسوارات أخرى': [], 'الربلات': [STORE_V, 'المتحدة لإنتاج الربل'], 'الزجاج': [], 'الحشوات والبايبات': [], 'الصبغ': ['شركة الصبغ'] };
 const vendors = g => { const o = overrides.vendors || VENDORS_DEF; return (o[g] || VENDORS_DEF[g] || []).slice(); };
 const poVendor = g => ((P.po || {}).v || {})[g] || '';
 function vendorsDialog(g) {
@@ -4145,7 +4150,7 @@ function renderPO() {
   let colPick = '';
   if (poOnly) {
     list = list.filter(s2 => s2.sup === poOnly);
-    if (!REC && poOnly === 'الألمنيوم' && list[0]) { const cols = [...new Set(list[0].lines.map(l => l.col || ''))]; if (!cols.includes(poCol)) poCol = cols[0] || '';
+    if (!REC && (poOnly === 'الألمنيوم' || poOnly === 'الصبغ') && list[0]) { const cols = [...new Set(list[0].lines.map(l => l.col || ''))]; if (!cols.includes(poCol)) poCol = cols[0] || '';
       if (cols.length > 1) colPick = `<label style="margin:0">اللون</label><select id="poCol">${cols.map(c => `<option ${c === poCol ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><span class="hint">(كل لون طلب بروحه)</span>`;
       list = [{ sup: list[0].sup, lines: list[0].lines.filter(l => (l.col || '') === poCol) }]; }
   }
@@ -4158,15 +4163,15 @@ function renderPO() {
   if (poMode === 'erp' || poMode === 'sup') { const np = poMode === 'sup'; // same layout (للمورد = the same sheet without any price column) as the company's "Internal Purchase order" (English, product codes)
     const now = new Date(), d2 = x => String(x).padStart(2, '0'), stamp = `${d2(now.getDate())}/${d2(now.getMonth() + 1)}/${now.getFullYear()} ${d2(now.getHours())}:${d2(now.getMinutes())}`, n3 = v => (+v || 0).toFixed(3), cost = can('poCost');
     const ref = tag => `${(P.nameEn || P.client || P.name || '').toUpperCase()} ${P.fileNo || ''} [${tag}]`;
-    const parts = []; list.forEach(s2 => { if (s2.sup === 'الألمنيوم') { const by = {}; s2.lines.forEach(l => (by[l.col || ''] = by[l.col || ''] || []).push(l)); Object.entries(by).forEach(([c, ls]) => parts.push({ sup: s2.sup, lines: ls, tag: colTag(c) })); } else parts.push({ sup: s2.sup, lines: s2.lines, tag: 'MF' }); });
-    const GEN = { 'الإكسسوارات': 'ACCESSORIES', 'إكسسوارات أخرى': 'OTHER ACCESSORIES', 'الألمنيوم': 'ALUMINIUM', 'الربلات': 'GASKETS', 'الزجاج': 'GLASS', 'الحشوات والبايبات': 'INFILL / PIPES' };
-    body = parts.map((s2, si) => { const mg = {}; s2.lines.filter(l => l.buy > 0).forEach(l => { const k2 = l.code + '|' + (s2.sup === 'الألمنيوم' ? '' : l.name); if (mg[k2]) { mg[k2].buy += l.buy; mg[k2].buyTot += l.buyTot; } else mg[k2] = Object.assign({}, l); }); // same code in one order = one line
+    const parts = []; list.forEach(s2 => { if (s2.sup === 'الألمنيوم' || s2.sup === 'الصبغ') { const by = {}; s2.lines.forEach(l => (by[l.col || ''] = by[l.col || ''] || []).push(l)); Object.entries(by).forEach(([c, ls]) => parts.push({ sup: s2.sup, lines: ls, tag: colTag(c) })); } else parts.push({ sup: s2.sup, lines: s2.lines, tag: 'MF' }); });
+    const GEN = { 'الإكسسوارات': 'ACCESSORIES', 'إكسسوارات أخرى': 'OTHER ACCESSORIES', 'الألمنيوم': 'ALUMINIUM', 'الربلات': 'GASKETS', 'الزجاج': 'GLASS', 'الحشوات والبايبات': 'INFILL / PIPES', 'الصبغ': 'PAINTING — PROFILES + SHEETS' };
+    body = parts.map((s2, si) => { const mg = {}; s2.lines.filter(l => l.buy > 0).forEach(l => { const k2 = l.code + '|' + (s2.sup === 'الألمنيوم' || s2.sup === 'الصبغ' && !/^pt\|(khf|m2|in)\|/.test(l.key) ? '' : l.name); if (mg[k2]) { mg[k2].buy += l.buy; mg[k2].buyTot += l.buyTot; } else mg[k2] = Object.assign({}, l); }); // same code in one order = one line
       const lines = Object.values(mg).sort((a, b) => (b.khf ? 1 : 0) - (a.khf ? 1 : 0)); if (!lines.length) return ''; const tot = cost ? lines.reduce((a, l) => a + l.buyTot, 0) : 0;
       return `<div class="sheet po erp" dir="ltr"><div class="erp-h"><img src="logo.jpg" alt="AMKAN"><b>AMKAN INTERNATIONAL COMPANY<br>FOR ALUMIUNM WORKS</b></div><h2>${np ? 'Purchase Order' : 'Internal Purchase order'}</h2>
       <table class="erp-i"><tr><th>Branch</th><td>Main Branch</td><th>Invoice no.</th><td>${REC ? esc(REC.no) + (si ? '/' + (si + 1) : '') : 'DRAFT'}</td></tr><tr><th>Date</th><td>${d2(now.getDate())}-${d2(now.getMonth() + 1)}-${now.getFullYear()}</td><th>Vendor</th><td>${esc(poVendor(s2.sup) === STORE_V ? 'STORE' : poVendor(s2.sup))}</td></tr>
         <tr><th>Sales Man</th><td>${esc(P.ownerName || '')}</td><th>Payment</th><td></td></tr><tr><th>Approved By</th><td>${REC && REC.ap ? esc(REC.ap.by) : ''}</td><th>Approval Status</th><td>${REC ? (REC.kind === 'first' ? 'ISSUED' : REC.st === 'ok' ? 'APPROVED' : REC.st === 'pend' ? 'PENDING' : 'REJECTED') : 'NOT ISSUED'}</td></tr><tr><th>Reference No</th><td>${esc(ref(s2.tag))}</td><th>Status</th><td>${GEN[s2.sup] || esc(s2.sup)}</td></tr></table>
       <table class="erp-t"><thead><tr><th>Product #</th><th>Product Name</th><th>Unit</th><th>Package</th><th>QTY</th>${np ? '' : '<th>Price</th><th>Discount</th><th>Total</th>'}</tr></thead><tbody>
-      ${lines.map(l => `<tr><td class="c">${esc(l.code)}</td><td>${esc(l.khf ? l.name : s2.sup === 'الألمنيوم' ? erpName(l) : [l.name || l.code, l.col].filter(Boolean).join(' — '))}</td><td class="c">${/^(PSC|PCS)$/.test(l.unit) ? l.unit : /متر/.test(l.unit || '') ? 'MTR' : 'PSC'}</td><td class="r">1.000</td><td class="r">${n3(l.buy)}</td>${np ? '' : `<td class="r">${cost ? n3(l.price) : '0.000'}</td><td class="r">0.000</td><td class="r">${cost ? n3(l.buyTot) : '0.000'}</td>`}</tr>`).join('')}</tbody></table>
+      ${lines.map(l => `<tr><td class="c">${esc(l.code)}</td><td>${esc(l.khf ? l.name : s2.sup === 'الألمنيوم' || s2.sup === 'الصبغ' && /^pt\|(pr|ang)\|/.test(l.key) ? erpName(l) : [l.name || l.code, l.col].filter(Boolean).join(' — '))}</td><td class="c">${/^(PSC|PCS)$/.test(l.unit) ? l.unit : /متر/.test(l.unit || '') ? 'MTR' : 'PSC'}</td><td class="r">1.000</td><td class="r">${n3(l.buy)}</td>${np ? '' : `<td class="r">${cost ? n3(l.price) : '0.000'}</td><td class="r">0.000</td><td class="r">${cost ? n3(l.buyTot) : '0.000'}</td>`}</tr>`).join('')}</tbody></table>
       ${REC && REC.kind !== 'first' ? `<div class="erp-re">${REC.kind === 're' ? 'RE-ORDER (إعادة طلب)' : 'ADDITIONAL ORDER (طلب إضافي)'} — ${esc(REC.rtype || '')}: ${esc(REC.reason || '')}${REC.ap ? ` — approved by ${esc(REC.ap.by)}` : ''}</div>` : ''}
       ${np ? '' : `<table class="erp-s"><tr><th></th><th>Total - KD</th></tr><tr><th>Total</th><td>${n3(tot)}</td></tr><tr><th>Disc %</th><td>0.000</td></tr><tr><th>Discount</th><td>0.000</td></tr><tr><th>Net</th><td>${n3(tot)}</td></tr></table>`}
       <div class="erp-f"><b>92246008 - 98085544</b><b>Amghara Industrial Block 4 - Bulding 213 - Factory PACI Unit NO 19676086</b><div><span>Date ${stamp}</span><span>Page 1 Of 1</span><span>${REC ? `Issued By ${esc(REC.by)} ${issWhen(REC.t)} · ` : ''}Printed By ${esc(ME ? (ME.name || ME.username) : '')}</span></div></div></div>`; }).join('') || '<p class="hint">ما في شي للشراء.</p>';
@@ -4211,7 +4216,7 @@ function renderPO() {
       .sheet.po{background:#fff;padding:5% 6% 6%;min-height:0;position:relative}.sheet.po.draft::after{content:'مسودة — غير صادر · DRAFT';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 64px Arial,sans-serif;color:rgba(192,57,43,.18);transform:rotate(-30deg);pointer-events:none;white-space:nowrap}.erp-re{border:2px solid #c0392b;color:#c0392b;font-weight:700;padding:5px 8px;margin-top:6px}.po-hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #2e3192;padding-bottom:8px;margin-bottom:14px}.po-hd img{height:46px}@media print{.sheet.po{height:auto;min-height:0}}</style>`;
   document.querySelectorAll('[data-pm]').forEach(e => e.onclick = () => { poMode = e.dataset.pm; render(); }); $('#poKhf2').onclick = khfDialog;
   if ($('#poCol')) $('#poCol').onchange = e => { poCol = e.target.value; render(); };
-  if ($('#isGo')) $('#isGo').onclick = () => issueDialog(poOnly, poOnly === 'الألمنيوم' ? poCol : '', list[0].lines.filter(l => l.buy > 0).map(l => Object.assign({}, l, { q: l.buy })));
+  if ($('#isGo')) $('#isGo').onclick = () => issueDialog(poOnly, poOnly === 'الألمنيوم' || poOnly === 'الصبغ' ? poCol : '', list[0].lines.filter(l => l.buy > 0).map(l => Object.assign({}, l, { q: l.buy })));
   if ($('#isRe')) $('#isRe').onclick = () => reorderDialog(poOnly);
   if ($('#isBack')) $('#isBack').onclick = () => { poRec = ''; render(); };
   if ($('#isYes')) $('#isYes').onclick = () => issDecide(REC, true); if ($('#isNo')) $('#isNo').onclick = () => issDecide(REC, false);
@@ -5187,7 +5192,7 @@ function renderPrint() {
   bindActs();
 }
 function renderStore() {
-  $('#ribbon').innerHTML = simpleRibbon([['المستودع', (can('store') ? [['cut', 'تحسين قطع البروفيل'], ['glass', 'قائمة الزجاج']] : [])]].concat(can('po') ? [['طلبات الشراء — كل طلب بروحه', [['poAl', 'الألمنيوم'], ['poAcc', 'الإكسسوارات KHF'], ['poAcc2', 'إكسسوارات أخرى (غير KHF)'], ['poGk', 'الربلات'], ['poGl', 'الزجاج'], ['poIn', 'الحشوات والبايبات'], ['po', 'جدول التعديل']]]] : []).concat([['الطبع', [['print', 'طباعة']]]]), storeView === 'po' && poView !== 'table' && poOnly ? PO_KEYS[poOnly] : storeView);
+  $('#ribbon').innerHTML = simpleRibbon([['المستودع', (can('store') ? [['cut', 'تحسين قطع البروفيل'], ['glass', 'قائمة الزجاج']] : [])]].concat(can('po') ? [['طلبات الشراء — كل طلب بروحه', [['poAl', 'الألمنيوم'], ['poAcc', 'الإكسسوارات KHF'], ['poAcc2', 'إكسسوارات أخرى (غير KHF)'], ['poGk', 'الربلات'], ['poGl', 'الزجاج'], ['poIn', 'الحشوات والبايبات'], ['poPt', 'الصبغ (البروفايلات + الشيت)'], ['po', 'جدول التعديل']]]] : []).concat([['الطبع', [['print', 'طباعة']]]]), storeView === 'po' && poView !== 'table' && poOnly ? PO_KEYS[poOnly] : storeView);
   if (!can('store') && can('po')) storeView = 'po';
   if (storeView === 'po') { if (can('po')) renderPO(); else storeView = 'cut'; }
   if (storeView !== 'po') renderCut();
