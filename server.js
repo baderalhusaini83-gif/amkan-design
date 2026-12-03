@@ -30,7 +30,7 @@ const ROLE_P = {
   admin: ALL_P,
   design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, convert: 1, printShapes: 1, store: 1 },
   sales: { newProject: 1, setStatus: 1, history: 1, attach: 1, design: 1, convert: 1, printShapes: 1, prices: 1, quote: 1, discount: 1, payments: 1, importExport: 1 },
-  store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, prices: 1, cost: 1 },
+  store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, cost: 1 }, // purchasing: purchase costs only, no sale prices
   tech: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1 }, // technicians, execution, maintenance: drawings and cutting lists, no money
   acct: { seeAll: 1, history: 1, prices: 1, quote: 1, payments: 1 }, // accounting: prices and payments, no drawing
   viewer: { seeAll: 1, history: 1, printShapes: 1 } // read only

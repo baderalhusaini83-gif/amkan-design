@@ -568,7 +568,7 @@ const ROLE_P = {
   admin: ALL_P,
   design: { newProject: 1, seeAll: 1, setStatus: 1, finalDesign: 1, fileNo: 1, history: 1, attach: 1, design: 1, editAll: 1, convert: 1, printShapes: 1, store: 1 },
   sales: { newProject: 1, setStatus: 1, history: 1, attach: 1, design: 1, convert: 1, printShapes: 1, prices: 1, quote: 1, discount: 1, payments: 1, importExport: 1 },
-  store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, prices: 1, cost: 1 },
+  store: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1, po: 1, poCost: 1, vendors: 1, cost: 1 }, // purchasing: purchase costs only — no sale prices, contract value or discount
   tech: { seeAll: 1, history: 1, attach: 1, printShapes: 1, store: 1 }, // technicians, execution, maintenance: drawings and cutting lists, no money
   acct: { seeAll: 1, history: 1, prices: 1, quote: 1, payments: 1 }, // accounting: prices and payments, no drawing
   viewer: { seeAll: 1, history: 1, printShapes: 1 } // read only
@@ -4476,7 +4476,7 @@ function itemCat(it) {
 function catRows(withSizes) {
   const g = {};
   for (const it of activeItems()) {
-    const c = itemCat(it), r = g[c] = g[c] || { n: 0, sys: new Set(), sz: {}, col: new Set(), gl: new Set() }; r.n += +it.qty || 1; if (c !== 'sky') r.sys.add((lib.sys[it.sys] || {}).name || ''); r.col.add(shadeName(it.shade) || 'فضي'); if (it.glass && !/^(-|None Glass|Other)$/.test(it.glass)) r.gl.add(it.glass);
+    const c = itemCat(it), r = g[c] = g[c] || { n: 0, sys: new Set(), sz: {}, col: new Set(), gl: new Set() }; r.n += it.cornerG && it.cornerSide === 'B' ? 0 : +it.qty || 1; if (c !== 'sky') r.sys.add((lib.sys[it.sys] || {}).name || ''); r.col.add(shadeName(it.shade) || 'فضي'); if (it.glass && !/^(-|None Glass|Other)$/.test(it.glass)) r.gl.add(it.glass);
     const sk = it.sky, k = sk ? `${(SKY_T.find(x => x[0] === (sk.poly ? 'poly' : sk.type)) || [, ''])[1]}|${sk.L} × ${sk.W}` : `${it.W} × ${it.H}`; r.sz[k] = (r.sz[k] || 0) + (+it.qty || 1);
   }
   return ITEM_CATS.filter(([c]) => g[c]).map(([c, name, unit]) => ({ c, name, unit, n: g[c].n, sys: [...g[c].sys].filter(Boolean).join('، '), col: [...g[c].col].join('، '), gl: [...g[c].gl].join('، '),
@@ -5867,7 +5867,7 @@ function draftData() {
     const tt = (r.acc || []).filter(a => /Tilt\s*&\s*Turn|TiltTurn/i.test(a.name || '')); if (tt.length) { const v = tt.reduce((t, a) => t + (+a.n || 1) * (a.iw != null ? +a.iw : +a.price || 0), 0) * (1 + (+oh.acc || 0) / 100); const o = xs.dbl = xs.dbl || { name: 'دبل أكشن (طقم القلاب والفتح)', n: 0, total: 0 }; o.n += tt.reduce((t, a) => t + (+a.n || 1), 0) * q; o.total += v * q; extra += v; }
     for (const ln of (r.conn || []).filter(x => x.sk === 'cwp:fillLouver')) { const v = (+ln.n || 0) * (+r.dummyRate || 0); lv.m2 += (+ln.n || 0) * q; lv.total += v * q; lv.n += q; extra += v; }
     if (c === 'sky') { const sp = r.skyP || skyPrice(it.sky); sky.push({ it, q, type: (SKY_T.find(x => x[0] === (it.sky.poly ? 'poly' : it.sky.type)) || [, ''])[1], m2: sp.area, rate: sp.rate, total: u, low: sp.low }); }
-    const o = cats[c] = cats[c] || { n: 0, m2: 0, total: 0, leaves: 0 }; o.n += q; o.m2 += (c === 'sky' ? (r.skyP || {}).area || m2 : m2) * q; o.total += (u - extra) * q;
+    const o = cats[c] = cats[c] || { n: 0, m2: 0, total: 0, leaves: 0 }; o.n += it.cornerG && it.cornerSide === 'B' ? 0 : q; /* an L corner window is one window (its 2 faces) */ o.m2 += (c === 'sky' ? (r.skyP || {}).area || m2 : m2) * q; o.total += (u - extra) * q;
     o.leaves += (c === 'fold' ? +((it.tree || {}).n) || 0 : (r.cells || []).reduce((t, x) => t + (x.t === 'wing' && !x.passive ? 1 : x.t === 'slide' ? (+x.n || 2) : 0), 0)) * q; // a sliding cell holds n leaves
   }
   return { cats, xs, sky, lv, sub };
