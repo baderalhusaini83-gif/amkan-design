@@ -5599,14 +5599,25 @@ async function djAutoLink() { // a printed quotation must reach the sales system
     amkToast((r.dj.auto === 'made' ? '✓ انضاف العميل «' : '✓ انربط بالعميل «') + (r.dj.customer || '') + '» بنظام المبيعات — عرض السعر يوصل قائمة عروض الأسعار هناك', 'ok'); }
   catch (e) { amkToast('عرض السعر ما وصل نظام المبيعات: ' + (e.message || 'خطأ') + ' — اربط العميل من نافذة المشروع'); } finally { djAutoBusy = false; } }
 // «print the contract → make it a contract»: the same rules as the project window, without opening it (it opens only when something is missing)
+// the customer's data a contract needs (it goes to the sales system and onto the printed contract): full name, a real Kuwaiti civil ID, where he lives
+const kwCivil = v => { v = pinNorm(v || '').replace(/\s/g, ''); if (!/^[123]\d{11}$/.test(v)) return false; const m = +v.slice(3, 5), d = +v.slice(5, 7); if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const w = [2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]; let s = 0; for (let i = 0; i < 11; i++) s += +v[i] * w[i]; return 11 - s % 11 === +v[11]; };
+const nameParts = v => String(v || '').trim().replace(/\s+/g, ' ').replace(/(^|\s)(عبد|أبو|ابو|بو)\s+(?=\S)/g, '$1$2_').split(' ').filter(Boolean); /* «عبد الله» = one name */
+const fullNameOk = v => { const s = String(v || '').trim(); return /^[\u0621-\u064Aa-zA-Z\s'.\-]+$/.test(s) && nameParts(s).length >= 3 && nameParts(s).every(w => w.replace(/[_'.\-]/g, '').length >= 2); };
+const addrFull = (p, pre) => ['Area', 'Block', 'Street', 'House'].every(k => String(p[pre + k] || '').trim() && !/^[0\s\-]+$/.test(String(p[pre + k]).trim()));
+const contractNeeds = p => { const out = [];
+  if (!fullNameOk(p.client)) out.push('اسم العميل الثلاثي (حروف بس، ثلاث أسماء على الأقل)');
+  if (!String(p.civil || '').trim()) out.push('الرقم المدني'); else if (!kwCivil(p.civil)) out.push('الرقم المدني صحيح (12 رقم — الرقم المكتوب غلط)');
+  if (p.homeSame !== true && p.homeSame !== false) out.push('عنوان السكن (نفس عنوان المشروع أو عنوان ثاني)');
+  else if (p.homeSame === true ? !addrFull(p, 'addr') : !addrFull(p, 'home')) out.push(p.homeSame === true ? 'عنوان المشروع كامل (المنطقة، القطعة، الشارع، المنزل) — لأنه نفس عنوان السكن' : 'عنوان السكن كامل (المنطقة، القطعة، الشارع، المنزل)');
+  return out; };
 function quickContract(o = {}) {
   const toDlg = msg => { amkToast(msg); projectDialog(false); setTimeout(() => { const s2 = $('#dlg [data-pf="status"]'); if (s2) { s2.value = 'عقد'; s2.dispatchEvent(new Event('change', { bubbles: true })); } }, 120); };
   if (!(P.items || []).length || (can('prices') && !(quoteCalc().net > 0))) return amkToast('ارسم المواد أول — ما يصير عقد والمخطط فاضي أو قيمته صفر');
   if (ioMissing().length) return amkToast('قبل العقد: حدد التركيب واتجاه الفتح للمواد ' + ioMissing().map(x => x.num || (P.items.indexOf(x) + 1)).join('، '));
-  if (String(P.client || '').trim().split(/\s+/).length < 3) return toDlg('قبل العقد: اكتب اسم العميل الثلاثي واضغط «حفظ»');
-  if (P.homeSame === false && ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].some(k => !String(P[k] || '').trim())) return toDlg('قبل العقد: كمّل عنوان السكن واضغط «حفظ»');
+  { const need = contractNeeds(P); if (need.length) return toDlg('قبل العقد لازم: ' + need.join(' · ') + ' — كمّلها واضغط «حفظ»'); }
   if (NEED_FILE.includes('عقد') && !P.fileNo) return toDlg('قبل العقد: اكتب رقم ملف العميل واضغط «حفظ»');
-  P.status = 'عقد'; P.stT = P.stT || {}; P.stT['عقد'] = Date.now(); if (P.homeSame !== false) { P.homeSame = true; P.homeAddr = P.address || ''; }
+  P.status = 'عقد'; P.stT = P.stT || {}; P.stT['عقد'] = Date.now(); if (P.homeSame === true) P.homeAddr = P.address || '';
   if (!P.contract) P.contract = { t: Date.now(), by: ME ? (ME.name || ME.username) : '', saleRules: ruleSnap(), net: quoteCalc().net, items: JSON.stringify(P.items || []), money: JSON.stringify(moneyOf(P)) };
   save(); render(); amkToast('✓ صار المشروع «عقد»' + (SRV.on && SRV.ssoUser ? ' — يوصل نظام المبيعات' : ''), 'ok');
   if (!o.noPrint) setTimeout(() => doPrint({ only: 1 }), 600); }
@@ -5758,6 +5769,13 @@ function projectDialog(isNew) {
         try { const r = await api('GET', 'paci?n=' + encodeURIComponent(num(F('paci'))) + '&id=' + encodeURIComponent(p.id) + '&c=' + encodeURIComponent(((djPick || p.dj || {}).customer_id) || '') + '&m=' + encodeURIComponent(num(F('mobile'))));
           if (r && r.ok === 0) { F('paci').style.outline = '2px solid #d32f2f'; F('paci').focus(); amkToast('الرقم الآلي هذا مسجل على مشروع ثاني لعميل ثاني (رقم ' + (r.number || '') + '). تأكد منه'); return false; } } catch (e) {} }
       { const cv = pinNorm(F('civil').value).replace(/\s/g, ''); if (cv && !/^\d{12}$/.test(cv)) miss.push(F('civil')); } // Kuwaiti civil ID: optional for now, but 12 digits when typed
+      if (ACTIVE_ST.includes(st) && !p.contract) { // becoming a contract: the customer's data must be complete and right (it goes to the sales system and onto the contract)
+        const why = [], bad2 = (e, m) => { if (e) miss.push(e); why.push(m); };
+        if (!fullNameOk(F('client').value)) bad2(F('client'), 'اسم العميل الثلاثي (حروف بس، ثلاث أسماء على الأقل)');
+        const cv = pinNorm(F('civil').value).replace(/\s/g, ''); if (!cv) bad2(F('civil'), 'الرقم المدني'); else if (!kwCivil(cv)) bad2(F('civil'), 'الرقم المدني غلط — تأكد منه من البطاقة');
+        const v = k => (F(k) || {}).value || '';
+        if ($('#hmSame').checked) { ['addrArea', 'addrBlock', 'addrStreet', 'addrHouse'].filter(k => !v(k).trim()).forEach(k => bad2(F(k), 'عنوان المشروع كامل (نفس عنوان السكن)')); }
+        if (why.length) { document.querySelectorAll('#dlg [data-pf]').forEach(e => e.style.outline = ''); miss.forEach(e => e.style.outline = '2px solid #d32f2f'); if (miss[0]) miss[0].focus(); amkToast('قبل العقد لازم: ' + why.filter((m, i, a) => a.indexOf(m) === i).join(' · ')); return false; } }
       if (ACTIVE_ST.includes(st) && !$('#hmSame').checked) ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].map(F).filter(e => !e.value.trim()).forEach(e => miss.push(e));
       document.querySelectorAll('#dlg [data-pf]').forEach(e => e.style.outline = ''); if (miss.length) { miss.forEach(e => e.style.outline = '2px solid #d32f2f'); miss[0].focus(); return false; }
       if (st !== (p.status || STATUS[0]) && NEED_FILE.includes(st) && !NEED_FILE.includes(p.status) && !can('finalDesign')) { winDlg('الصلاحيات', '<p>ما عندك صلاحية تنقل المشروع لـ«الاعتماد» وبعدها. كلم المدير.</p>'); return false; }
