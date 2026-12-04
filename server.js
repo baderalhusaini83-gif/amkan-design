@@ -292,6 +292,9 @@ async function apiRoute(req, res, route) {
       else { const u = users().find(x => x.id === b.designer && x.role === 'design'); if (!u) return send(res, 400, { error: 'اختار مصمم من قسم التصميم' });
         p.designer = { id: u.id, name: u.name || u.username, by: who, t: now }; delete p.noDesigner; log.push({ t: now, by: who, to: u.id, name: u.name || u.username }); }
       p.dlog = log; writeJSON(projFile(id), p); return send(res, 200, { ok: 1, project: forUser(me, p) }); }
+    if (lk[2] === 'glassreq' && req.method === 'GET') { // the glass companies there, and the request already sent for this project with its status now
+      if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 200, { companies: [], request: null });
+      const r = await djCall(req, 'glass-request/?project_id=' + encodeURIComponent(p.id)); return send(res, r && r.status === 200 ? 200 : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'glassreq' && req.method === 'POST') { // «طلب الزجاج للمصنع» → a glass request in the sales system, on the project's measurement request
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       if (!(edits(me, p) || can(me, 'store') || can(me, 'po'))) return send(res, 403, { error: 'ما عندك صلاحية ترسل طلب الزجاج' });

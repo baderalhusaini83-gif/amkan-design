@@ -4165,7 +4165,7 @@ function renderGlassReq() {
     .grtot{display:flex;justify-content:space-around;background:linear-gradient(90deg,#3949ab,#5c6bc0);color:#fff;border-radius:6px;padding:10px;font-size:15px}.grsig{display:flex;justify-content:space-between;margin-top:40px}.grsig div{width:40%;border-top:1px solid #555;text-align:center;padding-top:4px}
     @media print{.grp{box-shadow:none;margin:0;width:100%}}
   </style>
-  <div class="tools noprint"><label style="margin:0">رقم الطلب</label><input id="grNo" value="${esc(no)}" dir="ltr" style="width:200px"><label style="margin:0">شركة الزجاج</label><input id="grCo" value="${esc(co)}" style="width:220px"><button id="gaG2">🎨 مجموعات الزجاج والأسعار</button>${SRV.on && P.dj && P.dj.customer_id ? `<button id="grSend" class="gr" title="ينسوى طلب زجاج بنظام المبيعات على طلب القياس حق هالمشروع، وموظف الزجاج يكمّل عليه من لوحته">📤 أرسل لموظف الزجاج</button>${A.sent ? `<span class="hint">✓ انرسل: <b dir="ltr">${esc(A.sent.ref)}</b> (${esc(A.sent.status || '')}) — ${esc(A.sent.by || '')} <span dir="ltr">${new Date(A.sent.t).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></span>` : ''}` : ''}<span class="hint">الطول × العرض بالسنتيمتر من تخصيم الزجاج. الجامات المتشابهة بنفس البند تنجمع.</span></div>
+  <div class="tools noprint"><label style="margin:0">رقم الطلب</label><input id="grNo" value="${esc(no)}" dir="ltr" style="width:200px"><label style="margin:0">شركة الزجاج</label><input id="grCo" value="${esc(co)}" style="width:220px" list="grCoL" autocomplete="off"><datalist id="grCoL"></datalist><button id="gaG2">🎨 مجموعات الزجاج والأسعار</button>${SRV.on ? (P.dj && P.dj.customer_id ? `<button id="grSend" class="gr" title="ينسوى طلب زجاج بنظام المبيعات على طلب القياس حق هالمشروع، وموظف الزجاج يكمّل عليه من لوحته">📤 أرسل لموظف الزجاج</button><span id="grLive" class="hint">${A.sent ? `✓ انرسل: <b dir="ltr">${esc(A.sent.ref)}</b> (${esc(A.sent.status || '')})` : ''}</span>` : `<button disabled title="اربط المشروع بعميل من نظام المبيعات (نافذة المشروع ← «العميل من نظام المبيعات»)">📤 أرسل لموظف الزجاج</button><span class="hint" style="color:#b42318">المشروع مو مربوط بعميل من نظام المبيعات — اربطه من نافذة المشروع وبعدها ترسل.</span>`) : ''}<span class="hint">الطول × العرض بالسنتيمتر من تخصيم الزجاج. الجامات المتشابهة بنفس البند تنجمع.</span></div>
   <div class="grp"><div class="hd"><img src="logo.jpg" alt="AMKAN"><div style="text-align:right"><b>amkan international company for aluminium work</b><br><small>Address: Amghara Industrial Block 4 - Building 213</small></div></div>
     <h1>Glass Request<br><small style="font-size:12px">${esc(no)}</small></h1>
     <div class="inf"><span>Date</span><b>${new Date().toLocaleDateString('en-GB')}</b><span>Created By</span><b>${esc(ME ? ME.name || ME.username : '')}</b><span>Company Name</span><b>${esc(co)}</b><span>Customer Name</span><b>${esc(P.client || P.name || '')}</b><span>File Number</span><b>${esc(P.fileNo || '')}</b><span>Project Address</span><b>${esc(P.address || '')}</b></div>
@@ -4174,6 +4174,14 @@ function renderGlassReq() {
     <div class="grsig"><div>Sender's Signature</div><div>Receiver's Signature</div></div></div>`;
   $('#grNo').onchange = () => { A.req.no = $('#grNo').value.trim(); save(); render(); };
   $('#grCo').onchange = () => { A.req.co = $('#grCo').value.trim(); save(); render(); };
+  if (SRV.on && P.dj && P.dj.customer_id) { // live: the companies from the sales system, and the request already sent with its status now
+    const pid = P.id; api('GET', 'projects/' + encodeURIComponent(pid) + '/glassreq').then(r => { if (!P || P.id !== pid || !$('#grCo')) return;
+      const cos = r.companies || []; if (cos.length) { const cur = $('#grCo').value.trim(), sel = document.createElement('select'); sel.id = 'grCo'; sel.style.width = '220px';
+        sel.innerHTML = '<option value="">— اختار شركة الزجاج —</option>' + cos.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('') + (cur && !cos.includes(cur) ? `<option selected>${esc(cur)}</option>` : '');
+        $('#grCo').replaceWith(sel); $('#grCoL')?.remove(); sel.onchange = () => { A.req.co = sel.value; save(); render(); }; }
+      if (r.request) { A.sent = Object.assign({}, A.sent || {}, { ref: r.request.ref, status: r.request.status }); if ($('#grLive')) $('#grLive').innerHTML = `✓ انرسل: <b dir="ltr">${esc(r.request.ref)}</b> — حالته الحين: <b>${esc(r.request.status)}</b> · ${esc(r.request.company || '')}`; }
+    }).catch(() => {});
+  }
   if ($('#grSend')) $('#grSend').onclick = async () => { // the factory order → a glass request in the sales system (the glass staff take it from there)
     const blocks = G.map(x => { const agg = {}; rows.filter(r => r.grp === x).forEach(r => { const k = inum(r.it) + '|' + cm(r.h) + '|' + cm(r.w); (agg[k] = agg[k] || { r, n: 0 }).n += r.q; });
       return { name: x.name, spacer: x.spacer || '', price: +x.price || 0, rows: Object.values(agg).map(l => ({ serial: String(inum(l.r.it)), length: cm(l.r.h), width: cm(l.r.w), quantity: l.n, notes: (l.r.g.frost ? 'SANDBLAST' : '') + (l.r.g.bent ? ' BENT R' + l.r.g.bent : '') })) }; }).filter(b => b.rows.length);
@@ -4181,7 +4189,7 @@ function renderGlassReq() {
     const b = $('#grSend'); b.disabled = true; b.textContent = '… يرسل';
     try { const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/glassreq', { no: $('#grNo').value.trim(), company: $('#grCo').value.trim(), blocks });
       A.sent = { ref: r.ref, status: r.status, t: Date.now(), by: (ME && (ME.name || ME.username)) || '' }; save();
-      amkToast((r.made ? 'انسوى طلب الزجاج ' : 'تحدّث طلب الزجاج ') + r.ref + ' عند موظف الزجاج — شركة ' + r.company); render(); }
+      amkToast('✓ ' + (r.made ? 'انسوى طلب الزجاج ' : 'تحدّث طلب الزجاج ') + r.ref + ' عند موظف الزجاج — شركة ' + r.company, 'ok'); render(); }
     catch (e) { amkToast('ما انرسل: ' + (e.message || e)); b.disabled = false; b.textContent = '📤 أرسل لموظف الزجاج'; } };
   $('#gaG2').onclick = gaGroupsDialog;
 }
