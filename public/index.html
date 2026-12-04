@@ -2785,7 +2785,7 @@ function pliseDialog(base, onOk) {
 // ---------- special doors sold by the m² (length × width): pivot (محوري), economy (اقتصادي), main door on normal hinges, door on hidden hinges ----------
 // it.pivot = { kind, clad: [{ W, H }], disc: KD off each door, handle: 'normal'|'elec', hNo, hName (electronic handle), hinge: 'normal'|'closer', lowOk: who approved a price under the minimum }
 // rates, minimums and the cladding rate are the manager's («قواعد أسعار البيع»); under the minimum only with the «doorLow» permission — then the price is «بموجب مسودة التسعير»
-const PV_KINDS = [['pivot', 'باب محوري', 600, 2250, 0], ['eco', 'باب اقتصادي', 150, 0, 2550], ['main', 'باب رئيسي مفصلات عادية', 250, 0, 2600], ['hidden', 'باب مفصلات مخفية', 350, 0, 3000]]; // [kind, name, KD/m², least price, longest door (mm, 0 = no limit)]
+const PV_KINDS = [['pivot', 'باب محوري', 600, 2250, 0, 0], ['eco', 'باب اقتصادي', 150, 0, 2550, 1100], ['main', 'باب رئيسي مفصلات عادية', 250, 0, 2600, 1150], ['hidden', 'باب مفصلات مخفية', 350, 0, 3000, 1200]]; // [kind, name, KD/m², least price, longest door, widest leaf (mm, 0 = no limit) — two leaves: twice as wide]
 const PIVOT_DEF = Object.assign({ clad: 150 }, ...PV_KINDS.map(([k, , r, m]) => ({ ['r_' + k]: r, ['m_' + k]: m })));
 const pivotCfg = () => Object.assign({}, PIVOT_DEF, OVR().pivot || {});
 const pvKind = it => { const k = (it.pivot || {}).kind; return PV_KINDS.find(x => x[0] === k) || PV_KINDS[0]; };
@@ -2848,7 +2848,9 @@ function pivotDialog(base, onOk) {
     () => {
       const v = q => +($(q).value || 0); rd();
       if (!(v('#pvW') > 0 && v('#pvH') > 0)) { $('#pvWarn').textContent = '⚠ اكتب طول وعرض الباب'; return false; }
-      const mx = pvKind({ pivot: { kind: r('pvK') } })[4]; if (mx && v('#pvH') > mx) { $('#pvWarn').textContent = `⚠ طول «${pvKind({ pivot: { kind: r('pvK') } })[1]}» ما يتجاوز ${mx} ملم`; $('#pvH').focus(); return false; }
+      const kk = pvKind({ pivot: { kind: r('pvK') } }), mx = kk[4], lv = r('pvK') !== 'pivot' && +r('pvLv') === 2 ? 2 : 1, mw = kk[5] * lv;
+      if (mx && v('#pvH') > mx) { $('#pvWarn').textContent = `⚠ طول «${kk[1]}» ما يتجاوز ${mx} ملم`; $('#pvH').focus(); return false; }
+      if (mw && v('#pvW') > mw) { $('#pvWarn').textContent = `⚠ عرض «${kk[1]}» ${lv === 2 ? 'بدرفتين' : 'بدرفة وحدة'} ما يتجاوز ${mw} ملم (${kk[5]} للدرفة)${lv === 1 && v('#pvW') <= kk[5] * 2 ? ' — اختار «درفتين»' : ''}`; $('#pvW').focus(); return false; }
       for (const [k2, nm] of [['fx', 'الثابت'], ['cl', 'التلبيس']]) if (LST[k2].some(x => !(x.W > 0 && x.H > 0))) { $('#pvWarn').textContent = `⚠ كمّل قياس ${nm} (الطول × العرض) أو احذف السطر الفاضي`; return false; }
       const hd = r('pvHd') === 'elec' ? 'elec' : 'normal', hNo = $('#pvHNo').value.trim(), hNm = $('#pvHNm').value.trim();
       if (hd === 'elec' && (!hNo || !hNm)) { $('#pvWarn').textContent = '⚠ المسكة الإلكترونية: سجّل رقم المسكة واسمها'; (hNo ? $('#pvHNm') : $('#pvHNo')).focus(); return false; }
@@ -2866,8 +2868,8 @@ function pivotDialog(base, onOk) {
     return Object.assign({}, it, { W: +$('#pvW').value || 0, H: +$('#pvH').value || 0, pivot: Object.assign({}, p, { kind: r('pvK') || 'pivot', leaves: r('pvK') !== 'pivot' && +r('pvLv') === 2 ? 2 : 1, clad: LST.cl, fix: LST.fx, handle: hd, hNo: $('#pvHNo').value.trim(), hName: $('#pvHNm').value.trim(), hinge: r('pvK') === 'hidden' ? 'hidden' : r('pvHg') === 'closer' ? 'closer' : 'normal', disc: canD ? Math.max(0, Math.round(+$('#pvD').value || 0)) : p.disc }) }); };
   const tot = () => { const t = trial(), m = pivotM2(t), s0 = pivotSale(Object.assign({}, t, { pivot: Object.assign({}, t.pivot, { lowOk: null }) })), q = Math.max(1, +$('#pvQ').value || 1);
     $('#pvLvRow').style.display = t.pivot.kind === 'pivot' ? 'none' : ''; $('#pvElec').style.display = t.pivot.handle === 'elec' ? '' : 'none'; $('#pvHgRow').style.display = t.pivot.kind === 'hidden' ? 'none' : ''; $('#pvHgHid').style.display = t.pivot.kind === 'hidden' ? '' : 'none';
-    const mx = pvKind(t)[4]; $('#pvH').style.outline = mx && +$('#pvH').value > mx ? '2px solid #d32f2f' : ''; $('#pvFxH').textContent = `الطول × العرض بالملم — المتر ${kdw(s0.rate)} د.ك (نفس سعر الباب)`;
-    $('#pvRule').innerHTML = `${esc(pvName(t))}: المتر <b>${kdw(s0.rate)} د.ك</b> (الطول × العرض)، التلبيس <b>${kdw(+c.clad)} د.ك</b>/م²${s0.min ? ` · أقل سعر للباب <b>${kdw(s0.min)} د.ك</b>` : ''}${mx ? ` · أقصى طول <b>${mx}</b> ملم` : ''}`;
+    const mx = pvKind(t)[4], mw = pvKind(t)[5] * pvLeaves(t.pivot); $('#pvH').style.outline = mx && +$('#pvH').value > mx ? '2px solid #d32f2f' : ''; $('#pvW').style.outline = mw && +$('#pvW').value > mw ? '2px solid #d32f2f' : ''; $('#pvFxH').textContent = `الطول × العرض بالملم — المتر ${kdw(s0.rate)} د.ك (نفس سعر الباب)`;
+    $('#pvRule').innerHTML = `${esc(pvName(t))}: المتر <b>${kdw(s0.rate)} د.ك</b> (الطول × العرض)، التلبيس <b>${kdw(+c.clad)} د.ك</b>/م²${s0.min ? ` · أقل سعر للباب <b>${kdw(s0.min)} د.ك</b>` : ''}${mx ? ` · أقصى طول <b>${mx}</b>` : ''}${mw ? ` · أقصى عرض <b>${mw}</b>${pvLeaves(t.pivot) === 2 ? ' (درفتين)' : ''}` : ''}`;
     $('#pvTot').innerHTML = `الباب ${m.d.toFixed(2)} م² × ${kdw(s0.rate)} = <b>${kdw(m.d * s0.rate)}</b>${m.f ? ` · الثابت ${m.f.toFixed(2)} م² × ${kdw(s0.rate)} = <b>${kdw(m.f * s0.rate)}</b>` : ''}${m.c ? ` · التلبيس ${m.c.toFixed(2)} م² × ${kdw(+c.clad)} = <b>${kdw(m.c * c.clad)}</b>` : ''}${s0.minUp ? `<br>أقل من أقل سعر ← <b>${kdw(s0.min)} د.ك</b>` : ''}${s0.disc ? ` · خصم <b style="color:#c62828">−${kdw(s0.disc)}</b>` : ''}`
       + (s0.lifted ? `<br><span style="color:#c62828">الخصم ${kdw(t.pivot.disc)} ينزّله إلى ${kdw(s0.gross - Math.min(t.pivot.disc, s0.gross))} د.ك — أقل من ${kdw(s0.min)}: ${canLow ? 'توافق عليه عند الحفظ (بموجب مسودة التسعير)' : 'يحتاج موافقة — بدونها يبقى ' + kdw(s0.min)}</span>` : '')
       + `<br>سعر الباب: <b>${kdw(s0.total)} د.ك</b>${q > 1 ? ` × ${q} = <b>${kdw(s0.total * q)} د.ك</b>` : ''}`; $('#pvWarn').textContent = ''; };
