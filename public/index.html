@@ -1029,6 +1029,24 @@ function qsKeep() {
     return `${it.num || ''} ${it.name || ''} — ${sz}${n > 1 ? ' ×' + n : ''} — ${kdw(x.u)} د.ك${n > 1 ? ' (المجموع ' + kdw(x.line) + ')' : ''}`.replace(/\s+/g, ' ').trim(); });
   P.qs = { k, t: Date.now(), sub: q.sub, net: q.net, lines };
 }
+// the drawing changed after the contract (by someone allowed to): put it back as signed, or approve it — the contract takes the new drawing and price,
+// and the difference goes to the sales system as an addendum on the contract (every approval kept on the project)
+function contractChgDialog() {
+  if (!P || !P.contract || !contractDiff(P) || !can('editContract')) return;
+  const was = P.contract.net != null ? +P.contract.net : null, now = can('prices') ? quoteCalc().net : null, d = was != null && now != null ? Math.round((now - was) * 1000) / 1000 : null;
+  winDlg('المخطط تعدّل بعد العقد', `<p>هالمشروع معقود بتاريخ <b dir="ltr">${new Date(P.contract.t).toLocaleDateString('en-GB')}</b>، والمخطط أو شروط السعر تغيّرت بعده${P.contractChg ? ` (آخر تعديل: <b>${esc(P.contractChg.by)}</b>)` : ''}.</p>
+    ${d != null ? `<p>قيمة العقد <b>${kdw(was)}</b> د.ك ← الحين <b>${kdw(now)}</b> د.ك — الفرق <b style="color:${d > 0 ? '#b71c1c' : '#1b5e20'}">${d > 0 ? '+' : ''}${kdw(d)}</b> د.ك</p>` : ''}
+    <p><b>اختار:</b></p>
+    <p><button type="button" id="ccBack">↩ رجّع المخطط مثل العقد</button> <span class="hint">— يلغي كل التعديلات اللي بعد العقد</span></p>
+    <p><button type="button" id="ccOk" class="gr">✓ اعتمد التعديل كملحق على العقد</button> <span class="hint">— العقد ياخذ المخطط الجديد${d > 0 ? `، والفرق ${kdw(d)} د.ك يروح لنظام المبيعات كملحق` : d < 0 ? '، والنقص يتعدل بنظام المبيعات يدوي' : ''}</span></p>
+    ${fr('سبب التعديل', '<input id="ccWhy" placeholder="مثلاً: العميل زاد شباك بالصالة">')}`, null);
+  $('#ccBack').onclick = () => { if (!confirm('ترجع المخطط مثل العقد؟ تنمسح كل التعديلات اللي بعده.')) return; P.items = JSON.parse(P.contract.items); if (P.contract.money) Object.assign(P, JSON.parse(P.contract.money)); delete P.contractChg; cur = Math.min(cur, P.items.length - 1); hist.length = 0; redo.length = 0; save(); $('#dlg').close(); render(); amkToast('✓ رجع المخطط مثل العقد', 'ok'); };
+  $('#ccOk').onclick = () => { const why = $('#ccWhy').value.trim(); if (!why) { $('#ccWhy').style.outline = '2px solid #d32f2f'; $('#ccWhy').focus(); return; }
+    const who = (ME && (ME.name || ME.username)) || '', key = 'c' + Date.now().toString(36);
+    P.contract.revs = (P.contract.revs || []).concat([{ key, t: Date.now(), by: who, why, from: was, to: now, amt: d, items: P.contract.items, money: P.contract.money }]).slice(-30);
+    Object.assign(P.contract, { items: JSON.stringify(P.items || []), money: JSON.stringify(moneyOf(P)), net: now != null ? now : P.contract.net, saleRules: ruleSnap() });
+    delete P.contractChg; save(); $('#dlg').close(); render(); amkToast('✓ انعتمد التعديل' + (d > 0 ? ' — الفرق ' + kdw(d) + ' د.ك يروح لنظام المبيعات كملحق' : ''), 'ok'); };
+}
 const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, discAmt: +p.discAmt || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
 const contractDiff = p => !!(p && p.contract && (JSON.stringify(p.items || []) !== p.contract.items || (p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money)));
 let limOK = null; // last saved state that passed the limited-edit rules
@@ -6682,7 +6700,9 @@ function renderInner() {
   { const cl = contractLocked(P), chg = P.contract && P.contractChg && contractDiff(P);
     document.body.classList.toggle('ro', !canEditP(P) || cl || !!chg);
     $('#ro').textContent = !canEditP(P) ? 'عرض فقط — هالمشروع لموظف ثاني' : cl ? '🔒 المخطط معتمد بعقد — التعديل يحتاج المدير' : chg ? `⚠ المخطط تعدّل بعد العقد — قيمة العقد ${P.contract.net != null ? kdw(P.contract.net) : '؟'} د.ك، الحين ${kdw(quoteCalc().net)} د.ك (${P.contractChg.by})` : '';
-    $('#ro').style.background = chg && !cl ? '#fde2e2' : ''; }
+    $('#ro').style.background = chg && !cl ? '#fde2e2' : ''; $('#ro').style.cursor = chg && !cl && can('editContract') ? 'pointer' : '';
+    $('#ro').title = chg && !cl && can('editContract') ? 'اضغط: رجّع المخطط مثل العقد، أو اعتمد التعديل كملحق على العقد' : '';
+    $('#ro').onclick = chg && !cl && can('editContract') ? contractChgDialog : null; }
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   $('#ttl').textContent = (P.number ? P.number + ' ' : '') + (P.name || 'مشروع بدون اسم') + '  —  امكان';
   document.title = (P.name || 'امكان') + ' — امكان';
