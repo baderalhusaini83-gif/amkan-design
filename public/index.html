@@ -5767,7 +5767,28 @@ function doPrint(o = {}) {
   const html = printHtml(); if (!html) return;
   const name = `امكان-${({ shapes: 'اشكال', quote: 'عرض-سعر', req: 'طلب-تسعير', contract: 'عقد' })[printView] || 'طباعة'}-${P.number || ''}-${(P.name || '').replace(/[\\/:*?"<>|]/g, '')}.html`;
   if (DL) return deliverPrint(html, name); // inside Claude: a print file
-  directPrint(html, name);
+  pdfPrint(html, name);
+}
+// «طباعة / PDF» in the sales system: the sales server turns the print page into a real PDF (Chromium — exactly as on screen);
+// phones open it in a new tab (print / share / save from there), computers get its print window straight away. If the PDF can't be made: the print window of the page itself
+function pdfPrint(html, name) {
+  if (!(SRV.on && SRV.ssoUser)) return directPrint(html, name);
+  const file = String(name || 'امكان').replace(/\.html?$/i, '').replace(/[\\/:*?"<>|]/g, '') + '.pdf';
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+  let w = null; if (mobile) { try { w = window.open('', '_blank'); if (w) w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body dir="rtl" style="font:17px Tahoma,Arial;display:flex;align-items:center;justify-content:center;height:90vh;color:#1f3d99">⏳ يجهز ملف الـ PDF…</body>'); } catch (e) { w = null; } }
+  amkToast('⏳ يجهز ملف الـ PDF…', 'info');
+  api('POST', 'pdf', { html, name: file }).then(r => {
+    if (!r || !r.pdf) throw new Error((r && r.error) || 'ما رجع ملف');
+    const bin = atob(r.pdf), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+    if (w) { w.location.href = url; return; }
+    if (mobile) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); return; }
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0'; f.src = url; document.body.appendChild(f);
+    f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(url, '_blank'); } setTimeout(() => f.remove(), 120000); }, 400);
+    const t = document.querySelector('.amk-toast'); if (t) t.remove();
+    winDlg('طباعة / PDF', `<p>✓ ملف الـ PDF جاهز — نافذة الطباعة تطلع الحين.</p><p style="display:flex;gap:10px;flex-wrap:wrap"><a href="${url}" download="${esc(file)}" style="padding:7px 14px;border:1px solid #9aa;border-radius:6px;text-decoration:none">⬇ تنزيل الـ PDF</a><a href="${url}" target="_blank" rel="noopener" style="padding:7px 14px;border:1px solid #9aa;border-radius:6px;text-decoration:none">فتح بتاب جديد</a></p>`); })
+  .catch(e => { if (w) { try { w.document.open(); w.document.write(/print\(\)/.test(html) ? html : html.replace('</body>', '<script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body>')); w.document.close(); } catch (_) {} amkToast('ما تسوى PDF (' + (e.message || '') + ') — انفتحت صفحة الطباعة بدله'); return; }
+    amkToast('ما تسوى PDF (' + (e.message || '') + ') — نافذة الطباعة العادية'); directPrint(html, name); });
 }
 // in the sales system (the program inside its page): print straight away — phones get the page in a new tab with its print sheet (save as PDF from there),
 // computers a hidden frame with the print window; only if the browser refuses both, the print file to download
@@ -5783,7 +5804,7 @@ function directPrint(html, name) {
 function printDoc(html, name) { /* a print page of its own: a new window when allowed, otherwise (inside Claude) a print file to open */
   let framed = true; try { framed = window.self !== window.top; } catch (e) {}
   if (!framed) { const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); return; } }
-  if (!DL) return directPrint(html, name); // in the sales system: straight to the print window (a new tab on phones)
+  if (!DL) return pdfPrint(html, name); // in the sales system: a real PDF, straight to its print window (a new tab on phones)
   deliverPrint(html.replace(/<script>setTimeout\(\(\)=>print\(\),\d+\)<\/script>/, '<script>window.onload=()=>setTimeout(()=>window.print(),500)<\/script>'), (name || 'امكان-طباعة').replace(/[\\/:*?"<>|]/g, '') + '.html');
 }
 function deliverPrint(html, name) {
@@ -7242,7 +7263,7 @@ function addDeco(L) {
 (() => { let q = 0; const fit = () => { q = 0; if (innerWidth > 760) return; const PW = { sheet: 820, fhp: 1123 }; document.querySelectorAll('.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp').forEach(s => { const w = (s.parentElement && s.parentElement.clientWidth) || innerWidth, n = s.classList.contains('sheet') ? PW.sheet : s.classList.contains('fhp') ? PW.fhp : 794; s.style.setProperty('--fz', Math.min(1, Math.max(.25, (w - 8) / n)).toFixed(3)); }); };
   const go = () => { if (!q) q = requestAnimationFrame(fit); }; addEventListener('resize', go); try { new MutationObserver(go).observe(document.getElementById('main'), { childList: true, subtree: true }); } catch (e) {} })();
 document.getElementById('fPrint').onclick = () => doPrint();
-window.__amk = () => ({ P, cur, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
+window.__amk = () => ({ P, cur, SRV, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();
