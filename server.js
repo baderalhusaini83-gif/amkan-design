@@ -395,11 +395,16 @@ async function apiRoute(req, res, route) {
       if (old && !can(me, 'discount') && me.role !== 'admin') for (const k of PT) if (k in old) p[k] = old[k]; else delete p[k];
       // connected to the sales system: a project becomes a contract only when tied to one of its customers, or the contract never reaches it
       if (old && old.dj && old.dj.customer_id && !(p.dj && p.dj.customer_id)) p.dj = old.dj; // a save from a page that has not heard of the link yet keeps it
-      { const ACT = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي']; if (DJ_ON && ACT.includes(p.status) && !(old && ACT.includes(old.status)) && !(p.dj && p.dj.customer_id))
-      { // no customer linked yet: find the same customer in the sales system (civil ID / phone) or add him, then link — the contract then reaches it
+      if (old && old.djAutoFail && !(p.dj && p.dj.customer_id)) p.djAutoFail = old.djAutoFail; else delete p.djAutoFail; // only the server writes this
+      { const ACT = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'], mustLink = ACT.includes(p.status) && !(old && ACT.includes(old.status));
+        // a project with the customer's name and no customer in the sales system yet: find him there (civil ID / phone) or add him, and link — right away,
+        // so the customer, the quotation and later the contract all reach it. Only a new contract is refused when that fails; any other save goes on.
+        if (DJ_ON && !(p.dj && p.dj.customer_id) && (mustLink || String(p.client || '').trim().length >= 3) && !(old && old.djAutoFail && old.djAutoFail.k === [p.client, p.mobile, p.civil].join('|') && !mustLink))
+      {
         const r = await djCall(req, 'customers/', { method: 'POST', timeout: 20000, body: { name: p.client || p.name || '', phone: p.mobile || p.phone || '', civil: p.civil || '', address: p.address || '' } });
-        if (!r || r.status !== 200 || !r.json || !r.json.customer) return send(res, 409, { error: (r && r.json && r.json.error) || 'قبل العقد: اربط المشروع بعميل من نظام المبيعات (خانة «العميل من نظام المبيعات» بنافذة المشروع)', code: 'needCustomer' });
-        p.dj = Object.assign({}, p.dj || {}, { customer_id: r.json.customer.id, customer: r.json.customer.name, auto: r.json.made ? 'made' : 'found' }); } }
+        if ((!r || r.status !== 200 || !r.json || !r.json.customer) && !mustLink) { p.djAutoFail = { k: [p.client, p.mobile, p.civil].join('|'), e: (r && r.json && r.json.error) || 'نظام المبيعات ما رد', t: Date.now() }; }
+        else if (!r || r.status !== 200 || !r.json || !r.json.customer) return send(res, 409, { error: (r && r.json && r.json.error) || 'قبل العقد: اربط المشروع بعميل من نظام المبيعات (خانة «العميل من نظام المبيعات» بنافذة المشروع)', code: 'needCustomer' });
+        else { p.dj = Object.assign({}, p.dj || {}, { customer_id: r.json.customer.id, customer: r.json.customer.name, auto: r.json.made ? 'made' : 'found' }); delete p.djAutoFail; } } }
       if (p.contract && !(old && old.contract)) p.contract = Object.assign({}, p.contract, { by: me.name || me.username, t: Date.now(), srv: { uid: me.id, t: Date.now() } }); // a new contract: signed by the logged-in user, server time
       { const log = Array.isArray(old && old.moneyLog) ? old.moneyLog.slice() : [], who = me.name || me.username;
         for (const k of PT) if (old && !same(old[k], p[k])) log.push({ t: Date.now(), who, k, from: old[k] ?? null, to: p[k] ?? null });
