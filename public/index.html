@@ -5400,12 +5400,23 @@ function projectDialog(isNew) {
     `<div id="lostBox" style="${p.status === LOST ? '' : 'display:none'}">` + fr('ليش خسرناه؟ *', `<select id="lostWhy"><option value="">— اختار —</option>${LOST_WHY.map(x => `<option ${(p.lost || {}).why === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`) + fr('ملاحظة', `<input id="lostNote" value="${esc((p.lost || {}).note || '')}" placeholder="مثلاً: المنافس عطاه 15% أقل">`) + '</div>' +
     `<div id="fuBox" style="${(p.status || STATUS[0]) === 'طلب تسعير' ? '' : 'display:none'}">` + fr('موعد المتابعة', `<input id="fuDate" type="date" class="s" value="${esc(p.followUp || '')}">`, `تاريخ تتصل فيه على العميل. إذا خليته فاضي، يطلع بقائمة المتابعة بعد ${FU_DAYS} أيام من آخر تعديل`) + '</div>' +
     fr('المستخدم', `<select data-pf="user"><option>Admin</option></select>`) + fr('تاريخ التسجيل', inp('date', 's', 'date')),
-    () => {
+    async () => {
       const st = $('#dlg [data-pf="status"]').value, fno = $('#dlg [data-pf="fileNo"]').value.trim();
       // required: customer full name (3 names), a phone number, PACI number, and the address (area, block, street, house — the avenue is optional)
       const F = k => $(`#dlg [data-pf="${k}"]`), miss = ['addrArea', 'addrBlock', 'addrStreet', 'addrHouse', 'paci'].map(F).filter(e => !e.value.trim());
       if (F('client').value.trim().split(/\s+/).filter(Boolean).length < 3) miss.unshift(F('client'));
-      if (!F('mobile').value.trim() && !F('phone').value.trim()) miss.push(F('mobile'), F('phone'));
+      if (!F('mobile').value.trim() && !F('phone').value.trim()) miss.push(F('mobile')); // the mobile is the required one; the landline stays optional
+      // the data must make sense (the sales system checks the same): numbers are numbers, block / street / house are real
+      const bad = [], num = e => pinNorm(e.value).replace(/[\s\-()]/g, ''), tel = v => /^\d{8}$/.test(v) || /^(\+|00)\d{8,13}$/.test(v);
+      for (const k of ['mobile', 'phone']) { const v = num(F(k)); if (v && !tel(v)) bad.push([F(k), 'الرقم لازم يكون 8 أرقام (أو دولي يبدأ بـ +)']); }
+      { const v = num(F('paci')); if (v && !/^\d{8}$/.test(v)) bad.push([F('paci'), 'الرقم الآلي 8 أرقام']); }
+      { const v = F('addrArea').value.trim(); if (v && (v.length < 2 || /^[\d\s\-]+$/.test(v))) bad.push([F('addrArea'), 'اكتب اسم المنطقة']); }
+      { const v = pinNorm(F('addrBlock').value).replace(/\s/g, ''); if (v && !(/^\d+$/.test(v) && +v > 0)) bad.push([F('addrBlock'), 'القطعة رقم أكبر من صفر']); }
+      for (const k of ['addrStreet', 'addrHouse']) { const v = pinNorm(F(k).value).trim(); if (v && (/^[0\s\-]+$/.test(v) || /^-/.test(v))) bad.push([F(k), k === 'addrStreet' ? 'اكتب رقم أو اسم الشارع' : 'اكتب رقم المنزل']); }
+      if (!miss.length && bad.length) { document.querySelectorAll('#dlg [data-pf]').forEach(e => e.style.outline = ''); bad.forEach(([e]) => e.style.outline = '2px solid #d32f2f'); bad[0][0].focus(); amkToast(bad.map(x => x[1]).filter((m, i, a) => a.indexOf(m) === i).join(' · ')); return false; }
+      if (!miss.length && SRV.on && num(F('paci')) && num(F('paci')) !== String(p.paci || '')) { // a PACI number already on another customer's project (checked on the server: it sees every project)
+        try { const r = await api('GET', 'paci?n=' + encodeURIComponent(num(F('paci'))) + '&id=' + encodeURIComponent(p.id) + '&c=' + encodeURIComponent(((djPick || p.dj || {}).customer_id) || '') + '&m=' + encodeURIComponent(num(F('mobile'))));
+          if (r && r.ok === 0) { F('paci').style.outline = '2px solid #d32f2f'; F('paci').focus(); amkToast('الرقم الآلي هذا مسجل على مشروع ثاني لعميل ثاني (رقم ' + (r.number || '') + '). تأكد منه'); return false; } } catch (e) {} }
       { const cv = pinNorm(F('civil').value).replace(/\s/g, ''); if (cv && !/^\d{12}$/.test(cv)) miss.push(F('civil')); } // Kuwaiti civil ID: optional for now, but 12 digits when typed
       if (ACTIVE_ST.includes(st) && !$('#hmSame').checked) ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].map(F).filter(e => !e.value.trim()).forEach(e => miss.push(e));
       document.querySelectorAll('#dlg [data-pf]').forEach(e => e.style.outline = ''); if (miss.length) { miss.forEach(e => e.style.outline = '2px solid #d32f2f'); miss[0].focus(); return false; }

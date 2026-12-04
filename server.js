@@ -404,6 +404,12 @@ async function apiRoute(req, res, route) {
     }
   }
 
+  if (route === 'paci' && req.method === 'GET') { // is this PACI number already on another customer's project? (every project is checked, not only the ones this user sees)
+    const qs = new URL(req.url, 'http://x').searchParams, n = String(qs.get('n') || '').trim(), self = String(qs.get('id') || ''), who = String(qs.get('c') || ''), mob = String(qs.get('m') || '');
+    if (!/^\d{8}$/.test(n)) return send(res, 200, { ok: 1 });
+    const hit = projEntries().map(c => c.p).find(p => p.id !== self && String(p.paci || '').trim() === n && p.status !== 'خسرنا العميل'
+      && !((who && p.dj && String(p.dj.customer_id) === who) || (mob && String(p.mobile || '').replace(/\D/g, '') === mob.replace(/\D/g, ''))));
+    return send(res, 200, hit ? { ok: 0, number: hit.number || '' } : { ok: 1 }); } // only the project number: the other customer's name is not this user's to see
   if (route === 'people' && req.method === 'GET') return send(res, 200, { people: users().map(u => ({ id: u.id, name: u.name, username: u.username, role: u.role })) }); // names only, for sharing a project
   if (route === 'users' && req.method === 'GET') { if (!can(me, 'users')) return send(res, 403, { error: 'للمدير بس' }); return send(res, 200, { users: users().map(pub) }); }
   m = /^users\/(.+)$/.exec(route);
