@@ -70,8 +70,20 @@ async function djCall(req, p, o = {}) {
 const glassNames = p => { const out = [], seen = new Set(), add = n => { n = String(n || '').replace(/\s+/g, ' ').trim(); if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push(n.slice(0, 255)); } };
   ((p && p.gApp && Array.isArray(p.gApp.groups)) ? p.gApp.groups : []).forEach(g => add(g && (g.name || g.glass)));
   ((p && Array.isArray(p.items)) ? p.items : []).forEach(it => it && !it.del && add(it.glass)); return out.slice(0, 40); };
+// the project's designer between the two programs: what the execution department picked here goes there once (designerSent = the pick's time);
+// the one on the measurement request there comes back here when nothing new is waiting to go
+const djUserOf = id => { const u = users().find(x => x.id === id); return u && /^dj:\d+$/.test(u.ext || '') ? +u.ext.slice(3) : null; };
+const designerOut = p => p.designer && p.designer.t && p.designer.t !== p.designerSent && djUserOf(p.designer.id) ? { dj: djUserOf(p.designer.id) } : p.noDesigner && p.noDesigner.t && p.noDesigner.t !== p.designerSent ? { none: 1 } : null;
+function designerIn(cur, d) { if (!d) return false;
+  if (d.dj) { if (cur.designer && (cur.designer.dj === d.dj || djUserOf(cur.designer.id) === d.dj)) return false; const u = users().find(x => x.ext === 'dj:' + d.dj), t = Date.now();
+    cur.designer = { id: u ? u.id : null, name: d.name || (u && (u.name || u.username)) || '', dj: d.dj, by: 'نظام المبيعات', t }; delete cur.noDesigner; cur.designerSent = t; return true; }
+  if (d.none && !cur.noDesigner) { const t = Date.now(); cur.noDesigner = { by: 'نظام المبيعات', t }; delete cur.designer; cur.designerSent = t; return true; } return false; }
+// «كتب الإضافات والتعديلات / القطع المتوقفة»: a copy goes to the sales system (shown with the design project on the customer's page)
+const lettersOut = p => (Array.isArray(p.letters) ? p.letters : []).slice(-60).map(L => ({ id: L.id, no: L.no, type: L.type, aud: L.aud, to: Array.isArray(L.to) ? L.to.join('، ') : L.to, subject: L.subject, body: L.body, amt: L.amt, by: L.by, t: L.t,
+  rows: (L.rows || []).filter(r => r && r.on).map(r => ({ num: r.num, name: r.name, size: r.size, qty: r.qty, what: r.what, when: r.when })) }));
 function djLink(req, me, p) {
-  const v = p.djV || 0, body = { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', glass: glassNames(p),
+  const dOut = designerOut(p), dT = dOut ? (p.designer || p.noDesigner).t : null;
+  const v = p.djV || 0, body = { designer: dOut, letters: lettersOut(p), project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', glass: glassNames(p),
     // the glass difference charged at the glass approval: an addendum on the contract there (only for who sees prices)
     // drawing changes approved after the contract («اعتمد التعديل كملحق»): each one is an addendum there
     changes: can(me, 'prices') && p.contract && Array.isArray(p.contract.revs) ? p.contract.revs.filter(r => r && r.key && r.amt != null).map(r => ({ key: String(r.key), amt: +r.amt || 0, why: String(r.why || '').slice(0, 300), by: String(r.by || '').slice(0, 80), from: r.from, to: r.to })) : null,
@@ -83,6 +95,7 @@ function djLink(req, me, p) {
   return djCall(req, 'projects/link/', { method: 'POST', body }).then(r => {
     const ok = !!r && (r.status === 200 || r.status === 409); // 409 = the sales system already has a newer version
     const cur = readJSON(projFile(p.id), null); if (!cur || (cur.djV || 0) !== v) return; // a newer send owns the result
+    if (ok && r.status === 200) { if (dT) cur.designerSent = dT; else if (r.json) designerIn(cur, r.json.designer); }
     cur.djSync = ok ? Object.assign({ ok: 1, t: Date.now(), v }, r.json && r.json.reference_number ? { q: r.json.reference_number } : {}, r.json && r.json.contract_number ? { c: r.json.contract_number } : {}, r.json && r.json.glass_addendum ? { g: r.json.glass_addendum } : {}, r.json && r.json.glass === 'less' ? { gl: 1 } : {}) : { ok: 0, t: Date.now(), v, err: r ? ((r.json && r.json.error) || ('HTTP ' + r.status)) : 'sso off' };
     writeJSON(projFile(p.id), cur);
   }).catch(() => {});
@@ -280,7 +293,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
     let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
@@ -293,7 +306,19 @@ async function apiRoute(req, res, route) {
       if (b.none) { p.noDesigner = { by: who, t: now }; delete p.designer; log.push({ t: now, by: who, none: 1 }); }
       else { const u = users().find(x => x.id === b.designer && x.role === 'design'); if (!u) return send(res, 400, { error: 'اختار مصمم من قسم التصميم' });
         p.designer = { id: u.id, name: u.name || u.username, by: who, t: now }; delete p.noDesigner; log.push({ t: now, by: who, to: u.id, name: u.name || u.username }); }
-      p.dlog = log; writeJSON(projFile(id), p); return send(res, 200, { ok: 1, project: forUser(me, p) }); }
+      p.dlog = log; if (DJ_ON && p.dj && p.dj.customer_id) p.djV = (p.djV || 0) + 1; writeJSON(projFile(id), p); if (DJ_ON && p.dj && p.dj.customer_id) djLink(req, me, p); // → the measurement request in the sales system
+      return send(res, 200, { ok: 1, project: forUser(me, p) }); }
+    if (lk[2] === 'djpull' && req.method === 'GET') { // the designer assigned in the sales system, brought here when the project is opened
+      if (!DJ_ON || !p.dj || !p.dj.customer_id || designerOut(p)) return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null });
+      const r = await djCall(req, 'projects/designer/?project_id=' + encodeURIComponent(p.id), { timeout: 8000 }); fresh();
+      if (r && r.status === 200 && r.json && designerIn(p, r.json.designer)) writeJSON(projFile(id), p);
+      return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null }); }
+    if (lk[2] === 'djauto' && req.method === 'POST') { // not linked yet: find the same customer in the sales system (civil ID / phone) or add him, and link the project
+      if (!DJ_ON) return send(res, 409, { error: 'نظام المبيعات مو مربوط' }); if (p.dj && p.dj.customer_id) return send(res, 200, { ok: 1, dj: p.dj });
+      const r = await djCall(req, 'customers/', { method: 'POST', timeout: 20000, body: { name: p.client || p.name || '', phone: p.mobile || p.phone || '', civil: p.civil || '', address: p.address || '' } });
+      if (!r || r.status !== 200 || !r.json || !r.json.customer) return send(res, (r && r.status) || 502, { error: (r && r.json && r.json.error) || 'نظام المبيعات ما رد' });
+      fresh(); p.dj = Object.assign({}, p.dj || {}, { customer_id: r.json.customer.id, customer: r.json.customer.name, auto: r.json.made ? 'made' : 'found' }); p.djV = (p.djV || 0) + 1;
+      writeJSON(projFile(id), p); djLink(req, me, p); return send(res, 200, { ok: 1, dj: p.dj }); }
     if (lk[2] === 'glassreq' && req.method === 'GET') { // the glass companies there, and the request already sent for this project with its status now
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 200, { companies: [], request: null });
       const r = await djCall(req, 'glass-request/?project_id=' + encodeURIComponent(p.id)); return send(res, r && r.status === 200 ? 200 : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
@@ -384,11 +409,11 @@ async function apiRoute(req, res, route) {
       // Every send carries a version number (the sales system ignores an older one that arrives late), and its result is kept on the project
       // (djSync: ok / when / error) so a failed send is visible and is sent again with the next save.
       if (old && old.djSync) p.djSync = old.djSync; else delete p.djSync; // only the server writes this
-      for (const k of ['designer', 'noDesigner', 'dlog']) if (old && old[k]) p[k] = old[k]; else delete p[k]; // set only through «المصمم» (execution department)
+      for (const k of ['designer', 'noDesigner', 'dlog', 'designerSent']) if (old && old[k]) p[k] = old[k]; else delete p[k]; // set only through «المصمم» (execution department)
       { const ol = (old && old.gApp && Array.isArray(old.gApp.dlog)) ? old.gApp.dlog : []; // the glass-difference log only grows: a save can add to it, never rewrite or empty it
         if (ol.length) { const last = Math.max(...ol.map(x => +x.t || 0)), nw = (p.gApp && Array.isArray(p.gApp.dlog) ? p.gApp.dlog : []).filter(x => x && +x.t > last); p.gApp = Object.assign({}, p.gApp || {}); p.gApp.dlog = ol.concat(nw).slice(-300); } }
       if (old && old.djV) p.djV = old.djV; else delete p.djV;
-      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []) || (old.paci || '') !== (p.paci || '') || (old.address || '') !== (p.address || '') || JSON.stringify(glassNames(old)) !== JSON.stringify(glassNames(p)) || (((old.gApp || {}).charge || {}).amt || 0) !== (((p.gApp || {}).charge || {}).amt || 0) || (((old.contract || {}).revs || []).length !== ((p.contract || {}).revs || []).length));
+      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []) || (old.paci || '') !== (p.paci || '') || (old.address || '') !== (p.address || '') || JSON.stringify(glassNames(old)) !== JSON.stringify(glassNames(p)) || (((old.gApp || {}).charge || {}).amt || 0) !== (((p.gApp || {}).charge || {}).amt || 0) || (((old.contract || {}).revs || []).length !== ((p.contract || {}).revs || []).length) || JSON.stringify(lettersOut(old)) !== JSON.stringify(lettersOut(p)));
       if (relink) p.djV = (p.djV || 0) + 1;
       writeJSON(projFile(id), p);
       if (relink) djLink(req, me, p);

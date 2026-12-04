@@ -441,7 +441,10 @@ async function openProject(id, o = {}) {
     const r = await api('POST', 'projects/' + encodeURIComponent(id) + '/lock', o.force ? { force: 1 } : {});
     memPut(r.project); const p = store.get('amkan.projects', {})[id];
     if (!r.ro) { if (LOCK.id && LOCK.id !== id) lockRelease(); LOCK.id = id; lockBeat(); } else if (r.by) p._lock = r.by;
-    done(p); return true;
+    done(p);
+    if (p.dj && p.dj.customer_id) api('GET', 'projects/' + encodeURIComponent(id) + '/djpull').then(d => { if (!P || P.id !== id) return; // the designer picked in the sales system
+      if (JSON.stringify(d.designer || null) !== JSON.stringify(P.designer || null) || JSON.stringify(d.noDesigner || null) !== JSON.stringify(P.noDesigner || null)) { if (d.designer) P.designer = d.designer; else delete P.designer; if (d.noDesigner) P.noDesigner = d.noDesigner; else delete P.noDesigner; render(); } }).catch(() => {});
+    return true;
   } catch (e) {
     if (/locked/.test(e.message)) { const p = store.get('amkan.projects', {})[id] || {}; lockedMsg(e.by || p._lock, e.since, id); }
     else winDlg('فتح المشروع', `<p>${esc(e.message)}</p>`);
@@ -1042,13 +1045,18 @@ function contractChgDialog() {
     ${fr('سبب التعديل', '<input id="ccWhy" placeholder="مثلاً: العميل زاد شباك بالصالة">')}`, null);
   $('#ccBack').onclick = () => { if (!confirm('ترجع المخطط مثل العقد؟ تنمسح كل التعديلات اللي بعده.')) return; P.items = JSON.parse(P.contract.items); if (P.contract.money) Object.assign(P, JSON.parse(P.contract.money)); delete P.contractChg; cur = Math.min(cur, P.items.length - 1); hist.length = 0; redo.length = 0; save(); $('#dlg').close(); render(); amkToast('✓ رجع المخطط مثل العقد', 'ok'); };
   $('#ccOk').onclick = () => { const why = $('#ccWhy').value.trim(); if (!why) { $('#ccWhy').style.outline = '2px solid #d32f2f'; $('#ccWhy').focus(); return; }
-    const who = (ME && (ME.name || ME.username)) || '', key = 'c' + Date.now().toString(36);
+    $('#ccOk').disabled = true; (P.items || []).forEach(balance); // the drawing as it will be saved, so the approved copy matches it and the banner does not come back
+    const who = (ME && (ME.name || ME.username)) || '', key = 'c' + Date.now().toString(36), newItems = JSON.stringify(P.items || []);
+    if (newItems === P.contract.items && JSON.stringify(moneyOf(P)) === P.contract.money) { delete P.contractChg; save(); $('#dlg').close(); render(); return; } // nothing new: no second addendum
     P.contract.revs = (P.contract.revs || []).concat([{ key, t: Date.now(), by: who, why, from: was, to: now, amt: d, items: P.contract.items, money: P.contract.money }]).slice(-30);
-    Object.assign(P.contract, { items: JSON.stringify(P.items || []), money: JSON.stringify(moneyOf(P)), net: now != null ? now : P.contract.net, saleRules: ruleSnap() });
+    Object.assign(P.contract, { items: newItems, money: JSON.stringify(moneyOf(P)), net: now != null ? now : P.contract.net, saleRules: ruleSnap() });
     delete P.contractChg; save(); $('#dlg').close(); render(); amkToast('✓ انعتمد التعديل' + (d > 0 ? ' — الفرق ' + kdw(d) + ' د.ك يروح لنظام المبيعات كملحق' : ''), 'ok'); };
 }
+// the addendums already on the contract (approved drawing changes + the glass difference), for the yellow banner
+const addTxt = p => { const r = ((p.contract || {}).revs || []).filter(x => x && x.amt != null), g = +((((p.gApp || {}).charge) || {}).amt) || 0, sum = r.reduce((a, x) => a + (+x.amt || 0), 0);
+  return r.length || g ? ` (ملحقات معتمدة: ${r.length ? `${r.length} تعديل مخطط ${sum >= 0 ? '+' : ''}${kdw(sum)}` : ''}${r.length && g ? ' · ' : ''}${g ? `فرق زجاج +${kdw(g)}` : ''})` : ''; };
 const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, discAmt: +p.discAmt || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
-const contractDiff = p => !!(p && p.contract && (JSON.stringify(p.items || []) !== p.contract.items || (p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money)));
+const contractDiff = p => { if (!(p && p.contract)) return false; const cur = JSON.stringify(p.items || []); if (cur !== p.contract.items) { try { const a = JSON.parse(cur), b = JSON.parse(p.contract.items || '[]'); a.forEach(balance); b.forEach(balance); if (JSON.stringify(a) !== JSON.stringify(b)) return true; } catch (e) { return true; } } return !!(p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money); }; // the same drawing balanced the same way is no change
 let limOK = null; // last saved state that passed the limited-edit rules
 const save = () => { if (!P || !ME || !canEditP(P)) return; if (!ACTIVE_ST.includes(P.status)) (P.items || []).forEach(fixNumSeries);
   if (salesLim(P)) { if (!limOK || limOK.ref !== P) limOK = { id: P.id, ref: P, items: (P.salesBase || {}).items || '[]' };
@@ -2154,7 +2162,8 @@ function menu(anchor, items, onPick) {
 }
 const fs0 = (w, h) => Math.max(30, Math.min(w, h) * .055); // label size of the fan hole
 const TT_MIN_W = 400; // smallest double-action (دبل أكشن) sash width, every system
-function amkToast(msg, kind) { document.querySelector('.amk-toast')?.remove(); const d = document.createElement('div'); d.className = 'amk-toast'; d.textContent = msg; d.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:9999;background:' + (kind === 'info' ? '#b26a00' : kind === 'ok' ? '#1b7a3a' : '#b42318') + ';color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:90vw;text-align:center'; document.body.appendChild(d); setTimeout(() => d.remove(), 4000); }
+function amkToast(msg, kind) { if (!kind) { const m = String(msg || '').trim(); kind = /^(ما |⚠|🔒|✕|×)|خطأ|رفض|ما وصل|ناقص|لازم|قبل /.test(m) ? 'err' : /^(✓|✅|🖌|📇|💾|📤)|انحفظ|انضاف|انرسل|تحدّث|تم /.test(m) ? 'ok' : 'note'; } // a success never shows red
+  document.querySelector('.amk-toast')?.remove(); const d = document.createElement('div'); d.className = 'amk-toast'; d.textContent = msg; d.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:9999;background:' + (kind === 'info' ? '#b26a00' : kind === 'ok' ? '#1b7a3a' : kind === 'note' ? '#1f3d99' : '#b42318') + ';color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:90vw;text-align:center'; document.body.appendChild(d); setTimeout(() => d.remove(), 4000); }
 // mullion tools put one mullion per pick: press the tool again for the next one
 const ONE_SHOT = /^(vm|hm|e?[vh]\d|v3|h3|g22|g33)$/;
 function applyTool(it, path, pt) {
@@ -5514,7 +5523,21 @@ function printHtml() {
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(P.name || 'امكان')}</title><style>${css}
 body{overflow:visible!important;height:auto!important;background:#fff}#main{height:auto!important;overflow:visible!important}</style></head><body><main id="main" class="${main.className}">${cl.innerHTML}</main><script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
+// a project with no customer in the sales system: its contract / approval would never reach there — link or add him first
+function djNeedLink(then) { if (!(SRV.on && SRV.ssoUser && P && !(P.dj && P.dj.customer_id))) return false;
+  winDlg('📇 المشروع مو مربوط بعميل بنظام المبيعات', `<p>العقد والاعتماد لازم يوصلون نظام المبيعات، والمشروع للحين مو مربوط بعميل هناك.</p>
+    <p><b>${esc(P.client || P.name || 'بدون اسم')}</b>${P.mobile ? ` · <span dir="ltr">${esc(P.mobile)}</span>` : ''}${P.civil ? ` · مدني <span dir="ltr">${esc(P.civil)}</span>` : ''}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="djMk" class="gr">➕ أنشئ العميل بالمبيعات واربطه</button><button type="button" id="djPick">🔗 اختار عميل موجود</button></div>
+    <p class="hint" style="margin:8px 0 0">«أنشئ» يدوّر أول على نفس الرقم المدني / التلفون — إذا العميل موجود ينربط فيه بدل ما يتكرر.</p>`, null, { ok: 'إغلاق' });
+  $('#djPick').onclick = () => { $('#dlg').close(); projectDialog(false); setTimeout(() => { const q = $('#djQ'); if (q) { q.style.outline = '2px solid #d32f2f'; q.scrollIntoView({ block: 'center' }); q.focus(); } }, 120); };
+  $('#djMk').onclick = async () => { if (!String(P.client || '').trim()) { $('#dlg').close(); projectDialog(false); amkToast('اكتب اسم العميل أول'); return; }
+    const b = $('#djMk'); b.disabled = true; b.textContent = '… يدوّر / ينشئ';
+    try { save(); await Promise.resolve(SAVE.inf[P.id]).catch(() => {}); const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/djauto', {}); P.dj = r.dj; const all = MEM['amkan.projects'] || {}; if (all[P.id]) all[P.id].dj = r.dj; $('#dlg').close();
+      amkToast(r.dj.auto === 'made' ? '✓ انضاف العميل «' + (r.dj.customer || '') + '» لنظام المبيعات وانربط' : '✓ انربط بالعميل «' + (r.dj.customer || '') + '» الموجود بنظام المبيعات', 'ok'); render(); if (then) setTimeout(then, 200); }
+    catch (e) { b.disabled = false; b.textContent = '➕ أنشئ العميل بالمبيعات واربطه'; amkToast('ما انربط: ' + (e.message || 'خطأ')); } };
+  return true; }
 function doPrint() {
+  if (['contract', 'gApp'].includes(printView) && djNeedLink(doPrint)) return;
   // a quotation / contract needs its template first: say so and open the template box instead of printing a page without one
   if (P && (printView === 'quote' || printView === 'contract')) { const st = printView === 'quote' ? P.qDoc || {} : P.cDoc || {};
     if (!(TPLS || []).some(t => t.id === st.tpl)) { amkToast('اختار القالب أول — من «القالب» فوق ' + (printView === 'quote' ? 'عرض السعر' : 'العقد') + '، وبعدها اطبع', 'info');
@@ -6794,7 +6817,7 @@ function renderInner() {
   document.body.classList.toggle('nocost', !can('cost')); // cost price and profit (التكلفة والربح)
   { const cl = contractLocked(P), chg = P.contract && P.contractChg && contractDiff(P);
     document.body.classList.toggle('ro', !canEditP(P) || cl || !!chg);
-    $('#ro').textContent = !canEditP(P) ? 'عرض فقط — هالمشروع لموظف ثاني' : cl ? '🔒 المخطط معتمد بعقد — التعديل يحتاج المدير' : chg ? `⚠ المخطط تعدّل بعد العقد — قيمة العقد ${P.contract.net != null ? kdw(P.contract.net) : '؟'} د.ك، الحين ${kdw(quoteCalc().net)} د.ك (${P.contractChg.by})` : '';
+    $('#ro').textContent = !canEditP(P) ? 'عرض فقط — هالمشروع لموظف ثاني' : cl ? '🔒 المخطط معتمد بعقد — التعديل يحتاج المدير' : chg ? `⚠ المخطط تعدّل بعد العقد — قيمة العقد ${P.contract.net != null ? kdw(P.contract.net) : '؟'} د.ك${addTxt(P)}، الحين ${kdw(quoteCalc().net)} د.ك (${P.contractChg.by}) — اضغط للاعتماد` : '';
     $('#ro').style.background = chg && !cl ? '#fde2e2' : ''; $('#ro').style.cursor = chg && !cl && can('editContract') ? 'pointer' : '';
     $('#ro').title = chg && !cl && can('editContract') ? 'اضغط: رجّع المخطط مثل العقد، أو اعتمد التعديل كملحق على العقد' : '';
     $('#ro').onclick = chg && !cl && can('editContract') ? contractChgDialog : null; }
