@@ -306,7 +306,7 @@ async function apiRoute(req, res, route) {
       if (b.add) { const a = Math.round((+b.add.amount || 0) * 1000) / 1000, d = String(b.add.date || '').slice(0, 10);
         if (!(a > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return send(res, 400, { error: 'اكتب المبلغ والتاريخ' });
         if (Date.parse(d) > Date.now() + 864e5) return send(res, 400, { error: 'تاريخ الدفعة بالمستقبل' });
-        const rec = { id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), date: d, amount: a, note: String(b.add.note || '').slice(0, 300), by: who, t: Date.now() };
+        const rec = { id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), date: d, amount: a, note: String(b.add.note || '').slice(0, 300), by: who, t: Date.now() }; if (b.add.kind === 'glass') rec.kind = 'glass'; // a payment of the glass difference (unlocks the factory glass order)
         list.push(rec); log.push({ t: rec.t, who, k: 'payment+', from: null, to: a, note: rec.note }); }
       else if (b.del != null) { if (!(me.role === 'admin' || me.role === 'acct')) return send(res, 403, { error: 'حذف الدفعات للمدير والمحاسبة بس' });
         const i = list.findIndex((x, k) => (x.id ? x.id === b.del : String(k) === String(b.del))); if (i < 0) return send(res, 404, { error: 'الدفعة مو موجودة' });
@@ -367,6 +367,8 @@ async function apiRoute(req, res, route) {
       // (djSync: ok / when / error) so a failed send is visible and is sent again with the next save.
       if (old && old.djSync) p.djSync = old.djSync; else delete p.djSync; // only the server writes this
       for (const k of ['designer', 'noDesigner', 'dlog']) if (old && old[k]) p[k] = old[k]; else delete p[k]; // set only through «المصمم» (execution department)
+      { const ol = (old && old.gApp && Array.isArray(old.gApp.dlog)) ? old.gApp.dlog : []; // the glass-difference log only grows: a save can add to it, never rewrite or empty it
+        if (ol.length) { const last = Math.max(...ol.map(x => +x.t || 0)), nw = (p.gApp && Array.isArray(p.gApp.dlog) ? p.gApp.dlog : []).filter(x => x && +x.t > last); p.gApp = Object.assign({}, p.gApp || {}); p.gApp.dlog = ol.concat(nw).slice(-300); } }
       if (old && old.djV) p.djV = old.djV; else delete p.djV;
       const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []) || (old.paci || '') !== (p.paci || '') || (old.address || '') !== (p.address || '') || JSON.stringify(glassNames(old)) !== JSON.stringify(glassNames(p)));
       if (relink) p.djV = (p.djV || 0) + 1;
