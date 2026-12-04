@@ -3636,7 +3636,8 @@ const pdHash = x => { /* verification code printed on the sheet: changes when an
   let o = ''; for (let i = 0; i < 4; i++) { o += A[h & 31]; h >>>= 5; } o += '-'; for (let i = 0; i < 4; i++) { o += A[g & 31]; g >>>= 5; } return o; };
 const pdState = x => x.signed ? (x.signed.hash === pdHash(x) ? 'signed' : 'changed') : x.printed && x.printed.hash === pdHash(x) ? 'printed' : 'draft';
 const PD_ST = { draft: ['مسودة — لازم تنطبع', '#666', '#eee'], printed: ['مطبوع — بانتظار توقيع العميل', '#8a5a00', '#fff1d0'], signed: ['موقّع ✓ — مقفل', '#1b6b33', '#e3f4e8'], changed: ['تعدّل بعد التوقيع', '#b00', '#fde8e8'] };
-const pdBadge = x => { const t = PD_ST[pdState(x)]; return `<span style="display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;color:${t[1]};background:${t[2]};white-space:nowrap">${t[0]}</span>`; };
+const pdBadge = x => { const t = PD_ST[pdState(x)], b = (a, c, bg) => `<span style="display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;color:${c};background:${bg};white-space:nowrap">${a}</span>`;
+  return b(t[0], t[1], t[2]) + (x.sales && x.sales.id ? '' : x.pend ? ' ' + b('⏳ على العقد — ينتظر طلب القياس', '#8a5a00', '#fff3d6') : ''); };
 const pdColHex = t => { const m = /RAL\s*(\d{4})/i.exec(String(t || '')); return m && RAL[m[1]] ? RAL[m[1]][0] : /^#[0-9a-f]{6}$/i.test(String(t || '').trim()) ? t.trim() : ''; };
 const pdLocked = x => !!x && pdState(x) === 'signed' && !can('pdEdit');
 const pdSizeTxt = x => [x.wd && x.ht ? `${x.wd} × ${x.ht}` : x.wd ? 'عرض ' + x.wd : x.ht ? 'ارتفاع ' + x.ht : '', x.fixH ? 'ثابت ' + x.fixH : '', x.size || ''].filter(Boolean).join(' · ');
@@ -3681,13 +3682,20 @@ async function pdSend(nr) { const L2 = pdList(); if (!L2.length) return amkToast
       notes: ['PD-' + d.no, pdDir(d.dir) ? 'الاتجاه: ' + pdDir(d.dir).ar.trim() : '', pdSizeTxt(d), d.notes || ''].filter(Boolean).join(' — ') }; });
   amkToast('… يرفع ' + doors.length + ' باب', 'info');
   try { const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/pdsend', { mr: P.pdMr || null, doors, new_request: nr || null });
-    (r.doors || []).forEach(x => { const d = L2.find(z => z.id === x.id); if (d) d.sales = { id: x.sales_id, t: Date.now() }; }); if (r.mr_id) P.pdMr = String(r.mr_id); save(); render();
+    if (r.pending) { L2.forEach(d => { if (!(d.sales && d.sales.id)) d.pend = Date.now(); }); save(); render(); return pdPendDlg(r); }
+    (r.doors || []).forEach(x => { const d = L2.find(z => z.id === x.id); if (d) { d.sales = { id: x.sales_id, t: Date.now() }; delete d.pend; } }); if (r.mr_id) P.pdMr = String(r.mr_id); save(); render();
     amkToast(r.new_request ? '✓ انسوى طلب رفع قياسات جديد ' + (r.mr || '') + ' للأبواب الجديدة (' + r.made + ')، والقديمة تحدّثت بطلبها' : '✓ انرفعت ' + (r.doors || []).length + ' أبواب على طلب القياس ' + (r.mr || '') + (r.made ? ' (' + r.made + ' جديد)' : ''), 'ok'); }
   catch (e) { if (e.need_reason) return pdReasonDlg(e);
-    if (e.code === 'no_contract') return winDlg('الأبواب تنرفع بعد العقد', `<p>${esc(e.message)}</p><p class="hint">أبواب القواطع تنرفع على <b>طلب رفع قياسات</b>، والطلب ينسوى من عقد مفعّل. أول ما يتفعّل العقد، اضغط «ارفعها» مرة ثانية وينسوى الطلب بروحه ويمشي دورته (الفني ← القياسات ← …).</p>
+    if (e.code === 'no_contract') return winDlg('الأبواب تنرفع بعد العقد', `<p>${esc(e.message)}</p><p class="hint">الأبواب تنحفظ على <b>العقد</b>، وأول ما ينسوى طلب رفع القياسات للعقد تنربط فيه بروحها.</p>
       ${!ACTIVE_ST.includes(P.status) ? '<p><button type="button" id="pdMkC" class="gr">✓ حوّل المشروع لعقد</button></p>' : ''}`, null);
     if ($('#pdMkC')) $('#pdMkC').onclick = () => { $('#dlg').close(); if (!confirm('تحوّل المشروع لعقد؟ (يوصل نظام المبيعات ويتقفل المخطط عليه)')) return; quickContract({ noPrint: 1 }); };
     amkToast('ما انرفعت: ' + (e.message || 'خطأ')); } }
+// sent before the contract has a measurement request: kept on the contract, they go on its first request by themselves
+function pdPendDlg(r) {
+  amkToast('✓ انحفظت ' + r.n + ' أبواب على العقد ' + (r.contract || '') + ' — تنربط بطلب القياس أول ما ينسوى', 'ok');
+  winDlg('الأبواب انحفظت على العقد', `<p>✓ انحفظت <b>${r.n}</b> أبواب على العقد <b dir="ltr">${esc(r.contract || '')}</b>.</p>
+    <p class="hint">ما فيه طلب رفع قياسات للعقد للحين. أول ما ينسوى الطلب (من أي مكان)، الأبواب تنحط عليه بروحها مع اعتماداتها وإشعاراتها — ما يحتاج ترفعها مرة ثانية.</p>
+    ${r.create_url ? `<p><a class="btn gr" href="${esc(r.create_url)}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 12px;border-radius:6px;background:#1b7a3d;color:#fff;text-decoration:none">📐 سوّ طلب رفع قياسات الحين</a></p>` : '<p class="hint">العقد للحين مو مفعّل — طلب القياس ينسوى بعد التفعيل (سند قبض ← تفعيل من المحاسبة).</p>'}`, null); }
 // new doors after the request already has its partition doors: they go on a NEW measurement request, saying why (so nothing is lost inside an old one)
 function pdReasonDlg(e) {
   winDlg('أبواب جديدة — طلب رفع قياسات جديد', `<p>الطلب <b dir="ltr">${esc(e.mr || '')}</b> عليه أبواب قواطع من قبل. الأبواب الجديدة تنرفع على <b>طلب رفع قياسات جديد</b> مستقل (والأبواب القديمة تتحدّث بطلبها). ليش هالأبواب؟</p>

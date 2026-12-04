@@ -329,7 +329,7 @@ async function apiRoute(req, res, route) {
     if (lk[2] === 'pdsend' && req.method === 'POST') { // «أبواب القواطع» → partition door approvals on the measurement request in the sales system
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       const b = await body(req); const doors = Array.isArray(b.doors) ? b.doors.slice(0, 60) : [];
-      const r = await djCall(req, 'partition/', { method: 'POST', timeout: 60000, body: { project_id: p.id, mr: b.mr || null, doors } });
+      const r = await djCall(req, 'partition/', { method: 'POST', timeout: 60000, body: { project_id: p.id, mr: b.mr || null, doors, new_request: b.new_request || null } });
       return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'djpull' && req.method === 'GET') { // the designer assigned in the sales system, brought here when the project is opened
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null, status: p.status });
