@@ -5766,15 +5766,24 @@ function doPrint(o = {}) {
   if (!framed) return window.print();
   const html = printHtml(); if (!html) return;
   const name = `امكان-${({ shapes: 'اشكال', quote: 'عرض-سعر', req: 'طلب-تسعير', contract: 'عقد' })[printView] || 'طباعة'}-${P.number || ''}-${(P.name || '').replace(/[\\/:*?"<>|]/g, '')}.html`;
-  deliverPrint(html, name);
+  if (DL) return deliverPrint(html, name); // inside Claude: a print file
+  directPrint(html, name);
 }
+// in the sales system (the program inside its page): print straight away — phones get the page in a new tab with its print sheet (save as PDF from there),
+// computers a hidden frame with the print window; only if the browser refuses both, the print file to download
+function directPrint(html, name) {
+  const auto = /print\(\)/.test(html) ? html : html.replace('</body>', '<script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body>');
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+  if (mobile) { let w = null; try { w = window.open('', '_blank'); } catch (e) {} if (w) { try { w.document.open(); w.document.write(auto); w.document.close(); return; } catch (e) { try { w.close(); } catch (_) {} } }
+    return deliverPrint(html, name); }
+  try { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    f.srcdoc = html.replace(/<script>window\.onload=\(\)=>setTimeout\(\(\)=>window\.print\(\),\d+\)<\/script>/, '').replace(/<script>setTimeout\(\(\)=>print\(\),\d+\)<\/script>/, ''); document.body.appendChild(f);
+    f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { deliverPrint(html, name); } setTimeout(() => f.remove(), 60000); }, 600); }
+  catch (e) { deliverPrint(html, name); } }
 function printDoc(html, name) { /* a print page of its own: a new window when allowed, otherwise (inside Claude) a print file to open */
   let framed = true; try { framed = window.self !== window.top; } catch (e) {}
   if (!framed) { const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); return; } }
-  if (!DL) { /* inside the sales system (an iframe): print through a hidden frame on this page — no download or popup needed */
-    try { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
-      f.srcdoc = html.replace(/<script>setTimeout\(\(\)=>print\(\),\d+\)<\/script>/, ''); document.body.appendChild(f);
-      f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { deliverPrint(html, name); } setTimeout(() => f.remove(), 60000); }, 600); return; } catch (e) {} }
+  if (!DL) return directPrint(html, name); // in the sales system: straight to the print window (a new tab on phones)
   deliverPrint(html.replace(/<script>setTimeout\(\(\)=>print\(\),\d+\)<\/script>/, '<script>window.onload=()=>setTimeout(()=>window.print(),500)<\/script>'), (name || 'امكان-طباعة').replace(/[\\/:*?"<>|]/g, '') + '.html');
 }
 function deliverPrint(html, name) {
