@@ -1045,10 +1045,10 @@ function contractChgDialog() {
   const was = P.contract.net != null ? +P.contract.net : null, now = can('prices') ? quoteCalc().net : null, d = was != null && now != null ? Math.round((now - was) * 1000) / 1000 : null;
   winDlg('المخطط تعدّل بعد العقد', `<p>هالمشروع معقود بتاريخ <b dir="ltr">${new Date(P.contract.t).toLocaleDateString('en-GB')}</b>، والمخطط أو شروط السعر تغيّرت بعده${P.contractChg ? ` (آخر تعديل: <b>${esc(P.contractChg.by)}</b>)` : ''}.</p>
     ${d != null ? `<p>قيمة العقد <b>${kdw(was)}</b> د.ك ← الحين <b>${kdw(now)}</b> د.ك — الفرق <b style="color:${d > 0 ? '#b71c1c' : '#1b5e20'}">${d > 0 ? '+' : ''}${kdw(d)}</b> د.ك</p>` : ''}
-    <p><b>اختار:</b></p>
-    <p><button type="button" id="ccBack">↩ رجّع المخطط مثل العقد</button> <span class="hint">— يلغي كل التعديلات اللي بعد العقد</span></p>
-    <p><button type="button" id="ccOk" class="gr">✓ اعتمد التعديل كملحق على العقد</button> <span class="hint">— العقد ياخذ المخطط الجديد${d > 0 ? `، والفرق ${kdw(d)} د.ك يروح لنظام المبيعات كملحق` : d < 0 ? '، والنقص يتعدل بنظام المبيعات يدوي' : ''}</span></p>
-    ${fr('سبب التعديل', '<input id="ccWhy" placeholder="مثلاً: العميل زاد شباك بالصالة">')}`, null);
+    ${fr('سبب التعديل *', '<input id="ccWhy" placeholder="مثلاً: العميل زاد شباك بالصالة">')}
+    <p class="hint" style="margin:4px 0 8px">«✓ اعتمد كملحق» تحت: العقد ياخذ المخطط الجديد${d > 0 ? `، والفرق ${kdw(d)} د.ك يروح لنظام المبيعات كملحق` : d < 0 ? '، والنقص يتعدل بنظام المبيعات يدوي' : ''}.</p>
+    <p style="margin:0"><button type="button" id="ccBack">↩ رجّع المخطط مثل العقد</button> <span class="hint">— يلغي كل التعديلات اللي بعد العقد</span></p>`, () => { $('#ccOk').click(); return false; }, { ok: '✓ اعتمد التعديل كملحق' });
+  $('#wOk').classList.add('gr'); $('#wOk').insertAdjacentHTML('afterend', '<button type="button" id="ccOk" style="display:none"></button>');
   $('#ccBack').onclick = () => { if (!confirm('ترجع المخطط مثل العقد؟ تنمسح كل التعديلات اللي بعده.')) return; P.items = JSON.parse(P.contract.items); if (P.contract.money) Object.assign(P, JSON.parse(P.contract.money)); delete P.contractChg; cur = Math.min(cur, P.items.length - 1); hist.length = 0; redo.length = 0; save(); $('#dlg').close(); render(); amkToast('✓ رجع المخطط مثل العقد', 'ok'); };
   $('#ccOk').onclick = () => { const why = $('#ccWhy').value.trim(); if (!why) { $('#ccWhy').style.outline = '2px solid #d32f2f'; $('#ccWhy').focus(); return; }
     $('#ccOk').disabled = true; (P.items || []).forEach(balance); // the drawing as it will be saved, so the approved copy matches it and the banner does not come back
