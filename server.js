@@ -236,6 +236,10 @@ async function apiRoute(req, res, route) {
       if (r && r.status !== 502 && (r.status !== 200 || !r.json || r.json.is_active === false || 'dj:' + r.json.id !== me.ext)) { delete sessions[tk]; writeJSON(SESS_F, sessions); return send(res, 401, { error: 'سجل دخول من جديد' }); }
       if (r && r.status === 200 && r.json) ssoUser(r.json); ss.chk = Date.now(); } } // a change made on the sales system's permissions page reaches here within 5 minutes
   // customers and contracts from the sales system — Django applies its own permissions to the forwarded cookie
+  if (route === 'dj/mrs' && req.method === 'GET') { // each project's measurement request and its designer (sales system), for the project list
+    if (!DJ_ON) return send(res, 200, { mrs: {} }); const ids = (new URL(req.url, 'http://x').searchParams.get('ids') || '').split(',').filter(x => /^[\w-]{1,64}$/.test(x)).slice(0, 300);
+    if (!ids.length) return send(res, 200, { mrs: {} }); const r = await djCall(req, 'projects/mrs/?ids=' + encodeURIComponent(ids.join(',')), { timeout: 15000 });
+    return send(res, 200, (r && r.status === 200 && r.json) || { mrs: {} }); }
   if (route === 'dj/customers' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams.get('q') || ''; const r = await djCall(req, 'customers/?q=' + encodeURIComponent(q)); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
   m0 = /^dj\/customers\/([^/]+)$/.exec(route);
   if (m0 && req.method === 'GET') { const r = await djCall(req, 'customers/' + encodeURIComponent(m0[1]) + '/'); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
