@@ -65,6 +65,18 @@ async function djCall(req, p, o = {}) {
   try { const r = await fetch(DJ + p, { method: o.method || 'GET', signal: c.signal, headers: Object.assign({ Cookie: req.headers.cookie || '', 'X-Amkan-Key': DJ_KEY, Accept: 'application/json' }, o.body ? { 'Content-Type': 'application/json' } : {}), body: o.body ? JSON.stringify(o.body) : undefined });
     return { status: r.status, json: r.status < 500 ? await r.json().catch(() => null) : null }; } catch (e) { return { status: 502, json: null }; } finally { clearTimeout(t); }
 }
+// send a project's line to the sales system and record the result on the project file (re-read, so a save made meanwhile is kept)
+function djLink(req, me, p) {
+  const v = p.djV || 0, body = { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
+    // the priced quote and the contract: the sales system makes its quotation / draft contract from them (only for who prices and quotes)
+    qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null };
+  return djCall(req, 'projects/link/', { method: 'POST', body }).then(r => {
+    const ok = !!r && (r.status === 200 || r.status === 409); // 409 = the sales system already has a newer version
+    const cur = readJSON(projFile(p.id), null); if (!cur || (cur.djV || 0) !== v) return; // a newer send owns the result
+    cur.djSync = ok ? Object.assign({ ok: 1, t: Date.now(), v }, r.json && r.json.reference_number ? { q: r.json.reference_number } : {}, r.json && r.json.contract_number ? { c: r.json.contract_number } : {}) : { ok: 0, t: Date.now(), v, err: r ? ((r.json && r.json.error) || ('HTTP ' + r.status)) : 'sso off' };
+    writeJSON(projFile(p.id), cur);
+  }).catch(() => {});
+}
 function ssoUser(d) { // find or create the local user that mirrors a Django account; role follows Django, extra perms stay local
   const all = users(), ext = 'dj:' + d.id; let u = all.find(x => x.ext === ext) || all.find(x => !x.ext && x.username === String(d.username));
   const role = DJ_ROLE[String(d.role || '').toLowerCase()] || (d.is_superuser ? 'admin' : 'sales');
@@ -108,7 +120,7 @@ const sees = (u, p) => owns(u, p) || can(u, 'seeAll') || !!shareOf(u, p);
 const limited = (u, p) => !owns(u, p) && !can(u, 'editAll') && u.role !== 'admin' && (shareOf(u, p) || {}).level === 'sales' && !!p.salesBase; // sales colleague after the design: fittings only
 const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit' || limited(u, p);
 let ENG = null; try { ENG = require(path.join(PUB, 'engine.js')); } catch (e) { console.error('engine.js not loaded: limited editing is not checked on the server'); }
-const MONEY = ['saved', 'payments', 'discount', 'discAmt', 'winDisc', 'moneyLog'];
+const MONEY = ['saved', 'payments', 'discount', 'discAmt', 'winDisc', 'moneyLog', 'qs']; // qs: the priced quote kept for the sales system
 const ACTIVE = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
 // price settings: who has neither «prices» nor «cost» gets the settings without any cost or selling price in them
 const seesMoney = u => can(u, 'prices') || can(u, 'cost');
@@ -332,10 +344,15 @@ async function apiRoute(req, res, route) {
         for (const k of PT) if (old && !same(old[k], p[k])) log.push({ t: Date.now(), who, k, from: old[k] ?? null, to: p[k] ?? null });
         const n0 = old && old.contract ? old.contract.net : null, n1 = p.contract ? p.contract.net : null; if ((old || p.contract) && !same(n0, n1)) log.push({ t: Date.now(), who, k: 'contract.net', from: n0, to: n1 });
         if (log.length) p.moneyLog = log.slice(-500); else delete p.moneyLog; }
+      // a project linked to a sales-system customer: keep its line on the customer's page current (status, and the contract value for who sees prices).
+      // Every send carries a version number (the sales system ignores an older one that arrives late), and its result is kept on the project
+      // (djSync: ok / when / error) so a failed send is visible and is sent again with the next save.
+      if (old && old.djSync) p.djSync = old.djSync; else delete p.djSync; // only the server writes this
+      if (old && old.djV) p.djV = old.djV; else delete p.djV;
+      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract);
+      if (relink) p.djV = (p.djV || 0) + 1;
       writeJSON(projFile(id), p);
-      // a project linked to a sales-system customer: keep its line on the customer's page current (status, and the contract value for who sees prices)
-      if (DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '')))
-        djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null } }).catch(() => {});
+      if (relink) djLink(req, me, p);
       return send(res, 200, { ok: 1 });
     }
     if (req.method === 'DELETE') {

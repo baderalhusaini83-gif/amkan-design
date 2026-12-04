@@ -982,6 +982,17 @@ function savePO() {
 }
 // after the contract the drawing is frozen: only «يعدل المخطط بعد العقد» may change it, and every such change is flagged with the old and new value
 const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) && !can('editContract') && !salesLim(p));
+// the priced quote the sales system keeps (one line per item, and the totals). Worked out again only when the drawing,
+// the price terms or the name change — the sales system makes its quotation from it, and its contract when the project becomes «عقد»
+function qsKeep() {
+  let k; try { k = JSON.stringify([P.items, moneyOf(P), P.name || '', P.number || '']); } catch (e) { return; }
+  let h = 5381; for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0; k = k.length + '.' + (h >>> 0).toString(36);
+  if (P.qs && P.qs.k === k) return;
+  const q = quoteCalc();
+  const lines = q.rows.map(x => { const it = x.it, sk = it.sky, sz = sk ? `${sk.L}×${sk.W}` : `${it.W}×${it.H}`, n = +it.qty || 1;
+    return `${it.num || ''} ${it.name || ''} — ${sz}${n > 1 ? ' ×' + n : ''} — ${kdw(x.u)} د.ك${n > 1 ? ' (المجموع ' + kdw(x.line) + ')' : ''}`.replace(/\s+/g, ' ').trim(); });
+  P.qs = { k, t: Date.now(), sub: q.sub, net: q.net, lines };
+}
 const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, discAmt: +p.discAmt || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
 const contractDiff = p => !!(p && p.contract && (JSON.stringify(p.items || []) !== p.contract.items || (p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money)));
 let limOK = null; // last saved state that passed the limited-edit rules
@@ -994,7 +1005,7 @@ const save = () => { if (!P || !ME || !canEditP(P)) return; if (!ACTIVE_ST.inclu
   if (contractDiff(P) && ACTIVE_ST.includes(P.status)) {
     if (contractLocked(P)) { P.items = JSON.parse(P.contract.items); if (P.contract.money) Object.assign(P, JSON.parse(P.contract.money)); cur = Math.min(cur, P.items.length - 1); hist.length = 0; redo.length = 0; setTimeout(() => { render(); winDlg('المخطط معتمد بعقد', `<p>🔒 هالمشروع صار <b>عقد</b> بتاريخ ${new Date(P.contract.t).toLocaleDateString('en-GB')}، والمخطط ما يتعدل.</p><p>أي تعديل على المواد أو المقاسات أو الخصم أو الضريبة أو جدول التسعير بعد العقد يحتاج المدير (صلاحية «يعدل المخطط بعد العقد»). رجّعت المخطط مثل ما انعقد.</p>`); }); return; }
     P.contractChg = { t: Date.now(), by: ME.name || ME.username, net: can('prices') ? quoteCalc().net : null }; // without «prices» the discount and the contract's price rules are not on this screen, so no number is guessed here
-  } else if (P.contractChg && !contractDiff(P)) delete P.contractChg; if (P._tmp) { if (!P.items.length) return; delete P._tmp; if (SRV.on && !LOCK.id) { LOCK.id = P.id; lockBeat(); } } if (!P.owner) { P.owner = ME.id; P.ownerName = ME.name; } P.items.forEach(balance); logChanges(); P.updated = Date.now(); const all = store.get('amkan.projects', {}); all[P.id] = P; store.set('amkan.projects', all); store.set('amkan.last', P.id); try { SAVE.last = JSON.stringify(P); } catch (e) {} snapKeep(); };
+  } else if (P.contractChg && !contractDiff(P)) delete P.contractChg; if (P._tmp) { if (!P.items.length) return; delete P._tmp; if (SRV.on && !LOCK.id) { LOCK.id = P.id; lockBeat(); } } if (!P.owner) { P.owner = ME.id; P.ownerName = ME.name; } P.items.forEach(balance); if (P.dj && P.dj.customer_id && can('prices') && can('quote') && (P.items || []).length) qsKeep(); logChanges(); P.updated = Date.now(); const all = store.get('amkan.projects', {}); all[P.id] = P; store.set('amkan.projects', all); store.set('amkan.last', P.id); try { SAVE.last = JSON.stringify(P); } catch (e) {} snapKeep(); };
 
 // glass colour in the drawing, read from the glass name: reflective (عاكس / ds / stopsol) = AGC Stopsol Classic (Belgium) — its "black" is really the grey;
 // tinted and clear = Guardian (GulfGuard, KSA) float: clear, grey, bronze, green, blue. [dark, middle, light] stops of the pane gradient
