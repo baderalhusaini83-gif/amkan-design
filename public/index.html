@@ -4114,6 +4114,7 @@ function gaDiffs() {
     const fees = (grp.fees || []).map(n => gFees().find(r => r[0] === n)).filter(r => r && +r[1] > 0), feeRate = fees.reduce((a, r) => a + +r[1], 0);
     let aluM2 = 0; if (feeRate) rows.filter(r => r.grp === grp).forEach(r => { const it = r.it, A = (it.sky ? skyArea(it.sky) : (+it.W || 0) * (+it.H || 0) / 1e6), t = iG.get(it) || 1; aluM2 += A * (r.w * r.h / t) * r.q; });
     const fee = Math.round(feeRate * aluM2 * 1000) / 1000;
+    if (feeRate && !fee) { out.push({ grp, from: [], to: grp.glass, m2: 0, amt: 0, min, st: 'nopanes', fees: fees.map(r => r[0]) }); continue; } // fees picked but no pane is on this glass yet
     rows.filter(r => r.grp === grp && r.g.name !== grp.glass).forEach(r => { const a = r.w * r.h / 1e6 * r.q; m2 += a; from.add(r.g.name); amt += (glassRate(grp.glass) - glassRate(r.g.name)) * a; });
     if (!(m2 > 0) && !fee) continue; amt = Math.round(amt * 1000) / 1000;
     if (grp.comp) { const extra = gCompRate(grp.comp) - gCat().flat; amt = Math.round(extra * m2 * 1000) / 1000; }
@@ -4125,7 +4126,7 @@ function gaDiffs() {
 const glassCharge = () => gaDiffs().filter(d => d.st === 'charge').reduce((a, d) => a + d.amt, 0);
 const glassPaid = p => ((p && p.payments) || []).filter(x => x.kind === 'glass').reduce((a, x) => a + (+x.amount || 0), 0);
 const glassDue = () => Math.max(0, glassCharge() - glassPaid(P));
-const GA_ST = { charge: 'فرق يتحصّل من العميل', ignored: 'فرق متجاهل (أقل من الحد)', gain: 'لصالح الشركة', zero: 'بدون فرق', noprice: 'زجاج جديد بدون سعر — حط سعر بيع المتر' };
+const GA_ST = { charge: 'فرق يتحصّل من العميل', ignored: 'فرق متجاهل (أقل من الحد)', gain: 'لصالح الشركة', zero: 'بدون فرق', noprice: 'زجاج جديد بدون سعر — حط سعر بيع المتر', nopanes: 'ما فيها ولا جامة — اضغط «🖌 لوّن جاماتها» عشان تنحسب الرسوم' };
 function gaLogDiffs() { // the proof: every change of a group's glass difference is kept (who, when, amount, the limit then, what happened to it)
   if (!P || !P.gApp) return; const A = P.gApp; A.dsig = A.dsig || {}; A.dlog = A.dlog || []; const who = (ME && (ME.name || ME.username)) || '', seen = new Set();
   for (const d of gaDiffs()) { seen.add(d.grp.id); const sig = [d.to, d.amt.toFixed(3), d.st, d.min].join('|'); if (A.dsig[d.grp.id] === sig) continue; A.dsig[d.grp.id] = sig;
@@ -4136,8 +4137,8 @@ function gaLogDiffs() { // the proof: every change of a group's glass difference
   if (C.length || A.charge) A.charge = { amt: Math.round(C.reduce((a, d) => a + d.amt, 0) * 1000) / 1000, lines: C.map(d => ({ grp: d.grp.name, from: d.from.join(' + '), to: d.to + (d.fee ? ` + رسوم ${d.fees.join(' + ')} (${d.aluM2.toFixed(2)} م² ألمنيوم = ${kd(d.fee)})` : ''), m2: Math.round(d.m2 * 1000) / 1000, amt: d.amt })) };
 }
 function gaDiffCell(d, inner) { // what one group's difference looks like (inner: for the staff; the customer only ever sees a charged one)
-  if (!d) return '<span class="hint">—</span>'; const col = { charge: '#b71c1c', ignored: '#8a6d00', gain: '#1b5e20', zero: '#666', noprice: '#e65100' }[d.st];
-  if (d.st === 'noprice') return `<b style="color:${col}">⚠</b> <small style="color:${col}">${GA_ST[d.st]}</small>`;
+  if (!d) return '<span class="hint">—</span>'; const col = { charge: '#b71c1c', ignored: '#8a6d00', gain: '#1b5e20', zero: '#666', noprice: '#e65100', nopanes: '#e65100' }[d.st];
+  if (d.st === 'noprice' || d.st === 'nopanes') return `<b style="color:${col}">⚠</b> <small style="color:${col}">${GA_ST[d.st]}</small>`;
   if (d.st === 'gain' && !(ME && (ME.role === 'admin' || ME.role === 'acct'))) return '<span class="hint">بدون فرق للعميل</span>';
   return `<b style="color:${col}">${d.st === 'zero' ? '0' : kd(Math.abs(d.amt))}</b> <small style="color:${col}">${GA_ST[d.st]}</small>${d.fee ? `<br><small class="hint">منها رسوم ${esc(d.fees.join(' + '))}: ${kd(d.fee)} (${d.aluM2.toFixed(2)} م² ألمنيوم)</small>` : ''}${inner && d.m2 ? ` <small class="hint">(${d.m2.toFixed(2)} م²)</small>` : ''}`;
 }
@@ -4154,7 +4155,7 @@ function gaGroupsDialog() {
         if (box && box.style.display !== 'none') { const cp = gReadComp(gi), nm = gCompName(cp); if (nm) { x.comp = cp; x.glass = nm; } }
         else if ($(`[data-gg="${gi}"]`)) x.glass = $(`[data-gg="${gi}"]`).value.replace(/\s+/g, ' ').trim(); }
       if (x.comp && (!x.name || x.name === oldG || (oldG && x.name.startsWith(oldG)) || x.name === x.glass)) { const c = gColOfType(x.comp.o && x.comp.o.t); if (c && !G.some(y => y !== x && y.name === c)) { x.name = c; x.color = gColHex(c); } } // named by its colour  // the name on the approval follows the glass when it was the glass's own name
- { const f = [...document.querySelectorAll(`[data-gfee="${e.dataset.gn}"]`)].filter(c => c.checked).map(c => c.value); if (f.length) x.fees = f; else delete x.fees; } if ($(`[data-gs="${e.dataset.gn}"]`)) x.spacer = $(`[data-gs="${e.dataset.gn}"]`).value.trim(); if ($(`[data-gp="${e.dataset.gn}"]`)) x.price = $(`[data-gp="${e.dataset.gn}"]`).value; }); if ($('#gaMin')) { const v = $('#gaMin').value; P.gApp.min = v === '' ? GA_MIN_DEF : Math.max(0, +v); } gCatRead(); gaLogDiffs(); save(); render(); }, { ok: 'حفظ', wide: 1, cls: 'gaw' });
+ { const f = [...document.querySelectorAll(`[data-gfee="${e.dataset.gn}"]`)].filter(c => c.checked).map(c => c.value); if (f.length) x.fees = f; else delete x.fees; } if ($(`[data-gs="${e.dataset.gn}"]`)) x.spacer = $(`[data-gs="${e.dataset.gn}"]`).value.trim(); if ($(`[data-gp="${e.dataset.gn}"]`)) x.price = $(`[data-gp="${e.dataset.gn}"]`).value; }); if ($('#gaMin')) { const v = $('#gaMin').value; P.gApp.min = v === '' ? GA_MIN_DEF : Math.max(0, +v); } gCatRead(); gaLogDiffs(); save(); render(); { const np = gaDiffs().filter(d => d.st === 'nopanes'); if (np.length) amkToast('⚠ الرسوم الإضافية ما انحسبت لـ ' + np.map(d => d.grp.name).join('، ') + ': ما فيها ولا جامة — لوّن جاماتها بـ«🖌 لوّن جاماتها»'); else { const f = gaDiffs().filter(d => d.fee); if (f.length) amkToast('✓ الرسوم الإضافية: ' + f.map(d => `${d.grp.name} ${kd(d.fee)} د.ك`).join('، ') + ' — انضافت على فرق الزجاج', 'ok'); } } }, { ok: 'حفظ', wide: 1, cls: 'gaw' });
   const gLive = i => { const o = $(`[data-gb="${i}"][data-k="ot"]`), n = $(`[data-gn="${i}"]`), c = gColOfType(o && o.value); if (c && n && !G.some((y, j) => j !== +i && y.name === c)) { n.value = c; const h = $(`[data-gc="${i}"]`); if (h) h.value = gColHex(c); } };
   document.querySelector('#gaT').addEventListener('change', e => { const i = e.target.dataset && e.target.dataset.gn; if (i == null || e.target.tagName !== 'SELECT') return; const h = gColHex(e.target.value), c = $(`[data-gc="${i}"]`); if (h && c) c.value = h; });
   document.querySelector('#gaT').addEventListener('change', e => { const i = e.target.dataset && e.target.dataset.gb; if (i != null) gLive(i); });
