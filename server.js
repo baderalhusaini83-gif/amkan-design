@@ -66,8 +66,12 @@ async function djCall(req, p, o = {}) {
     return { status: r.status, json: r.status < 500 ? await r.json().catch(() => null) : null }; } catch (e) { return { status: 502, json: null }; } finally { clearTimeout(t); }
 }
 // send a project's line to the sales system and record the result on the project file (re-read, so a save made meanwhile is kept)
+// the project's glass types (approval groups + the glass of each item): the sales system adds them to «خيارات بنود الزجاج» for the glass staff
+const glassNames = p => { const out = [], seen = new Set(), add = n => { n = String(n || '').replace(/\s+/g, ' ').trim(); if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push(n.slice(0, 255)); } };
+  ((p && p.gApp && Array.isArray(p.gApp.groups)) ? p.gApp.groups : []).forEach(g => add(g && (g.name || g.glass)));
+  ((p && Array.isArray(p.items)) ? p.items : []).forEach(it => it && !it.del && add(it.glass)); return out.slice(0, 40); };
 function djLink(req, me, p) {
-  const v = p.djV || 0, body = { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
+  const v = p.djV || 0, body = { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', glass: glassNames(p), total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
     // the priced quote and the contract: the sales system makes its quotation / draft contract from them (only for who prices and quotes)
     qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null,
     // who the owner shared the drawing with (sales-system accounts): the sales system gives them this customer and project there too
@@ -364,7 +368,7 @@ async function apiRoute(req, res, route) {
       if (old && old.djSync) p.djSync = old.djSync; else delete p.djSync; // only the server writes this
       for (const k of ['designer', 'noDesigner', 'dlog']) if (old && old[k]) p[k] = old[k]; else delete p[k]; // set only through «المصمم» (execution department)
       if (old && old.djV) p.djV = old.djV; else delete p.djV;
-      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []) || (old.paci || '') !== (p.paci || '') || (old.address || '') !== (p.address || ''));
+      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []) || (old.paci || '') !== (p.paci || '') || (old.address || '') !== (p.address || '') || JSON.stringify(glassNames(old)) !== JSON.stringify(glassNames(p)));
       if (relink) p.djV = (p.djV || 0) + 1;
       writeJSON(projFile(id), p);
       if (relink) djLink(req, me, p);
