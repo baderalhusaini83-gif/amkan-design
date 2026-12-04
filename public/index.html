@@ -5403,6 +5403,10 @@ function printHtml() {
 body{overflow:visible!important;height:auto!important;background:#fff}#main{height:auto!important;overflow:visible!important}</style></head><body><main id="main" class="${main.className}">${cl.innerHTML}</main><script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
 function doPrint() {
+  // a quotation / contract needs its template first: say so and open the template box instead of printing a page without one
+  if (P && (printView === 'quote' || printView === 'contract')) { const st = printView === 'quote' ? P.qDoc || {} : P.cDoc || {};
+    if (!(TPLS || []).some(t => t.id === st.tpl)) { amkToast('اختار القالب أول — من «القالب» فوق ' + (printView === 'quote' ? 'عرض السعر' : 'العقد') + '، وبعدها اطبع', 'info');
+      const d = document.querySelector('#main details.dqed'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { const q = document.getElementById('dqQ'); if (q) q.focus(); }, 350); } return; } }
   if (printView === 'quote' && P && canEditP(P)) { P.qDoc = P.qDoc || {}; P.qDoc.sent = Date.now(); if (!P.qDoc.date) P.qDoc.date = isoDay(Date.now()); save(); setTimeout(() => { try { bellRefresh(); } catch (e) {} }, 300); } /* the quotation's validity runs from the day it was printed */
   let framed = true; try { framed = window.self !== window.top; } catch (e) {}
   if (!framed) return window.print();
