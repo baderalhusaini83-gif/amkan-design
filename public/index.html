@@ -2785,7 +2785,7 @@ function pliseDialog(base, onOk) {
 // ---------- special doors sold by the m² (length × width): pivot (محوري), economy (اقتصادي), main door on normal hinges, door on hidden hinges ----------
 // it.pivot = { kind, clad: [{ W, H }], disc: KD off each door, handle: 'normal'|'elec', hNo, hName (electronic handle), hinge: 'normal'|'closer', lowOk: who approved a price under the minimum }
 // rates, minimums and the cladding rate are the manager's («قواعد أسعار البيع»); under the minimum only with the «doorLow» permission — then the price is «بموجب مسودة التسعير»
-const PV_KINDS = [['pivot', 'باب محوري', 600, 2250, 0], ['eco', 'باب اقتصادي', 150, 0, 0], ['main', 'باب رئيسي مفصلات عادية', 250, 0, 2600], ['hidden', 'باب مفصلات مخفية', 350, 0, 3000]]; // [kind, name, KD/m², least price, longest door (mm, 0 = no limit)]
+const PV_KINDS = [['pivot', 'باب محوري', 600, 2250, 0], ['eco', 'باب اقتصادي', 150, 0, 2550], ['main', 'باب رئيسي مفصلات عادية', 250, 0, 2600], ['hidden', 'باب مفصلات مخفية', 350, 0, 3000]]; // [kind, name, KD/m², least price, longest door (mm, 0 = no limit)]
 const PIVOT_DEF = Object.assign({ clad: 150 }, ...PV_KINDS.map(([k, , r, m]) => ({ ['r_' + k]: r, ['m_' + k]: m })));
 const pivotCfg = () => Object.assign({}, PIVOT_DEF, OVR().pivot || {});
 const pvKind = it => { const k = (it.pivot || {}).kind; return PV_KINDS.find(x => x[0] === k) || PV_KINDS[0]; };
