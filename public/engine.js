@@ -1264,7 +1264,7 @@
         const fn = par ? mapFn(par.getAttribute('wingFunction')) : 'Turn';
         const n = getNode(w.getAttribute('positionCode')); if (n.t !== 'split') { n.t = 'wing'; n.fn = fn; n.side = par && par.getAttribute('gripSide') === 'left' ? 'L' : 'R'; }
       }
-      proj.items.push({ id: Math.random().toString(36).slice(2), name: it.getAttribute('ItemName') || '', code: it.getAttribute('InstallCode') || '', qty: +it.getAttribute('ItemQuantity') || 1, sys: sysId, color: guid(it.getAttribute('ColorID')), glass: it.getAttribute('glassName') || '', gprice: saved[it.getAttribute('glassName')] || undefined, W, H, tree: nodes['0'] });
+      proj.items.push({ id: Math.random().toString(36).slice(2), name: String(it.getAttribute('ItemName') || '').replace(/^(\s*(النسخ|نسخة|نسخ|Copy of|Copy)\s+)+/i, '').trim(), code: it.getAttribute('InstallCode') || '', qty: +it.getAttribute('ItemQuantity') || 1, sys: sysId, color: guid(it.getAttribute('ColorID')), glass: it.getAttribute('glassName') || '', gprice: saved[it.getAttribute('glassName')] || undefined, W, H, tree: nodes['0'] });
     }
     return proj;
   }

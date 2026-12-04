@@ -371,6 +371,7 @@ function pushProject(id, data) { /* one send at a time per project, the newest w
       if (e.status === 423) { SAVE.pend.delete(id); LDB.del('pend:' + id).catch(() => {}); if (P && P.id === id) { LOCK.id = id; lockLost(); } return; }
       if (e.status === 403 || e.status === 409) { // refused for good (no right, or a rule such as «link the sales customer before the contract»): stop retrying, say why, take the server's copy back
         SAVE.pend.delete(id); LDB.del('pend:' + id).catch(() => {}); saveUI(); amkToast('ما انحفظ: ' + (e.message || 'السيرفر رفض التعديل'));
+        if (e.code === 'phone_match' && P && P.id === id) setTimeout(() => djPickDlg(e), 400); // the mobile is on another customer: the employee picks
         api('GET', 'projects?ids=' + encodeURIComponent(id)).then(r => { projApply({ projects: r.projects }); if (P && P.id === id) openProject(id); }).catch(() => {}); return; }
       SAVE.err = 'ما وصل للسيرفر (' + (e.message || 'النت مقطوع') + ')'; syncErr = e.message; showSync(); clearTimeout(SAVE.retry); SAVE.retry = setTimeout(() => syncProjects(MEM['amkan.projects'] || {}), 8000); })
     .finally(() => { delete SAVE.inf[id]; saveUI(); if (SAVE.again.delete(id)) { const cur2 = (MEM['amkan.projects'] || {})[id]; if (cur2) pushProject(id, cur2); } }); }
@@ -433,8 +434,11 @@ async function refreshProjects() { // pull what changed since the last pull (new
   } catch (e) {} finally { SYNC.busy = null; } })();
   return SYNC.busy;
 }
+// item names copied in iWinDoor come in as «النسخ النسخ … المادة 1»: the copy prefixes go (the number tells the items apart)
+const cleanItemName = n => String(n || '').replace(/^(\s*(النسخ|نسخة|نسخ|Copy of|Copy)\s+)+/i, '').trim();
+const cleanNames = p => { (p && p.items || []).forEach(it => { if (it && it.name && cleanItemName(it.name) !== it.name) it.name = cleanItemName(it.name); }); };
 async function openProject(id, o = {}) {
-  const done = p => { stNorm(p); if (EMBED) try { window.parent.postMessage({ amkan: 'project', id: p.id }, location.origin); } catch (e) {} if (LOCK.id && LOCK.id !== p.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; selC = null; selM = null; multiSel.clear(); if (o.then) o.then(); render(); };
+  const done = p => { stNorm(p); cleanNames(p); if (EMBED) try { window.parent.postMessage({ amkan: 'project', id: p.id }, location.origin); } catch (e) {} if (LOCK.id && LOCK.id !== p.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; selC = null; selM = null; multiSel.clear(); if (o.then) o.then(); render(); };
   if (!SRV.on) { const p = store.get('amkan.projects', {})[id]; if (p) done(p); return !!p; }
   if (LOCK.id === id && P && P.id === id) { done(P); return true; }
   try {
@@ -906,7 +910,9 @@ function iwSale(it, r, oh) {
   return { profile: P2, glass: G2, acc: A2 + xs, total: P2 + G2 + A2 + xs };
 }
 const priced = it => { if (it.pivot) { const r = calc(it); r.sale = pivotSale(it); return r; } if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
-  if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r); }
+  if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { const ds = r.doorSale; delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r);
+    // the door price on «قواعد أسعار البيع» is the least a door sells for (double = twice, bigger = by the m²) — also when priced like iWinDoor; a contract signed before this keeps its price
+    if (ds && (OVR() === overrides || OVR().doorMin) && r.sale.total < ds.v + ds.extras) { r.doorSale = Object.assign(ds, { min: 1 }); r.sale = { profile: ds.v, glass: 0, acc: ds.extras, total: ds.v + ds.extras }; } }
   if (it.sky) { const sp = skyPrice(it.sky); r.skyP = sp; r.sale = { profile: 0, glass: 0, acc: 0, total: sp.total }; }
   else { curveGlassSale(it, r); fixAdds(it, r); }
   return r; };
@@ -926,7 +932,7 @@ function fixAdds(it, r) { const a = [];
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
 // curtain wall, skylight, pipes and folding have their own letter series (CW1, SKY1, PIPE1, FOLD1…) outside the normal 1, 2, 3 numbering
 // one rule for every new item: windows and sliding share the W series (W1, W2…), doors D1…, and each special kind its own letters; old plain numbers stay as they were
-const NUM_PFX = { win: 'W', slide: 'W', door: 'D', cw: 'CW', fl: 'FL', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', pivot: 'PV' };
+const NUM_PFX = { win: 'W', slide: 'W', door: 'D', cw: 'CW', fl: 'FL', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', pivot: 'PV', box: 'BOX' };
 // an automatic W/D number follows the item when its kind changes (a window gets a door leaf → D3); a number typed by hand or an old plain number is never touched
 function fixNumSeries(it) { const m = /^(W|D)(\d+)$/.exec(String(it.num || '')), pf = numPfx(it); if (!m || m[1] === pf || !['W', 'D'].includes(pf) || it.numHand) return; const was = it.num, nn = nextNum(it); it.num = nn; if (isDefName(it.name, was)) it.name = defName(it, nn); }
 const defName = (it, n) => (itemCat(it) === 'slide' ? 'سحاب ' : 'المادة ') + n, isDefName = (nm, n) => nm === 'المادة ' + n || nm === 'سحاب ' + n;
@@ -1030,13 +1036,13 @@ const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) &
 // the priced quote the sales system keeps (one line per item, and the totals). Worked out again only when the drawing,
 // the price terms or the name change — the sales system makes its quotation from it, and its contract when the project becomes «عقد»
 function qsKeep() {
-  let k; try { k = JSON.stringify([P.items, moneyOf(P), P.name || '', P.number || '']); } catch (e) { return; }
+  let k; try { k = JSON.stringify([P.items, moneyOf(P), P.name || '', P.number || '', (P.qDoc || {}).date || '', (P.qDoc || {}).valid || 7]); } catch (e) { return; }
   let h = 5381; for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0; k = k.length + '.' + (h >>> 0).toString(36);
   if (P.qs && P.qs.k === k) return;
   const q = quoteCalc();
   const lines = q.rows.map(x => { const it = x.it, sk = it.sky, sz = sk ? `${sk.L}×${sk.W}` : `${it.W}×${it.H}`, n = +it.qty || 1;
     return `${it.num || ''} ${it.name || ''} — ${sz}${n > 1 ? ' ×' + n : ''} — ${kdw(x.u)} د.ك${n > 1 ? ' (المجموع ' + kdw(x.line) + ')' : ''}`.replace(/\s+/g, ' ').trim(); });
-  P.qs = { k, t: Date.now(), sub: q.sub, net: q.net, lines };
+  P.qs = { k, t: Date.now(), sub: q.sub, net: q.net, lines, date: (P.qDoc || {}).date || '', valid: +(P.qDoc || {}).valid || 7 }; // the printed quotation's date and validity: the sales system's expiry follows them
 }
 // the drawing changed after the contract (by someone allowed to): put it back as signed, or approve it — the contract takes the new drawing and price,
 // and the difference goes to the sales system as an addendum on the contract (every approval kept on the project)
@@ -4424,7 +4430,7 @@ function renderGlassApp() {
 }
 // the gap (spacer) each system takes, for the factory order (the glass staff can still change it)
 function gapRule(it) { const c = itemCat(it), s = lib.sys[it.sys] || {}, n = (s.name || '') + ' ' + (s.producer || '');
-  if (c === 'sky' || it.sky) return '12'; if (c === 'cw') return '12'; if (c === 'fl') return ''; // frameless folding: single glass, no gap
+  if (c === 'sky' || it.sky) return '12'; if (c === 'cw' || (c === 'box' && s.type === 'CurtainWall')) return '12'; if (c === 'fl') return ''; // frameless folding: single glass, no gap
   if (/sl\s*-?\s*38/i.test(n)) return '16'; if (/diva|ديفا/i.test(n)) return '24'; if (c === 'fold' && /lazy|ليزي/i.test(n)) return '24';
   if (/amkan|امكان|balexco|blaxco|بلكسكو|advance|ادفانس/i.test(n)) return '20'; return ''; }
 function renderGlassReq() {
@@ -4730,7 +4736,7 @@ function renderShapes() {
     return `<div class="shc">
       <div class="shh"><span class="shn">${esc(it.num || i + 1)}</span><div class="sht"><b>${esc(s.name || it.sys || '')}</b><small>${esc(it.name || '')}</small></div><span class="shq">العدد <b>${it.qty || 1}</b></span></div>
       <div class="shd">${draw(it, { noguide: true, sky3d: false, uid: 'p' + i + '_' + (uidN++) })}</div>
-      <div class="shm">${it.pivot ? `<span><i>المقاس (الطول × العرض)</i><b dir="ltr">${it.H} × ${it.W}</b></span>${pvLvTxt(it.pivot) ? `<span><i>الدرف</i><b>${pvLvTxt(it.pivot)}</b></span>` : ''}<span><i>المسكة</i><b>${esc(pvHandle(it.pivot))}</b></span><span><i>المفصلة</i><b>${esc(pvHinge(it.pivot))}</b></span>${pvExTxt(it.pivot) ? `<span><i>الإضافات</i><b>${esc(pvExTxt(it.pivot))}</b></span>` : ''}${(it.pivot.fix || []).length ? `<span><i>الثابت</i><b dir="ltr">${it.pivot.fix.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}${(it.pivot.clad || []).length ? `<span><i>التلبيس</i><b dir="ltr">${it.pivot.clad.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}<span style="flex-basis:100%"><b style="color:#1f3d99">${PV_LATER}</b></span>` : `<span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span><span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span>`}</div>${ioNeed(it) ? `<div class="shnt" style="background:#e8f0fe;border-color:#90caf9;color:#0d47a1;display:flex;align-items:center;gap:8px">${ioPlan(it, 120)}<b>${esc(ioTxt(it))}</b></div>` : ''}${it.curve ? `<div class="shnt" style="background:#e8f4fd;border-color:#90caf9;color:#0d47a1">◠ كيرف على جدار دائري — الوتر ${it.curve.chord} · عمق القوس ${it.curve.depth} · نصف القطر ${it.curve.R} · العرض المفرود ${it.W}</div>` : ''}${it.note ? `<div class="shnt">📝 ${esc(it.note)}</div>` : ''}</div>`;
+      <div class="shm">${it.pivot ? `<span><i>المقاس (الطول × العرض)</i><b dir="ltr">${it.H} × ${it.W}</b></span>${pvLvTxt(it.pivot) ? `<span><i>الدرف</i><b>${pvLvTxt(it.pivot)}</b></span>` : ''}<span><i>المسكة</i><b>${esc(pvHandle(it.pivot))}</b></span><span><i>المفصلة</i><b>${esc(pvHinge(it.pivot))}</b></span>${pvExTxt(it.pivot) ? `<span><i>الإضافات</i><b>${esc(pvExTxt(it.pivot))}</b></span>` : ''}${(it.pivot.fix || []).length ? `<span><i>الثابت</i><b dir="ltr">${it.pivot.fix.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}${(it.pivot.clad || []).length ? `<span><i>التلبيس</i><b dir="ltr">${it.pivot.clad.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}<span style="flex-basis:100%"><b style="color:#1f3d99">${PV_LATER}</b></span>` : `<span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span>${it.plise ? `<span><i>التول</i><b>${(it.plise || {}).mesh === 'black' ? 'أسود' : 'رمادي'}</b></span>` : `<span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span>`}`}</div>${ioNeed(it) ? `<div class="shnt" style="background:#e8f0fe;border-color:#90caf9;color:#0d47a1;display:flex;align-items:center;gap:8px">${ioPlan(it, 120)}<b>${esc(ioTxt(it))}</b></div>` : ''}${it.curve ? `<div class="shnt" style="background:#e8f4fd;border-color:#90caf9;color:#0d47a1">◠ كيرف على جدار دائري — الوتر ${it.curve.chord} · عمق القوس ${it.curve.depth} · نصف القطر ${it.curve.R} · العرض المفرود ${it.W}</div>` : ''}${it.note ? `<div class="shnt">📝 ${esc(it.note)}</div>` : ''}</div>`;
   };
   $('#main').innerHTML = `<style>
     .shp{width:min(100%,794px);height:1123px;margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:28px 34px 18px;display:flex;flex-direction:column;font:12.5px/1.35 Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl}
@@ -4779,7 +4785,7 @@ function localDay(d) { const x = new Date(d); return new Date(x.getTime() - x.ge
 const isoDay = localDay;
 const addDays = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + n); return isoDay(d); };
 const kdw = v => (Math.round(v * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
-const docNo = (pre, day) => pre + '-' + String(day || isoDay(Date.now())).replace(/-/g, '') + '-' + String(P.number || '').slice(-3);
+const docNo = pre => ((P.djSync || {})[pre === 'C' ? 'c' : 'q']) || ('AMK-' + String(P.number || '')); // one numbering: the quotation / contract number in the sales system (AMK-<project number>) is the one printed
 // a section's lines: selectable sections keep their fixed lines plus the ones ticked for this project
 function secLines(s, k, pick) { if (!s.sel) return s.i; const on = pick[k] || s.fix || []; return s.i.filter((x, j) => on.includes(j) || (s.fix || []).includes(j)); }
 // the editor above the page: template, sections and lines to include (not printed)
@@ -4925,8 +4931,9 @@ function bindMoneyTools(id) {
   if (!can('discount')) document.querySelectorAll(`#${id}Oh,#${id}Tax,#${id}More`).forEach(e => e.disabled = true);
 }
 // quantities by kind for the quotation/contract: windows and doors as a total, the rest with their sizes
-const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت'], ['plise', 'منخل بليسيه', 'منخل'], ['pivot', 'الأبواب المحورية والرئيسية', 'باب']];
+const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت'], ['plise', 'منخل بليسيه', 'منخل'], ['box', 'الصناديق', 'صندوق'], ['pivot', 'الأبواب المحورية والرئيسية', 'باب']];
 function itemCat(it) {
+  if (it.box) return 'box'; // a box (صندوق) is its own kind — not curtain wall, even when drawn on a curtain-wall system
   if (it.sky) return 'sky';
   if (it.plise) return 'plise';
   if (it.pivot) return 'pivot';
@@ -4939,14 +4946,14 @@ function itemCat(it) {
 function catRows(withSizes) {
   const g = {};
   for (const it of activeItems()) {
-    const c = itemCat(it), r = g[c] = g[c] || { n: 0, sys: new Set(), sz: {}, col: new Set(), gl: new Set() }; r.n += it.cornerG && it.cornerSide === 'B' ? 0 : +it.qty || 1; if (c !== 'sky') r.sys.add((lib.sys[it.sys] || {}).name || ''); r.col.add(shadeName(it.shade) || 'فضي'); if (it.glass && !/^(-|None Glass|Other)$/.test(it.glass)) r.gl.add(it.glass);
+    const c = itemCat(it), r = g[c] = g[c] || { n: 0, sys: new Set(), sz: {}, col: new Set(), gl: new Set() }; r.n += it.cornerG && it.cornerSide === 'B' ? 0 : +it.qty || 1; if (c !== 'sky') r.sys.add((lib.sys[it.sys] || {}).name || ''); if (!it.pivot) r.col.add(shadeName(it.shade) || 'فضي'); if (!it.plise && !it.pivot && it.glass && !/^(-|None Glass|Other)$/.test(it.glass)) r.gl.add(it.glass); // a pleated screen / special door has no glass
     const sk = it.sky, k = sk ? `${(SKY_T.find(x => x[0] === (sk.poly ? 'poly' : sk.type)) || [, ''])[1]}|${sk.L} × ${sk.W}` : `${it.W} × ${it.H}`; r.sz[k] = (r.sz[k] || 0) + (+it.qty || 1);
   }
   return ITEM_CATS.filter(([c]) => g[c]).map(([c, name, unit]) => ({ c, name, unit, n: g[c].n, sys: [...g[c].sys].filter(Boolean).join('، '), col: [...g[c].col].join('، '), gl: [...g[c].gl].join('، '),
     sizes: (withSizes || !['win', 'door'].includes(c)) ? Object.entries(g[c].sz).map(([k, q]) => `<span class="dqsz">${k.includes('|') ? esc(k.split('|')[0]) + ' ' : ''}<bdi dir="ltr">${esc(k.split('|').pop())}</bdi>${q > 1 ? ` <b>×${q}</b>` : ''}</span>`).join('') : '' }));
 }
 const catTable = st => { const rows = catRows(false); /* windows and doors: always 'as per the drawings' */ return `<table class="dqt"><thead><tr><th class="n" style="width:30px">#</th><th>البند</th><th class="n">العدد</th><th>القياسات بالملم (العرض × الارتفاع)</th></tr></thead><tbody>
-  ${rows.map((r, k) => `<tr><td class="n"><b>${k + 1}</b></td><td><b>${r.name}</b>${r.sys ? `<br><small>${esc(r.sys)}</small>` : ''}<br><small class="dqcol">اللون: <b>${esc(r.col)}</b>${r.gl ? ` · الزجاج: <b><bdi dir="ltr">${esc(r.gl)}</bdi></b>` : ''}</small></td><td class="n"><b>${r.n}</b> ${r.unit}</td><td>${['win', 'door'].includes(r.c) ? '<b>حسب المخطط</b>' : r.sizes || '—'}</td></tr>`).join('')}
+  ${rows.map((r, k) => `<tr><td class="n"><b>${k + 1}</b></td><td><b>${r.name}</b>${r.sys ? `<br><small>${esc(r.sys)}</small>` : ''}${r.col || r.gl ? `<br><small class="dqcol">${r.col ? `اللون: <b>${esc(r.col)}</b>` : ''}${r.col && r.gl ? ' · ' : ''}${r.gl ? `الزجاج: <b><bdi dir="ltr">${esc(r.gl)}</bdi></b>` : ''}</small>` : ''}</td><td class="n"><b>${r.n}</b> ${r.unit}</td><td>${['win', 'door'].includes(r.c) ? '<b>حسب المخطط</b>' : r.sizes || '—'}</td></tr>`).join('')}
   <tr><td></td><td><b>المجموع</b></td><td class="n"><b>${rows.reduce((a, r) => a + r.n, 0)}</b></td><td></td></tr></tbody></table>`; };
 function renderQuoteDoc() {
   if (!TPLS) { $('#main').innerHTML = '<p class="hint" style="padding:20px">جاري تحميل القوالب…</p>'; loadTpls().then(() => { if (tab === 'print' && printView === 'quote') render(); }); return; }
@@ -5466,7 +5473,7 @@ function renderLib() {
     <div style="display:flex;gap:14px;flex-wrap:wrap">${Object.keys(AREA_SALE_DEF).map(k => `<label style="display:flex;gap:6px;align-items:center">${AREA_SALE_NM[k]}<input data-asale="${k}" type="number" step="any" min="0" value="${areaRateOf(k) ?? ''}" style="width:80px">د.ك / م²</label>`).join('')}</div>
     <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0">المادة الصغيرة: أقل من <input id="asmM2" type="number" step="any" min="0" value="${areaSmall().m2}" style="width:60px"> م² ما تنباع بالمتر، تنباع بـ <input id="asmMul" type="number" step="any" min="1" value="${areaSmall().mult}" style="width:60px"> × تكلفتها <span class="hint">(حط 0 بالمساحة عشان تلغي القاعدة)</span></p>
     <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0"><b>المنخل:</b> <input id="meR" type="number" step="any" min="0" value="${meshRate()}" style="width:60px"> د.ك / م² · <b>بايبات داخل باب/شباك ألمنيوم:</b> <input id="pFR" type="number" step="any" min="0" value="${pipeFillRate()}" style="width:70px"> د.ك / م² من الحشوة · <b>البايبات:</b> أقل سعر لباب البايب <input id="pLmin" type="number" step="any" min="0" value="${pipeLeafMin()}" style="width:70px"> د.ك <span class="hint">(الباب ما ينزل عن هالمبلغ، وإذا كبر يزيد بسعر متر الباب فوق)</span></p>
-    <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0"><b>الأبواب — سعر باب 1×2.5 م (أقل سعر، وإذا كبر يزيد بالمتر):</b> ${Object.keys(DOOR_SALE_DEF).map(k => `${k === 'Balexco' ? 'بلكسكو (كل أنظمتها)' : k} <input data-dsale="${esc(k)}" type="number" step="any" min="0" value="${(overrides.doorSale || {})[k] ?? DOOR_SALE_DEF[k]}" style="width:60px">`).join(' · ')} د.ك <span class="hint">(فضّي الخانة أو 0 يرجع الحساب العادي)</span></p>
+    <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0"><b>الأبواب — أقل سعر لباب 1×2.5 م (الدبل ضعفه، والأكبر يزيد بالمتر):</b> ${Object.keys(DOOR_SALE_DEF).map(k => `${k === 'Balexco' ? 'بلكسكو (كل أنظمتها)' : k} <input data-dsale="${esc(k)}" type="number" step="any" min="0" value="${(overrides.doorSale || {})[k] ?? DOOR_SALE_DEF[k]}" style="width:60px">`).join(' · ')} د.ك <span class="hint">(فضّي الخانة أو 0 يرجع الحساب العادي)</span></p>
     <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0"><b>الصندوق:</b> أقل من 1 م² <input data-bxs="small" type="number" step="any" min="0" value="${boxSaleCfg().small}" style="width:60px"> د.ك · فوق المتر <input data-bxs="rate" type="number" step="any" min="0" value="${boxSaleCfg().rate}" style="width:60px"> د.ك / م² · وإذا فيه ظهر أو عمقه أكثر من <input data-bxs="deep" type="number" step="any" min="0" value="${boxSaleCfg().deep}" style="width:60px"> ملم <input data-bxs="big" type="number" step="any" min="0" value="${boxSaleCfg().big}" style="width:60px"> د.ك / م²</p>
     <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0"><b>بوش أوت:</b> المادة كلها <input id="psR" type="number" step="any" min="0" value="${pushSale().rate}" style="width:60px"> د.ك / م² + <input id="psA" type="number" step="any" min="0" value="${pushSale().acc}" style="width:60px"> د.ك إكسسوار لكل درفة بوش أوت · <b>التكلفة علينا:</b> <input id="psC" type="number" step="any" min="0" value="${(overrides.extras.find(y => y.id === 'x12') || {}).price ?? 28.5}" style="width:60px"> د.ك للطقم (سنادين + يدة)</p></section>
   <section class="card" style="margin-bottom:12px"><h2>الأنظمة (${L.systems.length})</h2><div class="scroll"><table class="stack"><thead><tr><th>النظام</th><th>المورد</th><th>النوع</th><th class="n">تداخل الضلفة</th><th>القطاعات</th></tr></thead><tbody>
@@ -5726,7 +5733,13 @@ async function djAutoLink() { // a printed quotation must reach the sales system
   if (djAutoBusy || !(SRV.on && SRV.ssoUser && P && !(P.dj && P.dj.customer_id) && String(P.client || '').trim())) return; djAutoBusy = true;
   try { save(); await Promise.resolve(SAVE.inf[P.id]).catch(() => {}); const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/djauto', {}); P.dj = r.dj; const all = MEM['amkan.projects'] || {}; if (all[P.id]) all[P.id].dj = r.dj; save();
     amkToast((r.dj.auto === 'made' ? '✓ انضاف العميل «' : '✓ انربط بالعميل «') + (r.dj.customer || '') + '» بنظام المبيعات — عرض السعر يوصل قائمة عروض الأسعار هناك', 'ok'); }
-  catch (e) { amkToast('عرض السعر ما وصل نظام المبيعات: ' + (e.message || 'خطأ') + ' — اربط العميل من نافذة المشروع'); } finally { djAutoBusy = false; } }
+  catch (e) { if (e.code === 'phone_match') return djPickDlg(e); amkToast('عرض السعر ما وصل نظام المبيعات: ' + (e.message || 'خطأ') + ' — اربط العميل من نافذة المشروع'); } finally { djAutoBusy = false; } }
+// the project's mobile is already on a customer in the sales system: never linked by itself — the employee picks him here, or corrects the number
+function djPickDlg(e) { const L2 = (e.matches || []).filter(c => c && c.id);
+  winDlg('رقم الجوال مسجل لعميل', `<p>${esc(e.message || 'رقم الجوال مسجل لعميل ثاني بنظام المبيعات')}</p>${L2.length ? `<p class="hint">اختار العميل إذا هو نفسه:</p>${L2.map((c, i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer"><input type="radio" name="djPk" value="${esc(c.id)}" ${i === 0 ? 'checked' : ''}><span><b>${esc(c.name || '')}</b><br><small class="hint" dir="ltr">${esc([c.mobile || c.phone, c.civil_id, c.file_no].filter(Boolean).join(' · '))}</small></span></label>`).join('')}` : ''}
+    <p class="hint">إذا عميل ثاني: صحّح رقم الجوال من «بيانات المشروع».</p>`, L2.length ? () => { const id = (document.querySelector('[name="djPk"]:checked') || {}).value, c = L2.find(x => String(x.id) === String(id)); if (!c || !P) return;
+      P.dj = { customer_id: c.id, customer: c.name, t: Date.now() }; delete P.djAutoFail; const all = MEM['amkan.projects'] || {}; if (all[P.id]) all[P.id].dj = P.dj; save();
+      api('POST', 'dj/link', { project: P.id, customer_id: c.id }).catch(() => {}); amkToast('✓ انربط المشروع بالعميل «' + (c.name || '') + '»', 'ok'); render(); } : null, L2.length ? { ok: 'اربط بهذا العميل' } : undefined); }
 // «print the contract → make it a contract»: the same rules as the project window, without opening it (it opens only when something is missing)
 // the customer's data a contract needs (it goes to the sales system and onto the printed contract): full name, a real Kuwaiti civil ID, where he lives
 const kwCivil = v => { v = pinNorm(v || '').replace(/\s/g, ''); if (!/^[123]\d{11}$/.test(v)) return false; const m = +v.slice(3, 5), d = +v.slice(5, 7); if (m < 1 || m > 12 || d < 1 || d > 31) return false;
@@ -6730,13 +6743,13 @@ function renderErp() {
 // ======================= قواعد أسعار البيع: every fixed sale rule on one page for the manager — with defaults, reset, and who changed what =======================
 // a signed contract keeps the rules of the day it was signed (contract.saleRules), so a price change here never moves a signed price
 const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'pivot', 'cornerAdd', 'archAdd', 'meshMin', 'curveGlass'];
-const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); o.priceMode = overrides.priceMode || 'iwin'; if (overrides.iwMeter != null) o.iwMeter = overrides.iwMeter; return o; };
+const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); o.priceMode = overrides.priceMode || 'iwin'; o.doorMin = 1; if (overrides.iwMeter != null) o.iwMeter = overrides.iwMeter; return o; };
 const SR_SALE_X = [['x:x24', 'قفل باب ثلاثي (زيادة على سعر الباب)'], ['x:x9', 'مسكة عادية مع مفتاح'], ['x:x10', 'مسكة مربعة'], ['x:x11', 'مسكة مربعة مع مفتاح'], ['x:x7', 'دفاش خارجي'], ['x:x8', 'دفاش داخلي'], ['x:x22', 'دفاش مخفي'], ['x:x25', 'قفل مركزي — لكل درفة باب'], ['x:x27', 'مسكة مركزية — لكل درفة شباك'], ['x:x23', 'قفل لسان عادي'], ['glass:10mm سيكوريت مفرد', 'زجاج 10 ملم سيكوريت مفرد (د.ك / م²)']];
 function srRules() { /* [group, id, label, unit, default, read, write] */
   const ov = (k, sub) => { const o = overrides[k]; return sub == null ? o : o && o[sub]; };
   const setOv = (k, sub) => v => { if (sub == null) { if (v == null) delete overrides[k]; else overrides[k] = v; } else { overrides[k] = Object.assign({}, overrides[k]); if (v == null) delete overrides[k][sub]; else overrides[k][sub] = v; } };
   const num = v => v === '' || v == null || isNaN(+v) ? null : +v, R = [];
-  for (const k of Object.keys(DOOR_SALE_DEF)) R.push(['الأبواب — سعر باب 1×2.5 م (الدبل = ضعفه، والأكبر يزيد بالمتر)', 'door:' + k, k === 'Balexco' ? 'بلكسكو (كل أنظمتها)' : k, 'د.ك', DOOR_SALE_DEF[k], () => num(ov('doorSale', k)), setOv('doorSale', k)]);
+  for (const k of Object.keys(DOOR_SALE_DEF)) R.push(['الأبواب — أقل سعر لباب 1×2.5 م (الدبل ضعفه، والأكبر يزيد بالمتر)', 'door:' + k, k === 'Balexco' ? 'بلكسكو (كل أنظمتها)' : k, 'د.ك', DOOR_SALE_DEF[k], () => num(ov('doorSale', k)), setOv('doorSale', k)]);
   for (const k of Object.keys(AREA_SALE_DEF)) R.push(['البيع بالمتر المربع', 'area:' + k, AREA_SALE_NM[k] || k, 'د.ك / م²', AREA_SALE_DEF[k], () => num(ov('areaSale', k)), setOv('areaSale', k)]);
   R.push(['البيع بالمتر المربع', 'min:pkg', 'أقل سعر متر (المشروع فيه شبابيك وأبواب)', 'د.ك / م²', 70, () => num(ov('areaMin', 'pkg')), setOv('areaMin', 'pkg')]);
   R.push(['البيع بالمتر المربع', 'min:solo', 'أقل سعر متر (المادة بروحها) — أقل منه يحتاج صلاحية', 'د.ك / م²', 120, () => num(ov('areaMin', 'solo')), setOv('areaMin', 'solo')]);

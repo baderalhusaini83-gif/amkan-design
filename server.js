@@ -89,7 +89,7 @@ function djLink(req, me, p) {
     changes: can(me, 'prices') && p.contract && Array.isArray(p.contract.revs) ? p.contract.revs.filter(r => r && r.key && r.amt != null).map(r => ({ key: String(r.key), amt: +r.amt || 0, why: String(r.why || '').slice(0, 300), by: String(r.by || '').slice(0, 80), from: r.from, to: r.to })) : null,
     glass_diff: can(me, 'prices') && p.gApp && p.gApp.charge && p.contract ? { amt: +p.gApp.charge.amt || 0, lines: (p.gApp.charge.lines || []).slice(0, 30) } : null, total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
     // the priced quote and the contract: the sales system makes its quotation / draft contract from them (only for who prices and quotes)
-    qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null,
+    qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines, date: p.qs.date || '', valid: p.qs.valid || 7 } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null,
     // who the owner shared the drawing with (sales-system accounts): the sales system gives them this customer and project there too
     shared: (Array.isArray(p.shared) ? p.shared : []).map(x => { const uu = users().find(z => z.id === x.id); return uu && /^dj:\d+$/.test(uu.ext || '') ? { id: +uu.ext.slice(3), level: x.level } : null; }).filter(Boolean) };
   return djCall(req, 'projects/link/', { method: 'POST', body }).then(r => {
@@ -345,7 +345,7 @@ async function apiRoute(req, res, route) {
     if (lk[2] === 'djauto' && req.method === 'POST') { // not linked yet: find the same customer in the sales system (civil ID / phone) or add him, and link the project
       if (!DJ_ON) return send(res, 409, { error: 'نظام المبيعات مو مربوط' }); if (p.dj && p.dj.customer_id) return send(res, 200, { ok: 1, dj: p.dj });
       const r = await djCall(req, 'customers/', { method: 'POST', timeout: 20000, body: { name: p.client || p.name || '', phone: p.mobile || p.phone || '', civil: p.civil || '', address: p.address || '' } });
-      if (!r || r.status !== 200 || !r.json || !r.json.customer) return send(res, (r && r.status) || 502, { error: (r && r.json && r.json.error) || 'نظام المبيعات ما رد' });
+      if (!r || r.status !== 200 || !r.json || !r.json.customer) return send(res, (r && r.status) || 502, (r && r.json && r.json.error) ? r.json : { error: 'نظام المبيعات ما رد' }); // phone_match: the employee picks the customer
       fresh(); p.dj = Object.assign({}, p.dj || {}, { customer_id: r.json.customer.id, customer: r.json.customer.name, auto: r.json.made ? 'made' : 'found' }); p.djV = (p.djV || 0) + 1;
       writeJSON(projFile(id), p); djLink(req, me, p); return send(res, 200, { ok: 1, dj: p.dj }); }
     if (lk[2] === 'glassreq' && req.method === 'GET') { // the glass companies there, and the request already sent for this project with its status now
@@ -432,8 +432,8 @@ async function apiRoute(req, res, route) {
         if (DJ_ON && !(p.dj && p.dj.customer_id) && (mustLink || String(p.client || '').trim().length >= 3) && !(old && old.djAutoFail && old.djAutoFail.k === [p.client, p.mobile, p.civil].join('|') && !mustLink))
       {
         const r = await djCall(req, 'customers/', { method: 'POST', timeout: 20000, body: { name: p.client || p.name || '', phone: p.mobile || p.phone || '', civil: p.civil || '', address: p.address || '' } });
-        if ((!r || r.status !== 200 || !r.json || !r.json.customer) && !mustLink) { p.djAutoFail = { k: [p.client, p.mobile, p.civil].join('|'), e: (r && r.json && r.json.error) || 'نظام المبيعات ما رد', t: Date.now() }; }
-        else if (!r || r.status !== 200 || !r.json || !r.json.customer) return send(res, 409, { error: (r && r.json && r.json.error) || 'قبل العقد: اربط المشروع بعميل من نظام المبيعات (خانة «العميل من نظام المبيعات» بنافذة المشروع)', code: 'needCustomer' });
+        if ((!r || r.status !== 200 || !r.json || !r.json.customer) && !mustLink) { p.djAutoFail = Object.assign({ k: [p.client, p.mobile, p.civil].join('|'), e: (r && r.json && r.json.error) || 'نظام المبيعات ما رد', t: Date.now() }, r && r.json && r.json.code ? { code: r.json.code, m: r.json.matches || [] } : {}); }
+        else if (!r || r.status !== 200 || !r.json || !r.json.customer) return send(res, 409, { error: (r && r.json && r.json.error) || 'قبل العقد: اربط المشروع بعميل من نظام المبيعات (خانة «العميل من نظام المبيعات» بنافذة المشروع)', code: (r && r.json && r.json.code) || 'needCustomer', matches: (r && r.json && r.json.matches) || [] });
         else { p.dj = Object.assign({}, p.dj || {}, { customer_id: r.json.customer.id, customer: r.json.customer.name, auto: r.json.made ? 'made' : 'found' }); delete p.djAutoFail; } } }
       if (p.contract && !(old && old.contract)) p.contract = Object.assign({}, p.contract, { by: me.name || me.username, t: Date.now(), srv: { uid: me.id, t: Date.now() } }); // a new contract: signed by the logged-in user, server time
       { const log = Array.isArray(old && old.moneyLog) ? old.moneyLog.slice() : [], who = me.name || me.username;
