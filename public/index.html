@@ -2798,7 +2798,7 @@ function pivotSale(it) { const c = pivotCfg(), k = pvKind(it)[0], p = it.pivot |
 function pivotCalc(it) { const warn = []; if (!(+it.W > 0 && +it.H > 0)) warn.push('اكتب طول وعرض الباب');
   return { pieces: [], glass: [], acc: [], conn: [], cells: [], mull: [], warn, doorBottom: null, frameSides: [], rub: [], sil: 0, weight: 0, cost: { profile: 0, glass: 0, acc: 0, total: 0 } }; }
 const pvHandle = p => p.handle === 'elec' ? `مسكة إلكترونية${p.hName ? ' ' + p.hName : ''}${p.hNo ? ' (رقم ' + p.hNo + ')' : ''}` : 'مسكة عادية';
-const pvHinge = p => p.hinge === 'closer' ? 'مفصلة بدفاش' : 'مفصلة عادية';
+const pvHinge = p => p.kind === 'hidden' ? 'مفصلة مخفية' : p.hinge === 'closer' ? 'مفصلة بدفاش' : 'مفصلة عادية'; // a hidden-hinge door has hidden hinges only
 const pivotSum = it => { const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it);
   return [pvName(it), `${it.H} × ${it.W}`, (p.clad || []).length ? `تلبيس ${m.c.toFixed(2)} م²` : '', pvHandle(p), pvHinge(p), s.disc ? `خصم ${kdw(s.disc)} د.ك` : '', s.low ? 'بموجب مسودة التسعير' : ''].filter(Boolean).join(' · '); };
 function pivotDesc(it) { const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it), cl = p.clad || [];
@@ -2811,7 +2811,7 @@ function drawPivot(it, opts = {}) {
   let g = `<rect x="0" y="0" width="${W}" height="${H}" fill="#e9e4dc" stroke="#444" stroke-width="${U / 300}"/><rect x="${f}" y="${f}" width="${W - 2 * f}" height="${H - f}" fill="#5a4632" fill-opacity=".88"/>`;
   if (k === 'pivot') { const px = f + Math.min(W * .18, 300); g += `<line x1="${px}" y1="${f}" x2="${px}" y2="${H}" stroke="#c0392b" stroke-width="${U / 260}" stroke-dasharray="${U / 60} ${U / 90}"/><circle cx="${px}" cy="${f + U / 80}" r="${U / 70}" fill="#c0392b"/><circle cx="${px}" cy="${H - U / 80}" r="${U / 70}" fill="#c0392b"/>`; }
   else { const n = k === 'hidden' ? 0 : 3; for (let i = 0; i < n; i++) { const y = f + (H - f) * [0.1, 0.5, 0.88][i]; g += `<rect x="${f - U / 200}" y="${y - U / 60}" width="${U / 90}" height="${U / 30}" fill="#bbb" stroke="#333" stroke-width="${U / 900}"/>`; } }
-  if (p.hinge === 'closer') g += `<rect x="${f + U / 60}" y="${f + U / 120}" width="${Math.min(W * .3, 380)}" height="${U / 70}" rx="${U / 300}" fill="#9aa0a6" stroke="#333" stroke-width="${U / 900}"/>`;
+  if (p.hinge === 'closer' && k !== 'hidden') g += `<rect x="${f + U / 60}" y="${f + U / 120}" width="${Math.min(W * .3, 380)}" height="${U / 70}" rx="${U / 300}" fill="#9aa0a6" stroke="#333" stroke-width="${U / 900}"/>`;
   const hx = W - f - Math.max(80, W * .12);
   g += p.handle === 'elec' ? `<rect x="${hx - U / 80}" y="${H * .45}" width="${U / 28}" height="${U / 9}" rx="${U / 160}" fill="#222" stroke="#999" stroke-width="${U / 700}"/><circle cx="${hx + U / 200}" cy="${H * .45 + U / 30}" r="${U / 120}" fill="#4fc3f7"/>`
     : (k === 'pivot' ? `<rect x="${hx}" y="${(H - Math.min(H * .45, 1400)) / 2}" width="${U / 70}" height="${Math.min(H * .45, 1400)}" rx="${U / 200}" fill="#d8d8d8" stroke="#333" stroke-width="${U / 600}"/>` : `<rect x="${hx - U / 25}" y="${H * .5}" width="${U / 18}" height="${U / 90}" rx="${U / 300}" fill="#d8d8d8" stroke="#333" stroke-width="${U / 700}"/>`);
@@ -2823,7 +2823,7 @@ function drawPivot(it, opts = {}) {
 function pivotDialog(base, onOk) {
   const edit = !!(base && base.id), it = Object.assign(blankItem(), edit ? base : { W: 1200, H: 2700 });
   it.tree = { t: 'fix' }; it.glass = '-'; const p = it.pivot = Object.assign({ kind: 'pivot', clad: [], handle: 'normal', hinge: 'normal' }, JSON.parse(JSON.stringify(it.pivot || {}))); let clad = (p.clad || []).map(x => ({ W: +x.W || 0, H: +x.H || 0 }));
-  if (p.handle !== 'elec') p.handle = 'normal'; if (p.hinge !== 'closer') p.hinge = 'normal';
+  if (p.handle !== 'elec') p.handle = 'normal'; if (p.hinge !== 'closer') p.hinge = 'normal'; /* «hidden» is set from the door kind when saved */
   const num = (id, v, ph) => `<input id="${id}" class="s" type="number" inputmode="numeric" min="0" value="${v ? Math.round(v) : ''}" placeholder="${ph || ''}">`, c = pivotCfg(), canD = can('discount'), canLow = can('doorLow');
   const seg = (name, cur2, opts) => `<span style="display:flex;gap:6px;flex-wrap:wrap">${opts.map(([v, t]) => `<label style="margin:0;display:flex;gap:4px;align-items:center;color:inherit;border:1px solid var(--line);border-radius:14px;padding:3px 10px;cursor:pointer"><input type="radio" name="${name}" value="${v}" ${String(cur2) === String(v) ? 'checked' : ''}>${t}</label>`).join('')}</span>`;
   const r = nm => (document.querySelector(`input[name="${nm}"]:checked`) || {}).value;
@@ -2834,7 +2834,7 @@ function pivotDialog(base, onOk) {
     `<div style="margin:8px 0;padding:8px;border:1px dashed var(--line);border-radius:8px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:2px"><b>التلبيس</b><small class="hint">الطول × العرض بالملم — المتر ${kdw(+c.clad)} د.ك</small></div><div id="pvCl"></div><button type="button" id="pvAdd" style="margin-top:4px;white-space:nowrap;width:auto;padding:5px 14px">➕ إضافة تلبيس</button></div>` +
     fr('نوع المسكة', seg('pvHd', p.handle, [['normal', 'عادية'], ['elec', 'إلكترونية']])) +
     `<div id="pvElec" style="display:none;margin:0 0 6px;padding:6px 8px;background:#eef6ff;border-radius:6px">${fr('رقم المسكة', `<input id="pvHNo" value="${esc(p.hNo || '')}" placeholder="رقم / موديل المسكة">`)}${fr('اسم المسكة', `<input id="pvHNm" value="${esc(p.hName || '')}" placeholder="اسم المسكة">`)}</div>` +
-    fr('نوع المفصلة', seg('pvHg', p.hinge, [['normal', 'عادية'], ['closer', 'مفصلة بدفاش']])) +
+    `<div id="pvHgRow">${fr('نوع المفصلة', seg('pvHg', p.hinge, [['normal', 'عادية'], ['closer', 'مفصلة بدفاش']]))}</div><div id="pvHgHid" style="display:none">${fr('نوع المفصلة', '<b>مفصلة مخفية</b>')}</div>` +
     fr('المكان / الاسم', `<input id="pvN" value="${esc(it.name || '')}" placeholder="مثلاً: المدخل الرئيسي">`) +
     fr('العدد', num('pvQ', it.qty || 1)) +
     fr('خصم على هالبند (د.ك لكل باب)', `<input id="pvD" class="s" type="number" min="0" step="1" value="${+p.disc || ''}" placeholder="0" ${canD ? '' : 'disabled title="الخصم يحتاج صلاحية الخصم"'}>`) +
@@ -2855,9 +2855,9 @@ function pivotDialog(base, onOk) {
     });
   const rd = () => { clad = [...document.querySelectorAll('#pvCl [data-cl]')].map(r2 => ({ H: +r2.querySelector('[data-k="H"]').value || 0, W: +r2.querySelector('[data-k="W"]').value || 0 })); };
   const trial = () => { rd(); const hd = r('pvHd') === 'elec' ? 'elec' : 'normal';
-    return Object.assign({}, it, { W: +$('#pvW').value || 0, H: +$('#pvH').value || 0, pivot: Object.assign({}, p, { kind: r('pvK') || 'pivot', clad, handle: hd, hNo: $('#pvHNo').value.trim(), hName: $('#pvHNm').value.trim(), hinge: r('pvHg') === 'closer' ? 'closer' : 'normal', disc: canD ? Math.max(0, Math.round(+$('#pvD').value || 0)) : p.disc }) }); };
+    return Object.assign({}, it, { W: +$('#pvW').value || 0, H: +$('#pvH').value || 0, pivot: Object.assign({}, p, { kind: r('pvK') || 'pivot', clad, handle: hd, hNo: $('#pvHNo').value.trim(), hName: $('#pvHNm').value.trim(), hinge: r('pvK') === 'hidden' ? 'hidden' : r('pvHg') === 'closer' ? 'closer' : 'normal', disc: canD ? Math.max(0, Math.round(+$('#pvD').value || 0)) : p.disc }) }); };
   const tot = () => { const t = trial(), m = pivotM2(t), s0 = pivotSale(Object.assign({}, t, { pivot: Object.assign({}, t.pivot, { lowOk: null }) })), q = Math.max(1, +$('#pvQ').value || 1);
-    $('#pvElec').style.display = t.pivot.handle === 'elec' ? '' : 'none';
+    $('#pvElec').style.display = t.pivot.handle === 'elec' ? '' : 'none'; $('#pvHgRow').style.display = t.pivot.kind === 'hidden' ? 'none' : ''; $('#pvHgHid').style.display = t.pivot.kind === 'hidden' ? '' : 'none';
     $('#pvRule').innerHTML = `${esc(pvName(t))}: المتر <b>${kdw(s0.rate)} د.ك</b> (الطول × العرض)، التلبيس <b>${kdw(+c.clad)} د.ك</b>/م²${s0.min ? ` · أقل سعر للباب <b>${kdw(s0.min)} د.ك</b>` : ''}`;
     $('#pvTot').innerHTML = `الباب ${m.d.toFixed(2)} م² × ${kdw(s0.rate)} = <b>${kdw(m.d * s0.rate)}</b>${m.c ? ` · التلبيس ${m.c.toFixed(2)} م² × ${kdw(+c.clad)} = <b>${kdw(m.c * c.clad)}</b>` : ''}${s0.minUp ? `<br>أقل من أقل سعر ← <b>${kdw(s0.min)} د.ك</b>` : ''}${s0.disc ? ` · خصم <b style="color:#c62828">−${kdw(s0.disc)}</b>` : ''}`
       + (s0.lifted ? `<br><span style="color:#c62828">الخصم ${kdw(t.pivot.disc)} ينزّله إلى ${kdw(s0.gross - Math.min(t.pivot.disc, s0.gross))} د.ك — أقل من ${kdw(s0.min)}: ${canLow ? 'توافق عليه عند الحفظ (بموجب مسودة التسعير)' : 'يحتاج موافقة — بدونها يبقى ' + kdw(s0.min)}</span>` : '')
