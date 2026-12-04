@@ -185,6 +185,7 @@ dialog.wd::backdrop{background:#0000}
 .fr{display:grid;grid-template-columns:88px minmax(0,1fr) 20px;align-items:center;gap:6px;margin:7px 0}
 .fr>label{text-align:end;color:#000;line-height:1.25;overflow-wrap:anywhere} /* a long label wraps instead of running over its box */
 dialog.wd.proj{width:min(96vw,600px)}dialog.wd.proj .fr{grid-template-columns:minmax(110px,170px) minmax(0,1fr) 20px}
+@media(max-width:600px){dialog.wd.proj .fr{grid-template-columns:minmax(84px,32%) minmax(0,1fr) 20px}.fr>input,.fr>select,.fr>textarea{width:100%!important;max-width:none}} /* phones: the boxes take the row, the labels the rest */
 .fr .q{width:16px;height:16px;border-radius:50%;background:#6aa9e0;color:#fff;font-size:11px;text-align:center;line-height:16px;font-weight:700}
 .fr input.s{width:120px}
 .wf{display:flex;gap:14px;justify-content:center;padding:10px 12px 12px;direction:ltr}
@@ -229,7 +230,7 @@ td input{min-height:22px}
 .sheet h1{font-size:20px;margin:0 0 4px;color:#2e3192}
 .sheet svg{width:78px;height:78px}.sheet td span{font-size:12px}
 @media print{body{overflow:visible;height:auto}.win{display:block;height:auto}.tbar,#tabs,#ribbon,.tools,.noprint{display:none!important}.page{height:auto;overflow:visible;padding:0}.sheet{box-shadow:none;width:100%}}
-@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+@media(max-width:600px){#dlg .wb{overflow-x:auto}#dlg .stack tr{border-bottom:1px solid var(--line)}#dlg .stack td input:not([type=checkbox]):not([type=radio]):not([type=color]),#dlg .stack td select{width:100%!important;max-width:100%}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 svg [style*="var(--sym)"]{filter:drop-shadow(0 0 .7px rgba(255,255,255,.95)) drop-shadow(0 0 .5px rgba(0,0,0,.55))} /* opening lines / arrows: orange with a thin light+dark halo — readable on any aluminium or glass colour */
 .noset label:has(#kPrDef), .noset label:has(#dRateDef) { display: none !important; }
 </style>
@@ -2439,6 +2440,7 @@ function bindFigure(it, upd) {
 function winDlg(title, body, onOk, o = {}) {
   const d = $('#dlg'); d.className = 'wd' + (o.wide ? ' wide' : '') + (o.cls ? ' ' + o.cls : '');
   $('#dlgBody').innerHTML = `<div class="wt"><span class="wi"></span><span>${esc(title)}</span><span class="grow"></span><button class="wx" data-x aria-label="اغلاق">✕</button></div><div class="wb">${body}</div><div class="wf">${onOk ? `<button id="wOk">${o.ok || 'التصديق'}</button>` : ''}<button data-x>${onOk ? 'الغاء' : 'اغلاق'}</button></div>`;
+  if (innerWidth <= 600) $('#dlgBody .wb').querySelectorAll('table:not(.nostack)').forEach(t => t.classList.add('stack')); // phones: each row of a window's table becomes a card (label · value), nothing runs off the side
   if (!d.open) d.showModal();
   d.querySelectorAll('[data-x]').forEach(b => b.onclick = () => d.close());
   if (onOk) $('#wOk').onclick = async () => { const b = $('#wOk'); b.disabled = true; let r; try { r = await onOk(); } finally { b.disabled = false; } if (r !== false && d.querySelector('#wOk') === b) d.close(); }; // async handlers may return false to keep the dialog open
