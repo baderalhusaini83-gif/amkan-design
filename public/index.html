@@ -1059,6 +1059,10 @@ function contractChgDialog() {
 // the addendums already on the contract (approved drawing changes + the glass difference), for the yellow banner
 const addTxt = p => { const r = ((p.contract || {}).revs || []).filter(x => x && x.amt != null), g = +((((p.gApp || {}).charge) || {}).amt) || 0, sum = r.reduce((a, x) => a + (+x.amt || 0), 0);
   return r.length || g ? ` (ملحقات معتمدة: ${r.length ? `${r.length} تعديل مخطط ${sum >= 0 ? '+' : ''}${kdw(sum)}` : ''}${r.length && g ? ' · ' : ''}${g ? `فرق زجاج +${kdw(g)}` : ''})` : ''; };
+// the sales system has this project's contract (its number came back after the link); off-line / not connected: nothing to wait for
+const salesContract = p => !(SRV.on && SRV.ssoUser && p && p.dj && p.dj.customer_id) || !!(p.djSync && p.djSync.c);
+const emptyContract = p => !!(p && p.contract && (!p.contract.items || p.contract.items === '[]' || !(+p.contract.net > 0)));
+function contractResnap(p) { (p.items || []).forEach(balance); Object.assign(p.contract, { items: JSON.stringify(p.items || []), money: JSON.stringify(moneyOf(p)), net: can('prices') ? quoteCalc().net : p.contract.net, saleRules: ruleSnap(), t: p.contract.t || Date.now() }); delete p.contractChg; }
 const moneyOf = p => ({ oh: p.oh || null, winDisc: +p.winDisc || 0, discount: +p.discount || 0, discAmt: +p.discAmt || 0, tax: +p.tax || 0 }); // the price terms signed with the drawing
 const contractDiff = p => { if (!(p && p.contract)) return false; const cur = JSON.stringify(p.items || []); if (cur !== p.contract.items) { try { const a = JSON.parse(cur), b = JSON.parse(p.contract.items || '[]'); a.forEach(balance); b.forEach(balance); if (JSON.stringify(a) !== JSON.stringify(b)) return true; } catch (e) { return true; } } return !!(p.contract.money && JSON.stringify(moneyOf(p)) !== p.contract.money); }; // the same drawing balanced the same way is no change
 let limOK = null; // last saved state that passed the limited-edit rules
@@ -1068,6 +1072,7 @@ const save = () => { if (!P || !ME || !canEditP(P)) return; if (!ACTIVE_ST.inclu
     if (bad) { P.items = JSON.parse(limOK.items); cur = Math.min(cur, P.items.length - 1); setTimeout(() => { render(); winDlg('تعديل مو مسموح', `<p>🔒 ${esc(bad)}.</p><p class="hint">المسموح لك: إلغاء أو إضافة درف، دبل أكشن، قلاب، درف أبواب، كعب ↔ فريم كامل، المسكات والدفاشات والأقفال بكل أنواعها، الشفاطات، لون الزجاج ولون الألمنيوم، اتجاه الفولدنق، شكل درف السحاب ومسكاتها. التقسيم والمقاسات ومكان التركيب عند قسم التصميم.</p>`); }); return; }
     limOK.items = JSON.stringify(P.items); P.salesAdd = { amount: Math.round(salesAddAmt(P) * 1000) / 1000, t: Date.now(), by: ME.name || ME.username }; }
   if (ACTIVE_ST.includes(P.status) && !P.contract && !P._tmp) P.contract = { t: Date.now(), by: 'تلقائي — مشروع معقود من قبل', saleRules: ruleSnap(), net: quoteCalc().net, items: JSON.stringify(P.items || []), money: JSON.stringify(moneyOf(P)) }; // a contract signed before the lock existed: freeze it as it is now
+  if (contractDiff(P) && ACTIVE_ST.includes(P.status) && emptyContract(P) && !(P.djSync && P.djSync.c) && (P.items || []).length) contractResnap(P); // the contract was made on an empty drawing: the first items are the contract, not a change after it
   if (contractDiff(P) && ACTIVE_ST.includes(P.status)) {
     if (contractLocked(P)) { P.items = JSON.parse(P.contract.items); if (P.contract.money) Object.assign(P, JSON.parse(P.contract.money)); cur = Math.min(cur, P.items.length - 1); hist.length = 0; redo.length = 0; setTimeout(() => { render(); winDlg('المخطط معتمد بعقد', `<p>🔒 هالمشروع صار <b>عقد</b> بتاريخ ${new Date(P.contract.t).toLocaleDateString('en-GB')}، والمخطط ما يتعدل.</p><p>أي تعديل على المواد أو المقاسات أو الخصم أو الضريبة أو جدول التسعير بعد العقد يحتاج المدير (صلاحية «يعدل المخطط بعد العقد»). رجّعت المخطط مثل ما انعقد.</p>`); }); return; }
     P.contractChg = { t: Date.now(), by: ME.name || ME.username, net: can('prices') ? quoteCalc().net : null }; // without «prices» the discount and the contract's price rules are not on this screen, so no number is guessed here
@@ -5550,6 +5555,7 @@ async function djAutoLink() { // a printed quotation must reach the sales system
 // «print the contract → make it a contract»: the same rules as the project window, without opening it (it opens only when something is missing)
 function quickContract() {
   const toDlg = msg => { amkToast(msg); projectDialog(false); setTimeout(() => { const s2 = $('#dlg [data-pf="status"]'); if (s2) { s2.value = 'عقد'; s2.dispatchEvent(new Event('change', { bubbles: true })); } }, 120); };
+  if (!(P.items || []).length || (can('prices') && !(quoteCalc().net > 0))) return amkToast('ارسم المواد أول — ما يصير عقد والمخطط فاضي أو قيمته صفر');
   if (ioMissing().length) return amkToast('قبل العقد: حدد التركيب واتجاه الفتح للمواد ' + ioMissing().map(x => x.num || (P.items.indexOf(x) + 1)).join('، '));
   if (String(P.client || '').trim().split(/\s+/).length < 3) return toDlg('قبل العقد: اكتب اسم العميل الثلاثي واضغط «حفظ»');
   if (P.homeSame === false && ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].some(k => !String(P[k] || '').trim())) return toDlg('قبل العقد: كمّل عنوان السكن واضغط «حفظ»');
@@ -5709,6 +5715,7 @@ function projectDialog(isNew) {
       if (st !== (p.status || STATUS[0]) && NEED_FILE.includes(st) && !NEED_FILE.includes(p.status) && !can('finalDesign')) { winDlg('الصلاحيات', '<p>ما عندك صلاحية اعتماد «تصميم نهائي». كلم المدير.</p>'); return false; }
       if (NEED_FILE.includes(st) && !fno) { const f = $('#dlg [data-pf="fileNo"]'); f.style.outline = '2px solid #d32f2f'; f.focus(); f.placeholder = 'لازم رقم ملف العميل'; return false; }
       if (p.contract && ACTIVE_ST.includes(p.status) && !ACTIVE_ST.includes(st) && !can('editContract')) { winDlg('المشروع معقود', '<p>هالمشروع صار عقد، وما يرجع «طلب تسعير». الرجوع يحتاج صلاحية «يعدل المخطط بعد العقد».</p>'); return false; }
+      if (ACTIVE_ST.includes(st) && !p.contract && (!(p.items || []).length || (p === P && can('prices') && !(quoteCalc().net > 0)))) { const st2 = $('#dlg [data-pf="status"]'); st2.style.outline = '2px solid #d32f2f'; amkToast('ارسم المواد أول — ما يصير عقد والمخطط فاضي أو قيمته صفر'); return false; }
       if (ACTIVE_ST.includes(st) && !p.contract && p === P && ioMissing().length) { // after the contract the drawing is locked, so the mounting / opening side must be set before
         const st2 = $('#dlg [data-pf="status"]'); st2.style.outline = '2px solid #d32f2f'; amkToast('قبل العقد: حدد التركيب واتجاه الفتح للمواد ' + ioMissing().map(x => x.num || (P.items.indexOf(x) + 1)).join('، ') + ' — بعد العقد ما يتعدل المخطط'); return false; }
       // connected to the sales system: a contract must reach it, so the project must be tied to one of its customers first
@@ -6846,10 +6853,11 @@ function renderInner() {
   document.body.classList.toggle('nocost', !can('cost')); // cost price and profit (التكلفة والربح)
   { const cl = contractLocked(P), chg = P.contract && P.contractChg && contractDiff(P);
     document.body.classList.toggle('ro', !canEditP(P) || cl || !!chg);
-    $('#ro').textContent = !canEditP(P) ? 'عرض فقط — هالمشروع لموظف ثاني' : cl ? '🔒 المخطط معتمد بعقد — التعديل يحتاج المدير' : chg ? `⚠ المخطط تعدّل بعد العقد — قيمة العقد ${P.contract.net != null ? kdw(P.contract.net) : '؟'} د.ك${addTxt(P)}، الحين ${kdw(quoteCalc().net)} د.ك (${P.contractChg.by}) — اضغط للاعتماد` : '';
+    $('#ro').textContent = !canEditP(P) ? 'عرض فقط — هالمشروع لموظف ثاني' : cl ? '🔒 المخطط معتمد بعقد — التعديل يحتاج المدير' : chg && !salesContract(P) ? '⚠ العقد ما انسجل بالمبيعات — اضغط لتسجيله' : chg ? `⚠ المخطط تعدّل بعد العقد — قيمة العقد ${P.contract.net != null ? kdw(P.contract.net) : '؟'} د.ك${addTxt(P)}، الحين ${kdw(quoteCalc().net)} د.ك (${P.contractChg.by}) — اضغط للاعتماد` : '';
     $('#ro').style.background = chg && !cl ? '#fde2e2' : ''; $('#ro').style.cursor = chg && !cl && can('editContract') ? 'pointer' : '';
     $('#ro').title = chg && !cl && can('editContract') ? 'اضغط: رجّع المخطط مثل العقد، أو اعتمد التعديل كملحق على العقد' : '';
-    $('#ro').onclick = chg && !cl && can('editContract') ? contractChgDialog : null; }
+    $('#ro').onclick = chg && !salesContract(P) ? (() => { if (!(P.items || []).length || !(quoteCalc().net > 0)) return amkToast('ارسم المواد أول'); contractResnap(P); save(); render(); amkToast('✓ انسجل العقد بالمخطط الحالي — يوصل نظام المبيعات', 'ok'); }) : chg && !cl && can('editContract') ? contractChgDialog : null;
+    if (chg && !salesContract(P)) { $('#ro').style.cursor = 'pointer'; $('#ro').title = 'العقد ما وصل نظام المبيعات: اضغط ويتسجل بالمخطط الحالي'; } }
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   $('#ttl').textContent = (P.number ? P.number + ' ' : '') + (P.name || 'مشروع بدون اسم') + '  —  امكان';
   document.title = (P.name || 'امكان') + ' — امكان';
