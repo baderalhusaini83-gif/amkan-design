@@ -366,7 +366,7 @@ let syncErr = '';
 function pushProject(id, data) { /* one send at a time per project, the newest wins; kept on this device until the server has it */
   SAVE.pend.add(id); saveUI(); LDB.put('pend:' + id, data).catch(() => {});
   if (SAVE.inf[id]) { SAVE.again.add(id); return; }
-  SAVE.inf[id] = api('PUT', 'projects/' + encodeURIComponent(id), data).then(() => { SAVE.t = Date.now(); SAVE.err = ''; syncErr = ''; if (!SAVE.again.has(id)) { SAVE.pend.delete(id); LDB.del('pend:' + id).catch(() => {}); } })
+  SAVE.inf[id] = api('PUT', 'projects/' + encodeURIComponent(id), data).then(r => { if (r && r.dj) { const all = MEM['amkan.projects'] || {}; if (all[id]) all[id].dj = r.dj; if (P && P.id === id) P.dj = r.dj; if (r.dj.auto) amkToast(r.dj.auto === 'made' ? '✓ انضاف العميل «' + (r.dj.customer || '') + '» لنظام المبيعات وانربط العقد' : '✓ انربط المشروع بالعميل «' + (r.dj.customer || '') + '» الموجود بنظام المبيعات', 'ok'); } SAVE.t = Date.now(); SAVE.err = ''; syncErr = ''; if (!SAVE.again.has(id)) { SAVE.pend.delete(id); LDB.del('pend:' + id).catch(() => {}); } })
     .catch(e => { const before = SNAP['amkan.projects'] || {}; delete before[id];
       if (e.status === 423) { SAVE.pend.delete(id); LDB.del('pend:' + id).catch(() => {}); if (P && P.id === id) { LOCK.id = id; lockLost(); } return; }
       if (e.status === 403 || e.status === 409) { // refused for good (no right, or a rule such as «link the sales customer before the contract»): stop retrying, say why, take the server's copy back
@@ -5662,9 +5662,9 @@ function projectDialog(isNew) {
       if (ACTIVE_ST.includes(st) && !p.contract && p === P && ioMissing().length) { // after the contract the drawing is locked, so the mounting / opening side must be set before
         const st2 = $('#dlg [data-pf="status"]'); st2.style.outline = '2px solid #d32f2f'; amkToast('قبل العقد: حدد التركيب واتجاه الفتح للمواد ' + ioMissing().map(x => x.num || (P.items.indexOf(x) + 1)).join('، ') + ' — بعد العقد ما يتعدل المخطط'); return false; }
       // connected to the sales system: a contract must reach it, so the project must be tied to one of its customers first
-      if (ACTIVE_ST.includes(st) && !p.contract && SRV.ssoUser && !((djPick || p.dj || {}).customer_id)) {
-        const st2 = $('#dlg [data-pf="status"]'); st2.style.outline = '2px solid #d32f2f'; const q = $('#djQ'); if (q) { q.style.outline = '2px solid #d32f2f'; q.scrollIntoView({ block: 'center' }); q.focus(); }
-        amkToast('قبل العقد: اختار العميل من خانة «📇 العميل من نظام المبيعات» فوق — العقد لازم يوصل نظام المبيعات. إذا العميل جديد، ضيفه هناك أول (العملاء ← إضافة عميل جديد) وبعدين اختاره هني'); return false; }
+      if (ACTIVE_ST.includes(st) && !p.contract && SRV.ssoUser && !((djPick || p.dj || {}).customer_id)) { // not linked: the server finds the same customer in the sales system (civil ID / phone) or adds him
+        const nm = ($('#dlg [data-pf="client"]') || {}).value; if (!String(nm == null ? p.client || '' : nm).trim()) { const e = $('#dlg [data-pf="client"]'); if (e) { e.style.outline = '2px solid #d32f2f'; e.focus(); } amkToast('قبل العقد: اكتب اسم العميل — ينضاف لنظام المبيعات تلقائياً'); return false; }
+        amkToast('📇 العميل ينضاف لنظام المبيعات تلقائياً (أو ينربط إذا موجود بنفس الرقم المدني / التلفون) ويوصله العقد', 'info'); }
       if (ACTIVE_ST.includes(st) && !p.contract) p.contract = { t: Date.now(), by: ME ? (ME.name || ME.username) : '', saleRules: ruleSnap(), net: p === P ? quoteCalc().net : null, items: JSON.stringify(p.items || []), money: JSON.stringify(moneyOf(p)) }; // the drawing and the price the customer signed for
       if (st === LOST && !$('#lostWhy').value) { $('#lostWhy').style.outline = '2px solid #d32f2f'; $('#lostWhy').focus(); return false; }
       if (st === LOST) p.lost = { why: $('#lostWhy').value, note: $('#lostNote').value.trim(), t: (p.lost && p.status === LOST && p.lost.t) || Date.now(), by: ME ? (ME.name || ME.username) : '' }; else delete p.lost;
