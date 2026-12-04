@@ -755,11 +755,15 @@ for (const [id, code, price] of [['x7', 'YX-209H(ODC)', 6.725], ['x8', 'YX-209H(
 
 const blankItem = () => {
   const s = L.settings.defProfileSystemID;
-  return { id: Math.random().toString(36).slice(2), name: '', qty: 1, sys: s, shade: 'RAL 9005', color: L.settings.defColorID, glass: L.settings.defGlassName, W: 1200, H: 1400, tree: { t: 'split', dir: 'V', at: [600], kids: [{ t: 'wing', fn: 'Turn' }, { t: 'fix' }] } };
+  return { id: Math.random().toString(36).slice(2), name: '', qty: 1, sys: s, shade: 'RAL 9005', color: L.settings.defColorID, glass: defGlass(), W: 1200, H: 1400, tree: { t: 'split', dir: 'V', at: [600], kids: [{ t: 'wing', fn: 'Turn' }, { t: 'fix' }] } };
 };
 // the full address in one line, built from its parts: area, block, street, avenue, house
 const addrText = p => p.addrBlock || p.addrStreet || p.addrHouse ? [p.addrArea, p.addrBlock && 'ق ' + p.addrBlock, p.addrStreet && 'ش ' + p.addrStreet, p.addrAve && 'ج ' + p.addrAve, p.addrHouse && 'م ' + p.addrHouse].filter(Boolean).join('، ') : (p.addrArea || p.address || '');
 const newPid = () => 'p' + Date.now() + Math.random().toString(36).slice(2, 6); // two people starting a project in the same millisecond must not get the same id
+// the glass a new item starts with: the default one (or what it was renamed to), unless it is hidden or deleted — then the first glass in the list
+function defGlass() { let n = L.settings.defGlassName; const al = (L.glasses || []).find(g => g._alias && g.name === n); if (al) n = al._alias;
+  const ok = x => x && !glassHidden(x) && (L.glasses || []).some(g => g.name === x && !g._alias && !g._del && (g.price > 0 || g._custom));
+  return ok(n) ? n : ((L.glasses || []).find(g => !g._alias && !g._del && (g.price > 0 || g._custom) && !glassHidden(g.name)) || {}).name || n; }
 const newProject = () => ({ owner: ME ? ME.id : '', ownerName: ME ? ME.name : '', id: newPid(), number: String(Date.now()).slice(-8), status: 'طلب تسعير', stT: { 'طلب تسعير': Date.now() }, name: '', phone: '', address: '', date: localDay(Date.now()), oh: (o => ({ name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }))(L.overheads.find(o => o.def) || L.overheads[0]), discount: 0, items: [blankItem()] });
 const sysOk = id => !!lib.sys[id];
 const sysList = () => L.systems.filter(s => !s.hidden).sort((a, b) => a.sort - b.sort);
@@ -2880,7 +2884,7 @@ function itemDialog(base, onOk) {
     fr('رقم المادة', `<input id="dN" class="s" value="${esc(num)}">`) + fr('اسم المادة', `<input id="dName" value="${esc(it.name || defName(it, num))}">`) + fr('شفرة التثبيت', `<input id="dCode" value="${esc(it.code || '')}">`, 'رمز الموقع بالمخطط، مثل W1 أو D2') + '<hr>' +
     fr('نظام البروفيل', `<select id="dSys">${sysList().map(x => `<option value="${x.id}" ${x.id === it.sys ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`) +
     fr('اللون', `<select id="dSh">${shadeOpts(it.shade).replace(/<option value="custom"[^>]*>[^<]*<\/option>/, '')}</select>`, 'لون الألمنيوم — يطلع بالرسمة ويتحسب عليه السعر') +
-    fr('الزجاج', `<select id="dG">${L.glasses.filter(g => (g.price > 0 || g._custom || g.name === FL_GLASS && (lib.sys[it.sys] || {}).type === 'Frameless') && !glassHidden(g.name) || g.name === it.glass).map(g => `<option ${g.name === it.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`) + '<hr>' +
+    fr('الزجاج', `<select id="dG">${L.glasses.filter(g => (g.price > 0 || g._custom || g.name === FL_GLASS && (lib.sys[it.sys] || {}).type === 'Frameless') && !glassHidden(g.name) || (edit && g.name === it.glass)).map(g => `<option ${g.name === it.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`) + '<hr>' +
     (it.box ? fr('صندوق بعمق', `<input id="dBoxD" class="s" type="number" min="0" step="10" value="${(it.box && it.box.depth) || ''}" placeholder="بدون">`, 'لصندوق كهرباء وغيره: العمق اللي يحتاجه الموقع بالملم. الجوانب تنحسب شيت ألمنيوم. فاضي = مادة عادية') +
     `<div class="fr"><label></label><label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input type="checkbox" id="dBoxB" ${!it.box || it.box.back !== false ? 'checked' : ''}> الصندوق له ظهر (لوح من ورا)</label></div>` : '') +
     (srCustom().filter(x => x.rule === 'manual' && !x.off).length ? `<div class="fr"><label>إضافات</label><span style="display:flex;flex-direction:column;gap:4px">${srCustom().filter(x => x.rule === 'manual' && !x.off).map(x => { const e = (it.extras || []).find(z => z.id === x.id); return `<label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input data-dex="${esc(x.id)}" type="number" min="0" step="1" value="${e ? e.n : 0}" style="width:60px">${esc(x.name)} <small class="hint">(${saleOf('x:' + x.id) ?? 0} د.ك للحبة)</small></label>`; }).join('')}</span></div>` : '') +
@@ -2962,7 +2966,7 @@ function shapeDialog(base, onOk) {
     fr('رقم المادة', `<input id="sN" class="s" value="${esc(it.num || nextNum(it))}">`) + fr('اسم المادة', `<input id="sName" value="${esc(it.name || 'المادة ' + (it.num || nextNum(it)))}">`) +
     fr('نظام البروفيل', `<select id="sSys">${sysOpts}</select>`) +
     fr('اللون', `<select id="sSh">${shadeOpts(it.shade).replace(/<option value="custom"[^>]*>[^<]*<\/option>/, '')}</select>`, 'لون الألمنيوم — يطلع بالرسمة ويتحسب عليه السعر') +
-    fr('الزجاج', `<select id="sG">${L.glasses.filter(g => (g.price > 0 || g._custom || g.name === FL_GLASS && (lib.sys[it.sys] || {}).type === 'Frameless') && !glassHidden(g.name) || g.name === it.glass).map(g => `<option ${g.name === it.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`) +
+    fr('الزجاج', `<select id="sG">${L.glasses.filter(g => (g.price > 0 || g._custom || g.name === FL_GLASS && (lib.sys[it.sys] || {}).type === 'Frameless') && !glassHidden(g.name) || (edit && g.name === it.glass)).map(g => `<option ${g.name === it.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`) +
     fr('العرض', `<input id="sW" class="s" type="number" inputmode="numeric" value="${it.W}">`) +
     fr('الارتفاع الإجمالي', `<input id="sH" class="s" type="number" inputmode="numeric" value="${it.H}">`) +
     `<div id="sHSrow">${fr('ارتفاع الجانب', `<input id="sHS" class="s" type="number" inputmode="numeric" value="${it.shape.hs || Math.round(it.H * .8)}">`, 'ارتفاع الجانب المستقيم لين بداية القوس')}</div>` +
