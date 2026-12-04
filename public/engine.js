@@ -131,9 +131,9 @@
       },
       glassPrice(name) {
         if (glass[name] && glass[name]._alias) name = glass[name]._alias; // a renamed glass: old items follow the new name's price
-        const o = overrides['glass:' + name];
-        if (o != null) return o;
-        return (glass[name] || {}).price || 0;
+        if (/^\s*none\b/i.test(name || '')) return 0;
+        const f = +((overrides.gCat || {}).flat) || 14.75; // one fixed price per m² for every glass (the manager sets it)
+        return f;
       },
       accPrice(a, sashH, raw) { // raw: the iWinDoor library price (no local price overrides)
         const g = k => { const o = raw ? null : overrides['acc:' + a.id + ':' + k]; return o != null ? o : a[k]; };
