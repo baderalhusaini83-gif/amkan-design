@@ -4062,6 +4062,8 @@ function gaLogDiffs() { // the proof: every change of a group's glass difference
     A.dlog.push({ t: Date.now(), who, grp: d.grp.name, from: d.from.join(' + '), to: d.to, m2: Math.round(d.m2 * 1000) / 1000, amt: d.amt, st: d.st, min: d.min }); }
   for (const id of Object.keys(A.dsig)) if (!seen.has(id)) { const g = A.groups.find(x => x.id === id); A.dlog.push({ t: Date.now(), who, grp: g ? g.name : id, from: '', to: g ? g.glass : '', m2: 0, amt: 0, st: 'zero', min: gaMin() }); delete A.dsig[id]; }
   if (A.dlog.length > 300) A.dlog = A.dlog.slice(-300);
+  const C = gaDiffs().filter(d => d.st === 'charge'); // what the customer owes for dearer glass: sent to the sales system as an addendum on the contract
+  if (C.length || A.charge) A.charge = { amt: Math.round(C.reduce((a, d) => a + d.amt, 0) * 1000) / 1000, lines: C.map(d => ({ grp: d.grp.name, from: d.from.join(' + '), to: d.to, m2: Math.round(d.m2 * 1000) / 1000, amt: d.amt })) };
 }
 function gaDiffCell(d, inner) { // what one group's difference looks like (inner: for the staff; the customer only ever sees a charged one)
   if (!d) return '<span class="hint">—</span>'; const col = { charge: '#b71c1c', ignored: '#8a6d00', gain: '#1b5e20', zero: '#666' }[d.st];
@@ -4102,6 +4104,7 @@ function gaPanel() { // for the staff only (never printed): every group's differ
     ${D.length ? `<table><thead><tr><th>المجموعة</th><th>زجاج العقد</th><th>الزجاج الجديد</th><th>الفرق</th></tr></thead><tbody>${D.map(d => `<tr><td>${esc(d.grp.name)}</td><td dir="ltr">${esc(d.from.join(' + '))}</td><td dir="ltr">${esc(d.to)}</td><td>${gaDiffCell(d, 1)}</td></tr>`).join('')}</tbody></table>` : '<p class="hint">ما في زجاج متغيّر عن العقد.</p>'}
     <p>المطلوب من العميل: <b>${kd(ch)}</b> · المدفوع كفرق زجاج: <b>${kd(pd)}</b> · الباقي: <b style="color:${due > 0.0005 ? '#b71c1c' : '#1b5e20'}">${kd(due)}</b>
       ${due > 0.0005 && can('payments') ? ' <button id="gaPay" class="gr">💰 تسجيل دفعة فرق الزجاج</button>' : ''} <span class="hint">· الحد: ${gaMin()} د.ك</span></p>
+    ${ch > 0.0005 && P.dj && P.dj.customer_id ? `<p class="hint" style="margin:0">↗ ${P.contract ? 'ينرسل لنظام المبيعات كملحق «فرق زجاج» على العقد (بالزيادة بس — لو الفرق قلّ بعدين يتعدل هناك يدوي)' : 'ينرسل لنظام المبيعات كملحق «فرق زجاج» بعد ما ينسوى العقد'}</p>` : ''}
     ${lg.length ? `<details><summary class="hint">🗂 سجل فرق الزجاج (${(A.dlog || []).length}) — إثبات كل تغيير وكل فرق متجاهل</summary><table style="font-size:12.5px"><thead><tr><th>الوقت</th><th>بواسطة</th><th>المجموعة</th><th>من ← إلى</th><th>م²</th><th>المبلغ</th><th>الحالة</th><th>الحد</th></tr></thead><tbody>
       ${lg.filter(x => inner || x.st !== 'gain').map(x => `<tr><td dir="ltr">${new Date(x.t).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(x.who || '')}</td><td>${esc(x.grp || '')}</td><td dir="ltr">${esc(x.from || '')} → ${esc(x.to || '')}</td><td>${(+x.m2 || 0).toFixed(2)}</td><td dir="ltr">${kd(Math.abs(+x.amt || 0))}</td><td>${GA_ST[x.st] || ''}</td><td>${x.min}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>`;
 }
