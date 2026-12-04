@@ -146,7 +146,15 @@ const limited = (u, p) => !owns(u, p) && !can(u, 'editAll') && u.role !== 'admin
 const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit' || limited(u, p);
 let ENG = null; try { ENG = require(path.join(PUB, 'engine.js')); } catch (e) { console.error('engine.js not loaded: limited editing is not checked on the server'); }
 const MONEY = ['saved', 'payments', 'discount', 'discAmt', 'winDisc', 'moneyLog', 'qs']; // qs: the priced quote kept for the sales system
-const ACTIVE = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
+const ACTIVE = ['عقد', 'قياسات الفني', 'التصميم', 'الاعتماد', 'التنفيذ النهائي', 'التسليم', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'];
+// the project's stages follow its measurement request in the sales system (older names → the new ones)
+const ST_OLD = { 'تصميم نهائي': 'الاعتماد', 'قيد التنفيذ': 'التنفيذ النهائي', 'منتهي': 'التسليم' };
+const MR_ST = c => ['pending', 'needs_modification', 'assigned_technician', 'measurements_taken', 'files_uploaded', 'deferred'].includes(c) ? 'قياسات الفني'
+  : ['sent_to_design', 'design_in_progress'].includes(c) ? 'التصميم' : ['design_completed', 'pending_sales_approval', 'pending_customer_files', 'rejected_by_sales'].includes(c) ? 'الاعتماد'
+  : ['delivery', 'completed'].includes(c) ? 'التسليم' : c && c !== 'cancelled' ? 'التنفيذ النهائي' : '';
+function stFollow(p, mr) { // a contract project takes its measurement request's stage; returns true when it changed
+  if (!mr || !mr.code || !ACTIVE.includes(p.status)) return false; const st = MR_ST(mr.code); if (!st || st === p.status) return false;
+  p.status = st; p.stT = Object.assign({}, p.stT || {}, { [st]: Date.now() }); p.stBy = 'طلب القياس ' + (mr.ref || ''); return true; }
 // price settings: who has neither «prices» nor «cost» gets the settings without any cost or selling price in them
 const seesMoney = u => can(u, 'prices') || can(u, 'cost');
 const MONEY_KEYS = ['sale', 'pushAcc', 'priceTables', 'skyPr', 'decoRate', 'areaSale', 'erpBasis', 'erpLink', 'plise'], MONEY_PFX = /^(acc|cwp|glass|jumbo|khfp|part|pc|erpn):/;
@@ -239,7 +247,9 @@ async function apiRoute(req, res, route) {
   if (route === 'dj/mrs' && req.method === 'GET') { // each project's measurement request and its designer (sales system), for the project list
     if (!DJ_ON) return send(res, 200, { mrs: {} }); const ids = (new URL(req.url, 'http://x').searchParams.get('ids') || '').split(',').filter(x => /^[\w-]{1,64}$/.test(x)).slice(0, 300);
     if (!ids.length) return send(res, 200, { mrs: {} }); const r = await djCall(req, 'projects/mrs/?ids=' + encodeURIComponent(ids.join(',')), { timeout: 15000 });
-    return send(res, 200, (r && r.status === 200 && r.json) || { mrs: {} }); }
+    const j = (r && r.status === 200 && r.json) || { mrs: {} }, st = {};
+    for (const pid in j.mrs || {}) { const f = projFile(safeId(pid) || '_'), p = readJSON(f, null); if (p && sees(me, p) && stFollow(p, j.mrs[pid])) { writeJSON(f, p); st[pid] = { status: p.status, stT: p.stT }; } }
+    j.st = st; return send(res, 200, j); }
   if (route === 'dj/customers' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams.get('q') || ''; const r = await djCall(req, 'customers/?q=' + encodeURIComponent(q)); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
   m0 = /^dj\/customers\/([^/]+)$/.exec(route);
   if (m0 && req.method === 'GET') { const r = await djCall(req, 'customers/' + encodeURIComponent(m0[1]) + '/'); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
@@ -318,10 +328,11 @@ async function apiRoute(req, res, route) {
       const r = await djCall(req, 'partition/', { method: 'POST', timeout: 60000, body: { project_id: p.id, mr: b.mr || null, doors } });
       return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'djpull' && req.method === 'GET') { // the designer assigned in the sales system, brought here when the project is opened
-      if (!DJ_ON || !p.dj || !p.dj.customer_id || designerOut(p)) return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null });
+      if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null, status: p.status });
+      if (designerOut(p)) { const r0 = await djCall(req, 'projects/designer/?project_id=' + encodeURIComponent(p.id), { timeout: 8000 }); fresh(); if (r0 && r0.status === 200 && r0.json && stFollow(p, r0.json.mr)) writeJSON(projFile(id), p); return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null, status: p.status, stT: p.stT || null }); }
       const r = await djCall(req, 'projects/designer/?project_id=' + encodeURIComponent(p.id), { timeout: 8000 }); fresh();
-      if (r && r.status === 200 && r.json && designerIn(p, r.json.designer)) writeJSON(projFile(id), p);
-      return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null }); }
+      if (r && r.status === 200 && r.json) { const a = designerIn(p, r.json.designer), b2 = stFollow(p, r.json.mr); if (a || b2) writeJSON(projFile(id), p); }
+      return send(res, 200, { designer: p.designer || null, noDesigner: p.noDesigner || null, status: p.status, stT: p.stT || null }); }
     if (lk[2] === 'djauto' && req.method === 'POST') { // not linked yet: find the same customer in the sales system (civil ID / phone) or add him, and link the project
       if (!DJ_ON) return send(res, 409, { error: 'نظام المبيعات مو مربوط' }); if (p.dj && p.dj.customer_id) return send(res, 200, { ok: 1, dj: p.dj });
       const r = await djCall(req, 'customers/', { method: 'POST', timeout: 20000, body: { name: p.client || p.name || '', phone: p.mobile || p.phone || '', civil: p.civil || '', address: p.address || '' } });
@@ -405,7 +416,8 @@ async function apiRoute(req, res, route) {
       // connected to the sales system: a project becomes a contract only when tied to one of its customers, or the contract never reaches it
       if (old && old.dj && old.dj.customer_id && !(p.dj && p.dj.customer_id)) p.dj = old.dj; // a save from a page that has not heard of the link yet keeps it
       if (old && old.djAutoFail && !(p.dj && p.dj.customer_id)) p.djAutoFail = old.djAutoFail; else delete p.djAutoFail; // only the server writes this
-      { const ACT = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي'], mustLink = ACT.includes(p.status) && !(old && ACT.includes(old.status));
+      if (ST_OLD[p.status]) p.status = ST_OLD[p.status];
+      { const ACT = ACTIVE, mustLink = ACT.includes(p.status) && !(old && ACT.includes(old.status));
         // a project with the customer's name and no customer in the sales system yet: find him there (civil ID / phone) or add him, and link — right away,
         // so the customer, the quotation and later the contract all reach it. Only a new contract is refused when that fails; any other save goes on.
         if (DJ_ON && !(p.dj && p.dj.customer_id) && (mustLink || String(p.client || '').trim().length >= 3) && !(old && old.djAutoFail && old.djAutoFail.k === [p.client, p.mobile, p.civil].join('|') && !mustLink))
@@ -483,7 +495,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, hit ? { ok: 0, number: hit.number || '' } : { ok: 1 }); } // only the project number: the other customer's name is not this user's to see
   if (route === 'designers' && req.method === 'GET') { // the design department and how busy each one is (projects assigned and not finished)
     if (!can(me, 'assignDesigner')) return send(res, 403, { error: 'تعيين المصمم للموظف التنفيذي' });
-    const busy = {}; for (const c of projEntries()) { const d = c.p.designer; if (d && d.id && !['منتهي', 'خسرنا العميل'].includes(c.p.status)) busy[d.id] = (busy[d.id] || 0) + 1; }
+    const busy = {}; for (const c of projEntries()) { const d = c.p.designer; if (d && d.id && !['منتهي', 'التسليم', 'خسرنا العميل'].includes(c.p.status)) busy[d.id] = (busy[d.id] || 0) + 1; }
     return send(res, 200, { designers: users().filter(u => u.role === 'design').map(u => ({ id: u.id, name: u.name || u.username, busy: busy[u.id] || 0 })) }); }
   if (route === 'people' && req.method === 'GET') return send(res, 200, { people: users().map(u => ({ id: u.id, name: u.name, username: u.username, role: u.role })) }); // names only, for sharing a project
   if (route === 'users' && req.method === 'GET') { if (!can(me, 'users')) return send(res, 403, { error: 'للمدير بس' }); return send(res, 200, { users: users().map(pub) }); }

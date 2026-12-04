@@ -406,7 +406,7 @@ function lockLost() { // someone else holds it now (we were idle, or the admin t
   winDlg('المشروع انفتح من زميل', `<p>🔒 ${esc(p._lock || 'زميلك')} فتح «${esc(p.client || p.name || '')}» وانت كنت متوقف عنه. تعديلاتك الأخيرة ما انحفظت.</p><p>اسكّر المشروع وارجع له لما يخلص.</p>`);
 }
 // put a fresh server copy into memory without sending it back
-function memPut(p) { const all = MEM['amkan.projects'] = MEM['amkan.projects'] || {}; all[p.id] = JSON.parse(JSON.stringify(p)); const sn = SNAP['amkan.projects'] = SNAP['amkan.projects'] || {}; sn[p.id] = JSON.stringify(all[p.id]); }
+function memPut(p) { const all = MEM['amkan.projects'] = MEM['amkan.projects'] || {}; all[p.id] = stNorm(JSON.parse(JSON.stringify(p))); const sn = SNAP['amkan.projects'] = SNAP['amkan.projects'] || {}; sn[p.id] = JSON.stringify(all[p.id]); }
 // ---------- the project list on the company server: the first load is kept on this device, after that only what changed comes down ----------
 // (a few KB instead of the whole company's projects every time — thousands of projects stay fast). The copy on the device is per user and
 // per permissions, holds only what the server already has (never unsaved edits), and is wiped on «تسجيل الخروج».
@@ -415,7 +415,7 @@ const pcKey = () => { if (!ME) return ''; let h = 5381; for (const ch of JSON.st
 function projApply(r, full) { // r = { projects, ids, locks, now } from GET /projects
   const all = full ? {} : (MEM['amkan.projects'] || {}), sn = full ? {} : (SNAP['amkan.projects'] || {}), old = MEM['amkan.projects'] || {};
   const mine = id => P && P.id === id && (LOCK.id === id || P._tmp); // the project open here with its lock: what is on this screen wins
-  for (const p of r.projects || []) { if (mine(p.id) && old[p.id]) { all[p.id] = old[p.id]; sn[p.id] = (SNAP['amkan.projects'] || {})[p.id] || JSON.stringify(old[p.id]); continue; } all[p.id] = p; sn[p.id] = JSON.stringify(p); }
+  for (const p of r.projects || []) { if (mine(p.id) && old[p.id]) { all[p.id] = old[p.id]; sn[p.id] = (SNAP['amkan.projects'] || {})[p.id] || JSON.stringify(old[p.id]); continue; } all[p.id] = stNorm(p); sn[p.id] = JSON.stringify(p); }
   if (Array.isArray(r.ids)) { const keep = new Set(r.ids); for (const id of Object.keys(all)) if (!keep.has(id) && !mine(id)) { delete all[id]; delete sn[id]; } } // gone or no longer yours: drop it here (never a delete on the server)
   if (r.locks) for (const id of Object.keys(all)) { if (mine(id)) continue; const p = all[id], was = p._lock || ''; if (r.locks[id]) p._lock = r.locks[id]; else delete p._lock; if ((p._lock || '') !== was) sn[id] = JSON.stringify(p); }
   MEM['amkan.projects'] = all; SNAP['amkan.projects'] = sn; if (r.now) SYNC.t = r.now; pcSave();
@@ -434,7 +434,7 @@ async function refreshProjects() { // pull what changed since the last pull (new
   return SYNC.busy;
 }
 async function openProject(id, o = {}) {
-  const done = p => { if (EMBED) try { window.parent.postMessage({ amkan: 'project', id: p.id }, location.origin); } catch (e) {} if (LOCK.id && LOCK.id !== p.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; selC = null; selM = null; multiSel.clear(); if (o.then) o.then(); render(); };
+  const done = p => { stNorm(p); if (EMBED) try { window.parent.postMessage({ amkan: 'project', id: p.id }, location.origin); } catch (e) {} if (LOCK.id && LOCK.id !== p.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; selC = null; selM = null; multiSel.clear(); if (o.then) o.then(); render(); };
   if (!SRV.on) { const p = store.get('amkan.projects', {})[id]; if (p) done(p); return !!p; }
   if (LOCK.id === id && P && P.id === id) { done(P); return true; }
   try {
@@ -443,7 +443,9 @@ async function openProject(id, o = {}) {
     if (!r.ro) { if (LOCK.id && LOCK.id !== id) lockRelease(); LOCK.id = id; lockBeat(); } else if (r.by) p._lock = r.by;
     done(p);
     if (p.dj && p.dj.customer_id) api('GET', 'projects/' + encodeURIComponent(id) + '/djpull').then(d => { if (!P || P.id !== id) return; // the designer picked in the sales system
-      if (JSON.stringify(d.designer || null) !== JSON.stringify(P.designer || null) || JSON.stringify(d.noDesigner || null) !== JSON.stringify(P.noDesigner || null)) { if (d.designer) P.designer = d.designer; else delete P.designer; if (d.noDesigner) P.noDesigner = d.noDesigner; else delete P.noDesigner; render(); } }).catch(() => {});
+      let ch = false; if (d.status && d.status !== P.status && ACTIVE_ST.includes(d.status)) { P.status = d.status; if (d.stT) P.stT = d.stT; ch = true; } // the stage follows the measurement request
+      if (JSON.stringify(d.designer || null) !== JSON.stringify(P.designer || null) || JSON.stringify(d.noDesigner || null) !== JSON.stringify(P.noDesigner || null)) { if (d.designer) P.designer = d.designer; else delete P.designer; if (d.noDesigner) P.noDesigner = d.noDesigner; else delete P.noDesigner; ch = true; }
+      if (ch) { const all = MEM['amkan.projects'] || {}; if (all[id]) Object.assign(all[id], { status: P.status, stT: P.stT, designer: P.designer }); render(); } }).catch(() => {});
     return true;
   } catch (e) {
     if (/locked/.test(e.message)) { const p = store.get('amkan.projects', {})[id] || {}; lockedMsg(e.by || p._lock, e.since, id); }
@@ -480,13 +482,13 @@ const qExpiry = p => { const st = p.qDoc || {}, base = st.date ? Date.parse(st.d
 function alertsList() {
   if (!ME) return []; const mgr = ME.role === 'admin', today = dayStr(Date.now()), now = Date.now(), out = [];
   for (const p of visibleProjects()) {
-    if (p.designer && p.designer.id === ME.id && !['منتهي', 'خسرنا العميل'].includes(p.status) && now - (p.designer.t || 0) < 7 * 864e5) // a project the execution department gave him this week
+    if (p.designer && p.designer.id === ME.id && ![DONE_ST, 'خسرنا العميل'].includes(p.status) && now - (p.designer.t || 0) < 7 * 864e5) // a project the execution department gave him this week
       out.push({ k: 'dz', pid: p.id, lvl: 1, t: p.client || p.name || '', d: 'انعيّن لك' + (p.designer.by ? ' — ' + p.designer.by : ''), who: '' });
     if (!mgr && (p.owner || '') !== (ME.id || '')) continue; const nm = p.client || p.name || '', who = mgr ? p.ownerName || '' : '';
     try { if (fuOpen(p) && fuNext(p) <= today) { const late = fuDays(fuNext(p)); out.push({ k: 'fu', pid: p.id, lvl: late < 0 ? 2 : 1, t: nm, d: late < 0 ? `متابعة متأخرة ${fuN(-late)}` : 'متابعة اليوم', who }); } } catch (e) {}
     if (p.status === 'طلب تسعير' && (p.items || []).length) { const ex = qExpiry(p); if (ex) { const dl = Math.ceil((ex - now) / 864e5); if (dl <= Q_SOON && dl >= -7) out.push({ k: 'q', pid: p.id, lvl: dl < 0 ? 2 : 1, t: nm, d: dl < 0 ? `انتهت صلاحيته من ${fuN(-dl)}` : dl === 0 ? 'ينتهي اليوم' : dl === 1 ? 'ينتهي باجر' : `ينتهي بعد ${fuN(dl)}`, who }); } }
     for (const x of (p.pdoors || [])) { if (x.signed || !x.printed || x.printed.hash !== pdHash(x)) continue; const dd = Math.floor((now - Date.parse(x.printed.at)) / 864e5); if (dd >= ALERT_SIGN_DAYS) out.push({ k: 'pd', pid: p.id, xid: x.id, lvl: dd >= 7 ? 2 : 1, t: `PD-${x.no}${x.numPlace ? ' (' + x.numPlace + ')' : ''} — ${nm}`, d: `مطبوع من ${fuN(dd)} وما توقّع`, who }); }
-    if (ACTIVE_ST.includes(p.status) && p.status !== 'منتهي' && isStale(p)) out.push({ k: 'st', pid: p.id, lvl: 1, t: nm, d: `${p.status} — ما تحرّك من ${fuN(idleDays(p))}`, who });
+    if (ACTIVE_ST.includes(p.status) && p.status !== DONE_ST && isStale(p)) out.push({ k: 'st', pid: p.id, lvl: 1, t: nm, d: `${p.status} — ما تحرّك من ${fuN(idleDays(p))}`, who });
   }
   return out.sort((a, b) => b.lvl - a.lvl);
 }
@@ -5659,13 +5661,15 @@ function projTotals() {
   return { glass, prof, sale, n, m2, byCat };
 }
 const M2_CAT = [['win', 'الشبابيك'], ['door', 'الأبواب'], ['slide', 'السحاب'], ['cw', 'الكيرتن وول'], ['fold', 'الفولدنج'], ['fl', 'الفريم ليس'], ['sky', 'السكاي لايت'], ['plise', 'منخل بليسيه'], ['pipe', 'البايبات'], ['box', 'الصناديق']];
-const STATUS = ['طلب تسعير', 'عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي', 'خسرنا العميل'];
+const STATUS = ['طلب تسعير', 'عقد', 'قياسات الفني', 'التصميم', 'الاعتماد', 'التنفيذ النهائي', 'التسليم', 'خسرنا العميل']; // after the contract the stages follow the measurement request in the sales system
+const ST_OLD = { 'تصميم نهائي': 'الاعتماد', 'قيد التنفيذ': 'التنفيذ النهائي', 'منتهي': 'التسليم' }, DONE_ST = 'التسليم';
+const stNorm = p => { if (p && ST_OLD[p.status]) p.status = ST_OLD[p.status]; return p; };
 const LOST = 'خسرنا العميل', LOST_WHY = ['السعر غالي', 'المنافس أرخص', 'وقت التنفيذ طويل', 'العميل أجّل المشروع', 'ما رد علينا', 'التصميم أو النظام ما عجبه', 'سبب ثاني'];
 // open quotations to chase: still «طلب تسعير», drawn, and their follow-up day has come (or a week has passed since the last touch when no day was set)
 const FU_DAYS = 7, dayStr = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const followDue = p => p.status === 'طلب تسعير' && (p.items || []).length > 0 && (p.followUp ? p.followUp <= dayStr(Date.now()) : idleDays(p) >= FU_DAYS);
-const NEED_FILE = ['تصميم نهائي', 'قيد التنفيذ', 'منتهي']; // from the final design on, the customer file number is required
-const ACTIVE_ST = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي']; // actual customers
+const NEED_FILE = ['الاعتماد', 'التنفيذ النهائي', 'التسليم']; // from the final design on, the customer file number is required
+const ACTIVE_ST = ['عقد', 'قياسات الفني', 'التصميم', 'الاعتماد', 'التنفيذ النهائي', 'التسليم']; // actual customers
 // client memory: the same customer (civil ID, phone, or the same full name) in earlier projects — what he was quoted, what he signed, the discount he got — and how many jobs we did in his area
 const digits = v => String(v || '').replace(/\D/g, '').slice(-8);
 function clientMemory(selfId, q) {
@@ -5693,7 +5697,7 @@ function projectDialog(isNew) {
   let djPick = null; // a customer picked from the company sales system (single sign-on mode)
   winDlg(isNew ? 'المشروع الجديد' : 'تعديل المشروع',
     (SRV.sso && SRV.ssoUser ? `<div style="border:1px solid #90caf9;background:#e3f2fd;border-radius:6px;padding:8px 10px;margin-bottom:8px"><b>📇 العميل من نظام المبيعات</b>${p.dj ? ` <small class="hint">— مربوط (رقم ${esc(String(p.dj.customer_id))})</small>` : ''}<div style="display:flex;gap:6px;margin-top:6px"><input id="djQ" placeholder="ابحث بالاسم أو الجوال أو الرقم المدني أو رقم العقد" style="flex:1"><button type="button" id="djGo">بحث</button></div><div id="djR" style="max-height:180px;overflow:auto"></div></div>` : '') +
-    fr('رقم المشروع', inp('number', 's'), 'رقم المشروع يتولد تلقائياً وتقدر تغيره') + fr('اسم المشروع', inp('name')) + fr('اسم العميل الثلاثي *', inp('client'), 'إجباري: 3 أسماء على الأقل') + fr('الاسم بالإنجليزي', inp('nameEn'), 'Customer name in English — يطلع بالطباعة الإنجليزية وطلبات الشراء') + fr('رقم ملف العميل', can('fileNo') ? inp('fileNo', 's') : inp('fileNo', 's').replace('<input', '<input disabled'), 'يسجله قسم التصميم. لازم قبل «تصميم نهائي»') + '<hr>' +
+    fr('رقم المشروع', inp('number', 's'), 'رقم المشروع يتولد تلقائياً وتقدر تغيره') + fr('اسم المشروع', inp('name')) + fr('اسم العميل الثلاثي *', inp('client'), 'إجباري: 3 أسماء على الأقل') + fr('الاسم بالإنجليزي', inp('nameEn'), 'Customer name in English — يطلع بالطباعة الإنجليزية وطلبات الشراء') + fr('رقم ملف العميل', can('fileNo') ? inp('fileNo', 's') : inp('fileNo', 's').replace('<input', '<input disabled'), 'يسجله قسم التصميم. لازم قبل «الاعتماد»') + '<hr>' +
     fr('الهاتف', inp('phone', 's', 'tel')) + fr('الجوال *', inp('mobile', 's', 'tel'), 'إجباري: رقم تلفون واحد على الأقل (الجوال أو الهاتف)') + fr('الرقم الآلي (رقم المرجع) *', inp('paci', 's'), 'إجباري: الرقم الآلي للعنوان (PACI)') + fr('الرقم المدني', inp('civil', 's'), 'اختياري حالياً: 12 رقم — يطلع بالعقد وعرض البنك') + [['addrArea', 'المنطقة *'], ['addrBlock', 'القطعة *'], ['addrStreet', 'الشارع *'], ['addrAve', 'الجادة'], ['addrHouse', 'المنزل *']].map(([k, t]) => fr(t, `<input data-pf="${k}" data-addr="${k}" class="${k === 'addrArea' ? '' : 's'}" value="${esc(p[k] || (k === 'addrArea' && !p.addrBlock ? p.address || '' : ''))}">`, k === 'addrArea' ? 'عنوان المشروع: المنطقة والقطعة والشارع والمنزل إجبارية، والجادة اختيارية' : '')).join('') +
     // the home address is taken when the customer signs (status عقد and after), not at the first visit — the quote only needs the project address
     `<div id="hmWrap" style="${ACTIVE_ST.includes(p.status) ? '' : 'display:none'}"><div class="hint" style="margin:6px 0 2px;color:#1d5f93;font-weight:700">🏠 عنوان السكن — يتعبى وقت التعاقد</div>` +
@@ -5724,7 +5728,7 @@ function projectDialog(isNew) {
       { const cv = pinNorm(F('civil').value).replace(/\s/g, ''); if (cv && !/^\d{12}$/.test(cv)) miss.push(F('civil')); } // Kuwaiti civil ID: optional for now, but 12 digits when typed
       if (ACTIVE_ST.includes(st) && !$('#hmSame').checked) ['homeArea', 'homeBlock', 'homeStreet', 'homeHouse'].map(F).filter(e => !e.value.trim()).forEach(e => miss.push(e));
       document.querySelectorAll('#dlg [data-pf]').forEach(e => e.style.outline = ''); if (miss.length) { miss.forEach(e => e.style.outline = '2px solid #d32f2f'); miss[0].focus(); return false; }
-      if (st !== (p.status || STATUS[0]) && NEED_FILE.includes(st) && !NEED_FILE.includes(p.status) && !can('finalDesign')) { winDlg('الصلاحيات', '<p>ما عندك صلاحية اعتماد «تصميم نهائي». كلم المدير.</p>'); return false; }
+      if (st !== (p.status || STATUS[0]) && NEED_FILE.includes(st) && !NEED_FILE.includes(p.status) && !can('finalDesign')) { winDlg('الصلاحيات', '<p>ما عندك صلاحية تنقل المشروع لـ«الاعتماد» وبعدها. كلم المدير.</p>'); return false; }
       if (NEED_FILE.includes(st) && !fno) { const f = $('#dlg [data-pf="fileNo"]'); f.style.outline = '2px solid #d32f2f'; f.focus(); f.placeholder = 'لازم رقم ملف العميل'; return false; }
       if (p.contract && ACTIVE_ST.includes(p.status) && !ACTIVE_ST.includes(st) && !can('editContract')) { winDlg('المشروع معقود', '<p>هالمشروع صار عقد، وما يرجع «طلب تسعير». الرجوع يحتاج صلاحية «يعدل المخطط بعد العقد».</p>'); return false; }
       if (ACTIVE_ST.includes(st) && !p.contract && (!(p.items || []).length || (p === P && can('prices') && !(quoteCalc().net > 0)))) { const st2 = $('#dlg [data-pf="status"]'); st2.style.outline = '2px solid #d32f2f'; amkToast('ارسم المواد أول — ما يصير عقد والمخطط فاضي أو قيمته صفر'); return false; }
@@ -5963,10 +5967,10 @@ async function renderAttachments() {
 // ---------- reports (التقارير) and stale projects (المشاريع الواقفة) ----------
 const staleDays = () => +lsGet('amkan.staleDays', 7) || 7;
 const lastAct = p => Math.max(p.updated || 0, ...Object.values(p.stT || {}).map(Number), Date.parse(p.date) || 0);
-const idleDays = p => p.status === 'منتهي' || p.status === 'خسرنا العميل' ? 0 : Math.floor((Date.now() - lastAct(p)) / 864e5);
-const isStale = p => p.status !== 'منتهي' && p.status !== LOST && (p.items || []).length > 0 && idleDays(p) >= staleDays(); // an empty project (nothing drawn) is not a quotation
+const idleDays = p => p.status === DONE_ST || p.status === 'خسرنا العميل' ? 0 : Math.floor((Date.now() - lastAct(p)) / 864e5);
+const isStale = p => p.status !== DONE_ST && p.status !== LOST && (p.items || []).length > 0 && idleDays(p) >= staleDays(); // an empty project (nothing drawn) is not a quotation
 const staleTag = p => isStale(p) ? ` <span class="tag" style="background:#fff3e0;color:#e65100" title="ما تغير من ${idleDays(p)} يوم">⏳ ${idleDays(p)} يوم</span>` : '';
-const contractT = p => (p.stT && (p.stT['عقد'] || p.stT['تصميم نهائي'] || p.stT['قيد التنفيذ'] || p.stT['منتهي'])) || (ACTIVE_ST.includes(p.status) ? lastAct(p) : 0); // when it became a contract
+const contractT = p => (p.stT && (p.stT['عقد'] || p.stT['قياسات الفني'] || p.stT['التصميم'] || p.stT['الاعتماد'] || p.stT['تصميم نهائي'] || p.stT['قيد التنفيذ'] || p.stT['التنفيذ النهائي'] || p.stT['منتهي'] || p.stT['التسليم'])) || (ACTIVE_ST.includes(p.status) ? lastAct(p) : 0); // when it became a contract
 const createdT = p => Date.parse(p.date) || +String(p.id).slice(1) || 0;
 const netOf = p => { const keep = P; try { P = p; return quoteCalc().net; } catch (e) { return 0; } finally { P = keep; } };
 let repPer = 'month', repFrom = '', repTo = '', repWho = '';
@@ -6242,7 +6246,7 @@ function renderProject() {
 let projMrOnly = false; const MRS = { map: {}, t: 0, busy: false, ids: '' };
 function mrsLoad(list) { if (!(SRV.on && SRV.ssoUser)) return; const ids = list.filter(p => p.dj && p.dj.customer_id).map(p => p.id).slice(0, 300).join(',');
   if (!ids || MRS.busy || (MRS.ids === ids && Date.now() - MRS.t < 60000)) return; MRS.busy = true;
-  api('GET', 'dj/mrs?ids=' + encodeURIComponent(ids)).then(r => { const nw = JSON.stringify(r.mrs || {}), ch = nw !== JSON.stringify(MRS.map); MRS.map = r.mrs || {}; MRS.t = Date.now(); MRS.ids = ids; if (ch && tab === 'project') render(); }).catch(() => {}).finally(() => { MRS.busy = false; }); }
+  api('GET', 'dj/mrs?ids=' + encodeURIComponent(ids)).then(r => { const allP = MEM['amkan.projects'] || {}; for (const pid in r.st || {}) { if (allP[pid]) Object.assign(allP[pid], r.st[pid]); if (P && P.id === pid) Object.assign(P, r.st[pid]); } const nw = JSON.stringify(r.mrs || {}), ch = nw !== JSON.stringify(MRS.map); MRS.map = r.mrs || {}; MRS.t = Date.now(); MRS.ids = ids; if (ch && tab === 'project') render(); }).catch(() => {}).finally(() => { MRS.busy = false; }); }
 const mrCells = p => { const m = MRS.map[p.id], dz = (m && m.designer) || (p.designer && p.designer.name) || ''; return `<td>${m ? `<a href="${esc(m.url)}" target="_top" dir="ltr" onclick="event.stopPropagation()">${esc(m.ref)}</a><br><small class="hint">${esc(m.status)}</small>` : '<span class="hint">—</span>'}</td><td>${dz ? '✏️ ' + esc(dz) : p.noDesigner ? '<small class="hint">ما يحتاج مصمم</small>' : '<span class="hint">—</span>'}</td>`; };
 function renderRequest() {
   const rows = {}, cat = { profile: 'البروفيل', piece: 'قطع البروفيل', glass: 'الزجاج', acc: 'الإكسسوار' };
