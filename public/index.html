@@ -5654,7 +5654,7 @@ function addrParse(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); const o
   return o; }
 function projectDialog(isNew) {
   const p = isNew ? newProject() : P;
-  if (isNew) p.name = 'المشروع ' + p.number;
+  if (isNew) p.name = 'المنيوم ' + p.number;
   const inp = (k, cls, type) => `<input data-pf="${k}" ${cls ? 'class="' + cls + '"' : ''} ${type ? 'type="' + type + '"' : ''} value="${esc(p[k] || '')}">`;
   let djPick = null; // a customer picked from the company sales system (single sign-on mode)
   winDlg(isNew ? 'المشروع الجديد' : 'تعديل المشروع',
@@ -5744,6 +5744,8 @@ function projectDialog(isNew) {
         catch (e) { $('#djR').innerHTML = `<p style="color:#c00">${esc(e.message || 'نظام المبيعات ما رد')}</p>`; } }, 350); }); }); }
   { const box = $('#cliMem'), F = k => ($(`#dlg [data-pf="${k}"]`) || {}).value || ''; let tm = 0;
     const show = () => { const m = clientMemory(p.id, { client: F('client'), mobile: F('mobile'), phone: F('phone'), civil: F('civil'), area: F('addrArea') }); box.innerHTML = m; };
+    { const nE = $('#dlg [data-pf="number"]'), mE = $('#dlg [data-pf="name"]'); if (nE && mE) { let last = nE.value; nE.addEventListener('input', () => { // the name follows the number while it is still «المنيوم <number>»
+      if (!mE.value.trim() || mE.value.trim() === 'المنيوم ' + last || mE.value.trim() === 'المشروع ' + last) mE.value = 'المنيوم ' + nE.value.trim(); last = nE.value.trim(); }); } }
     ['client', 'mobile', 'phone', 'civil', 'addrArea'].forEach(k => { const e = $(`#dlg [data-pf="${k}"]`); if (e) e.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(show, 250); }); }); show(); }
   { const sel = $('#dlg [data-pf="status"]'); if (sel) sel.addEventListener('change', () => { $('#lostBox').style.display = sel.value === LOST ? '' : 'none'; $('#fuBox').style.display = sel.value === 'طلب تسعير' ? '' : 'none'; }); }
 }
