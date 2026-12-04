@@ -769,7 +769,7 @@ function defGlass() { let n = L.settings.defGlassName; const al = (L.glasses || 
 const newProject = () => ({ owner: ME ? ME.id : '', ownerName: ME ? ME.name : '', id: newPid(), number: String(Date.now()).slice(-8), status: 'طلب تسعير', stT: { 'طلب تسعير': Date.now() }, name: '', phone: '', address: '', date: localDay(Date.now()), oh: (o => ({ name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }))(L.overheads.find(o => o.def) || L.overheads[0]), discount: 0, items: [blankItem()] });
 const sysOk = id => !!lib.sys[id];
 const sysList = () => L.systems.filter(s => !s.hidden).sort((a, b) => a.sort - b.sort);
-const calc = it => it.plise ? pliseCalc(it) : Eng.compute(lib, it, { saved: P.saved });
+const calc = it => it.pivot ? pivotCalc(it) : it.plise ? pliseCalc(it) : Eng.compute(lib, it, { saved: P.saved });
 // skylights are sold per m² of their footprint (plan) area, with a fixed minimum price under 3 m²
 const SKY_PR = { flat: { rate: 80, min: 240 }, pyr: { rate: 120, min: 750 }, dome: { rate: 120, min: 750 } };
 const skyDef = t => Object.assign({}, SKY_PR[t] || SKY_PR.flat, ((typeof overrides !== 'undefined' && overrides.skyPr) || {})[t] || {});
@@ -905,7 +905,7 @@ function iwSale(it, r, oh) {
   r.iw = { meters: m, profile: pr, corners: cj, gaskets: gs, perMetre: m * iwMeter(), glass: gl, acc: ac };
   return { profile: P2, glass: G2, acc: A2 + xs, total: P2 + G2 + A2 + xs };
 }
-const priced = it => { if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
+const priced = it => { if (it.pivot) { const r = calc(it); r.sale = pivotSale(it); return r; } if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
   if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r); }
   if (it.sky) { const sp = skyPrice(it.sky); r.skyP = sp; r.sale = { profile: 0, glass: 0, acc: 0, total: sp.total }; }
   else { curveGlassSale(it, r); fixAdds(it, r); }
@@ -926,7 +926,7 @@ function fixAdds(it, r) { const a = [];
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
 // curtain wall, skylight, pipes and folding have their own letter series (CW1, SKY1, PIPE1, FOLD1…) outside the normal 1, 2, 3 numbering
 // one rule for every new item: windows and sliding share the W series (W1, W2…), doors D1…, and each special kind its own letters; old plain numbers stay as they were
-const NUM_PFX = { win: 'W', slide: 'W', door: 'D', cw: 'CW', fl: 'FL', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL' };
+const NUM_PFX = { win: 'W', slide: 'W', door: 'D', cw: 'CW', fl: 'FL', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', pivot: 'PV' };
 // an automatic W/D number follows the item when its kind changes (a window gets a door leaf → D3); a number typed by hand or an old plain number is never touched
 function fixNumSeries(it) { const m = /^(W|D)(\d+)$/.exec(String(it.num || '')), pf = numPfx(it); if (!m || m[1] === pf || !['W', 'D'].includes(pf) || it.numHand) return; const was = it.num, nn = nextNum(it); it.num = nn; if (isDefName(it.name, was)) it.name = defName(it, nn); }
 const defName = (it, n) => (itemCat(it) === 'slide' ? 'سحاب ' : 'المادة ') + n, isDefName = (nm, n) => nm === 'المادة ' + n || nm === 'سحاب ' + n;
@@ -936,7 +936,7 @@ const nextNum = it => { const pf = numPfx(it); if (pf) { const re = new RegExp('
 const activeItems = () => P.items.filter(x => !x.hold);
 let multiSel = new Set();
 // change history (سجل التعديلات): every save compares the items with the last saved copy and notes who added, removed or changed what
-const itemSig = it => JSON.stringify([it.W, it.H, it.qty, it.sys, it.glass, it.shade || '', it.color, it.tree, it.sky || null, it.plise || null, it.shape || null, it.pipe || null, !!it.hold, it.num, it.name]);
+const itemSig = it => JSON.stringify([it.W, it.H, it.qty, it.sys, it.glass, it.shade || '', it.color, it.tree, it.sky || null, it.plise || null, it.pivot || null, it.shape || null, it.pipe || null, !!it.hold, it.num, it.name]);
 const LOG_F = [['W', 'العرض'], ['H', 'الارتفاع'], ['qty', 'العدد'], ['sys', 'النظام'], ['glass', 'الزجاج'], ['shade', 'اللون'], ['tree', 'الشكل'], ['sky', 'السكاي لايت'], ['shape', 'الشكل'], ['pipe', 'البايبات'], ['hold', 'هولد'], ['num', 'الرقم'], ['name', 'الاسم']];
 let lastSaved = null; // { projectId, items: { id: copy } }
 function logChanges() {
@@ -1118,6 +1118,7 @@ const biL = (x, ar, en, mode) => { if (window.I18N && I18N.lang === 'en') return
 function draw(it, opts = {}) {
   if (it.sky) return drawSky(it, opts);
   if (it.plise) return drawPlise(it, opts);
+  if (it.pivot) return drawPivot(it, opts);
   if ((lib.sys[it.sys] || {}).type === 'Pipes') return drawPipes(it, opts);
   const r = calc(it), W = +it.W, H = +it.H, s = lib.sys[it.sys] || {};
   const pf = t => lib.pick(it.sys, t);
@@ -2031,6 +2032,7 @@ const TI = {
   deco: '<rect x="3" y="3" width="18" height="18" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.4"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#fff" stroke-width="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#9aa1a8" stroke-width=".5"/>',
   skyTop: '<rect x="3" y="3" width="18" height="18" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.6"/><path d="M3 3L21 21M21 3L3 21" stroke="#4a4f55" stroke-width="1.2"/>',
   sky3d: '<path d="M3 9L12 4L21 9L12 14Z" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.3"/><path d="M3 9L12 20L21 9M12 14V20" fill="none" stroke="#4a4f55" stroke-width="1.3"/><path d="M12 23v-2" stroke="#e07b00" stroke-width="2"/>',
+  pivot: '<rect x="6" y="2" width="12" height="20" fill="#e9dcc6" stroke="#4a4f55" stroke-width="1.5"/><path d="M9 2v20" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="2 1.5"/><circle cx="9" cy="20" r="1.4" fill="#c0392b"/><rect x="15" y="8" width="1.4" height="8" fill="#333"/>',
   plise: '<rect x="3" y="3" width="18" height="18" fill="none" stroke="#555" stroke-width="1.6"/><path d="M5 4v16M7 4v16M9 4v16M11 4v16" stroke="#8d9096" stroke-width="1.2"/><rect x="12" y="4" width="2.2" height="16" fill="#555"/><path d="M5 9h7M5 15h7" stroke="#555" stroke-width=".7" stroke-dasharray="1 1"/>',
   sky: '<path d="M2 19L12 6L22 19z" fill="#bfe3fa" stroke="#3a8fd0" stroke-width="1.3"/><path d="M12 6V19M7 12.5l1.5 6.5M17 12.5l-1.5 6.5" stroke="#3a8fd0" stroke-width=".9"/><circle cx="19" cy="4.5" r="2.2" fill="#f5b400"/>',
   skyEdit: '<path d="M2 19L12 6L22 19z" fill="#bfe3fa" stroke="#3a8fd0" stroke-width="1.3"/><path d="M12 6V19M7 12.5l1.5 6.5M17 12.5l-1.5 6.5" stroke="#3a8fd0" stroke-width=".9"/><circle cx="19" cy="4.5" r="2.2" fill="#f5b400"/>',
@@ -2147,7 +2149,7 @@ function slIco(code, size) {
 }
 function designRibbon(sliding, cw) {
   const d = sliding ? 'disabled title="غير متاح بنظام السحاب"' : '';
-  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]);
+  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]);
   { const ci = P && P.items[cur]; if (ci && !ci.cornerG && !ci.sky) h += GRP('العرض', RB('i3d', view.i3d ? 'رسم 2D' : 'منظور 3D') + RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); else h += GRP('العرض', RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); if (ci && ci.cornerG) h += GRP('زاوية L', RB('c3d', view.c3d === 0 ? 'منظور 3D' : 'رسم الوجه') + RB('cFace', 'الوجه الثاني') + RB('cEdit', 'المقاسات')); }
   h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>` + RB('hAll', 'عرضي على الكل'));
   h += GRP('لوحة', `<div class="g2">${RS('g22') + RS('v3') + RS('g33') + RS('h3')}</div>`);
@@ -2161,7 +2163,7 @@ function designRibbon(sliding, cw) {
   if (cw) h += GRP('الكيرتن وول', RP(['pushout'], 'بوش أوت') + RB('cwFoldM', 'فولدنج') + RP(['flcw'], 'فريم ليس') + RP(['panel', 'unpanel'], 'لوح معتم') + `<div class="pr"><div><button data-tool="slabs" title="الطوفات (البلاطات) خلف الواجهة">${tIco('slabs')}</button></div><span>الطوفات</span></div>`);
   if (sliding || cw) h += GRP(cw ? 'سحاب داخل الواجهة' : 'المنزلقة', (cw || /SL ?38T|lift/i.test(((P.items[cur] && lib.sys[P.items[cur].sys]) || {}).name || '') ? ['2', '3', '4'] : ['2', '3']).map(n => `<div class="pr"><div><button data-tool="sl${n}" data-sl="${n}" class="${tool.startsWith('sl:') && tool.length - 3 === +n ? 'on' : ''}" title="أنواع ${n} درف">${slIco(SL_CFG[n][0], 30)}<span class="dd">▼</span></button></div><span>${{ 2: 'درفتان', 3: 'ثلاث درفات', 4: 'اربع درفات' }[n]}</span></div>`).join(''));
   // in a sliding item only the opening-type tools are switched off; adding a new item, the views, undo/redo, notes and glass tools work everywhere
-  return sliding ? h.replace(/<button data-tool="(?!rect|nrect|imp|box|corner|sky|plise|note|i3d|facade|plan|pdoors|c3d|cFace|cEdit|undoB|redoB|ga|frost|vm|hm|egv|egh|vg|hg|g22|g33|v3|h3|eq|eqg|del|fix|sl|deco|fill)/g, `<button ${d} data-tool="`) : h.replace(/<button data-tool="slide/g, '<button disabled title="للأنظمة السحاب بس" data-tool="slide');
+  return sliding ? h.replace(/<button data-tool="(?!rect|nrect|imp|box|corner|sky|plise|pivot|note|i3d|facade|plan|pdoors|c3d|cFace|cEdit|undoB|redoB|ga|frost|vm|hm|egv|egh|vg|hg|g22|g33|v3|h3|eq|eqg|del|fix|sl|deco|fill)/g, `<button ${d} data-tool="`) : h.replace(/<button data-tool="slide/g, '<button disabled title="للأنظمة السحاب بس" data-tool="slide');
 }
 function menu(anchor, items, onPick) {
   document.querySelector('.mnu')?.remove();
@@ -2780,6 +2782,66 @@ function pliseDialog(base, onOk) {
   const chk = () => { const t = Object.assign({}, it, { W: +$('#plW').value, H: +$('#plH').value, plise: { leaves: +((document.querySelector('input[name="plL"]:checked') || {}).value) === 2 ? 2 : 1 } }); $('#plWarn').textContent = pliseWarn(t).length ? '⚠ ' + pliseWarn(t).join(' · ') : ''; };
   document.querySelectorAll('#dlg input').forEach(e => e.addEventListener('input', chk)); chk();
 }
+// ---------- pivot door (باب محوري): sold by the m² (length × width) at the manager's rate (600 KD), plus cladding (تلبيس) pieces by their m², less a discount on the door itself ----------
+// it.pivot = { clad: [{ W, H }], disc: KD off each door, handle, hinge }
+const PIVOT_DEF = { rate: 600, clad: 600 };
+const pivotCfg = () => Object.assign({}, PIVOT_DEF, OVR().pivot || {});
+const PV_HANDLES = ['مسكة طويلة (Pull Handle)', 'مسكة عادية', 'مسكة مخفية (Flush)', 'مسكة مع قفل', 'مسكة إلكترونية (Smart Lock)'];
+const PV_HINGES = ['مفصلة محورية أرضية (Floor Spring)', 'مفصلة محورية فوق وتحت (Top & Bottom Pivot)', 'مفصلة محورية مخفية (Concealed Pivot)', 'مفصلة محورية هيدروليك'];
+const pivotM2 = it => { const p = it.pivot || {}, d = (+it.W || 0) * (+it.H || 0) / 1e6, c = (p.clad || []).reduce((a, x) => a + (+x.W || 0) * (+x.H || 0) / 1e6, 0); return { d, c }; };
+function pivotSale(it) { const c = pivotCfg(), m = pivotM2(it), gross = m.d * (+c.rate || 0) + m.c * (+c.clad || 0), disc = Math.max(0, +(it.pivot || {}).disc || 0);
+  const t = Math.max(0, Math.round(gross - disc)); return { profile: 0, glass: 0, acc: 0, total: t, gross: Math.round(gross), disc: Math.min(disc, Math.round(gross)) }; }
+function pivotCalc(it) { const warn = []; if (!(+it.W > 0 && +it.H > 0)) warn.push('اكتب طول وعرض الباب');
+  return { pieces: [], glass: [], acc: [], conn: [], cells: [], mull: [], warn, doorBottom: null, frameSides: [], rub: [], sil: 0, weight: 0, cost: { profile: 0, glass: 0, acc: 0, total: 0 } }; }
+const pivotSum = it => { const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it);
+  return [`${it.W} × ${it.H}`, (p.clad || []).length ? `تلبيس ${m.c.toFixed(2)} م²` : '', p.handle || '', p.hinge || '', s.disc ? `خصم ${kdw(s.disc)} د.ك` : ''].filter(Boolean).join(' · '); };
+function pivotDesc(it) { const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it), cl = p.clad || [];
+  return `${esc(it.name || 'باب محوري')} — باب محوري <small>مقاس <bdi>${it.W} × ${it.H}</bdi> ملم (${m.d.toFixed(2)} م²)</small>${it.shade && shadeName(it.shade) ? ` <small>· ${esc(shadeName(it.shade))}</small>` : ''}`
+    + (cl.length ? `<br><small>+ تلبيس: ${cl.map(x => `<bdi>${x.W} × ${x.H}</bdi>`).join('، ')} (${m.c.toFixed(2)} م²)</small>` : '')
+    + (p.handle || p.hinge ? `<br><small>${p.handle ? 'المسكة: ' + esc(p.handle) : ''}${p.handle && p.hinge ? ' · ' : ''}${p.hinge ? 'المفصلة: ' + esc(p.hinge) : ''}</small>` : '')
+    + (s.disc ? `<br><small>السعر ${kdw(s.gross)} د.ك − خصم ${kdw(s.disc)} د.ك</small>` : '') + (it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''); }
+function drawPivot(it, opts = {}) {
+  const p = it.pivot || {}, W = +it.W || 1200, H = +it.H || 2700, big = !opts.mini, U = Math.max(W, H), f = Math.min(60, W / 20), px = f + Math.min(W * .18, 300);
+  const col = ralHex(it.shade) || (/^#[0-9a-f]{6}$/i.test(it.shade || '') ? it.shade : '#5a4632');
+  let g = `<rect x="0" y="0" width="${W}" height="${H}" fill="#e9e4dc" stroke="#444" stroke-width="${U / 300}"/><rect x="${f}" y="${f}" width="${W - 2 * f}" height="${H - f}" fill="${col}" fill-opacity=".85"/>`;
+  g += `<line x1="${px}" y1="${f}" x2="${px}" y2="${H}" stroke="#c0392b" stroke-width="${U / 260}" stroke-dasharray="${U / 60} ${U / 90}"/><circle cx="${px}" cy="${f + U / 80}" r="${U / 70}" fill="#c0392b"/><circle cx="${px}" cy="${H - U / 80}" r="${U / 70}" fill="#c0392b"/>`;
+  const hx = W - f - Math.max(80, W * .12), hh = Math.min(H * .45, 1400); g += `<rect x="${hx}" y="${(H - hh) / 2}" width="${U / 70}" height="${hh}" rx="${U / 200}" fill="#d8d8d8" stroke="#333" stroke-width="${U / 600}"/>`;
+  const fs = U / 22, lab = (x, y, t, r) => `<text x="${x}" y="${y}" font-size="${fs}" text-anchor="middle" fill="#2e3192" ${r ? `transform="rotate(-90 ${x} ${y})"` : ''} style="font-family:Tahoma">${t}</text>`;
+  const dims = big ? `<line x1="0" y1="${H + U * .06}" x2="${W}" y2="${H + U * .06}" stroke="#2e3192" stroke-width="${U / 500}"/>${lab(W / 2, H + U * .06 + fs * 1.2, W)}<line x1="${-U * .06}" y1="0" x2="${-U * .06}" y2="${H}" stroke="#2e3192" stroke-width="${U / 500}"/>${lab(-U * .06 - fs * .4, H / 2, H, 1)}${lab(W / 2, -U * .05, 'باب محوري' + ((p.clad || []).length ? ' + تلبيس' : ''))}` : '';
+  const pad = big ? U * .14 : U * .03;
+  return `<svg viewBox="${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="باب محوري">${g}${dims}</svg>`;
+}
+function pivotDialog(base, onOk) {
+  const edit = !!(base && base.id), last = P.items[cur] || {}, it = Object.assign(blankItem(), edit ? base : { shade: last.shade || 'RAL 9005', color: last.color, W: 1200, H: 2700 });
+  it.tree = { t: 'fix' }; it.glass = '-'; const p = it.pivot = Object.assign({ clad: [], disc: 0, handle: '', hinge: '' }, JSON.parse(JSON.stringify(it.pivot || {}))); let clad = (p.clad || []).map(x => ({ W: +x.W || 0, H: +x.H || 0 }));
+  const num = (id, v, ph) => `<input id="${id}" class="s" type="number" inputmode="numeric" min="0" value="${v ? Math.round(v) : ''}" placeholder="${ph || ''}">`, c = pivotCfg(), canD = can('discount');
+  winDlg(edit ? 'تعديل الباب المحوري' : 'باب محوري جديد',
+    `<p class="hint" style="margin:0 0 8px">ينحسب بالمتر المربع: الطول × العرض × <b>${kdw(+c.rate)} د.ك</b>، والتلبيس بمتره × <b>${kdw(+c.clad)} د.ك</b>.</p>` +
+    fr('الطول × العرض (ملم)', `<span style="display:flex;gap:6px;align-items:center">${num('pvH', it.H, 'الطول')} × ${num('pvW', it.W, 'العرض')}</span>`) +
+    fr('التلبيس', `<div style="display:block;width:100%"><div id="pvCl"></div><button type="button" id="pvAdd" style="margin-top:4px;white-space:nowrap;width:auto;padding:4px 12px">➕ إضافة تلبيس</button></div>`, 'كل قطعة تلبيس: الطول × العرض بالملم') +
+    fr('نوع المسكة', `<input id="pvHd" list="pvHdL" value="${esc(p.handle || '')}" placeholder="اختار أو اكتب"><datalist id="pvHdL">${PV_HANDLES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`) +
+    fr('نوع المفصلة', `<input id="pvHg" list="pvHgL" value="${esc(p.hinge || '')}" placeholder="اختار أو اكتب"><datalist id="pvHgL">${PV_HINGES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`) +
+    fr('اللون', `<select id="pvSh">${shadeOpts(it.shade).replace(/<option value="custom"[^>]*>[^<]*<\/option>/, '')}</select>`) +
+    fr('المكان / الاسم', `<input id="pvN" value="${esc(it.name || '')}" placeholder="مثلاً: المدخل الرئيسي">`) +
+    fr('العدد', num('pvQ', it.qty || 1)) +
+    fr('خصم على هالبند (د.ك لكل باب)', `<input id="pvD" class="s" type="number" min="0" step="1" value="${+p.disc || ''}" placeholder="0" ${canD ? '' : 'disabled title="الخصم يحتاج صلاحية الخصم"'}>`) +
+    `<div id="pvTot" style="margin-top:8px;padding:8px 10px;background:#f4f7fb;border-radius:8px;font-size:13.5px"></div><p id="pvWarn" style="color:#c62828;margin:6px 0 0;font-size:13px"></p>`,
+    () => {
+      const v = q => +($(q).value || 0); rd();
+      if (!(v('#pvW') > 0 && v('#pvH') > 0)) { $('#pvWarn').textContent = '⚠ اكتب طول وعرض الباب'; return false; }
+      if (clad.some(x => !(x.W > 0 && x.H > 0))) { $('#pvWarn').textContent = '⚠ كمّل قياس التلبيس (الطول × العرض) أو احذف السطر الفاضي'; return false; }
+      it.W = v('#pvW'); it.H = v('#pvH'); it.qty = Math.max(1, v('#pvQ') || 1); it.name = $('#pvN').value.trim(); it.shade = $('#pvSh').value; if (typeof syncColor === 'function') syncColor(it);
+      p.clad = clad; p.handle = $('#pvHd').value.trim(); p.hinge = $('#pvHg').value.trim(); if (canD) p.disc = Math.max(0, Math.round(v('#pvD'))); if (!p.disc) delete p.disc;
+      if (!it.num) it.num = nextNum(it); if (!it.name) it.name = 'باب محوري ' + it.num; onOk(it);
+    });
+  const rd = () => { clad = [...document.querySelectorAll('#pvCl [data-cl]')].map(r => ({ H: +r.querySelector('[data-k="H"]').value || 0, W: +r.querySelector('[data-k="W"]').value || 0 })); };
+  const tot = () => { rd(); const t = Object.assign({}, it, { W: +$('#pvW').value || 0, H: +$('#pvH').value || 0, pivot: Object.assign({}, p, { clad, disc: canD ? +$('#pvD').value || 0 : p.disc }) }), m = pivotM2(t), s = pivotSale(t), q = Math.max(1, +$('#pvQ').value || 1);
+    $('#pvTot').innerHTML = `الباب ${m.d.toFixed(2)} م² × ${kdw(+c.rate)} = <b>${kdw(m.d * c.rate)}</b>${m.c ? ` · التلبيس ${m.c.toFixed(2)} م² × ${kdw(+c.clad)} = <b>${kdw(m.c * c.clad)}</b>` : ''}${s.disc ? ` · خصم <b style="color:#c62828">−${kdw(s.disc)}</b>` : ''}<br>سعر الباب: <b>${kdw(s.total)} د.ك</b>${q > 1 ? ` × ${q} = <b>${kdw(s.total * q)} د.ك</b>` : ''}`; $('#pvWarn').textContent = ''; };
+  const drawCl = () => { $('#pvCl').innerHTML = clad.map((x, i) => `<div data-cl="${i}" style="display:flex;gap:6px;align-items:center;margin:3px 0"><small class="hint">تلبيس ${i + 1}</small><input data-k="H" class="s" type="number" min="0" value="${x.H || ''}" placeholder="الطول" style="width:80px"> × <input data-k="W" class="s" type="number" min="0" value="${x.W || ''}" placeholder="العرض" style="width:80px"><button type="button" data-cld="${i}" title="حذف" style="color:#c00">✕</button></div>`).join('');
+    document.querySelectorAll('#pvCl input').forEach(e => e.addEventListener('input', tot)); document.querySelectorAll('[data-cld]').forEach(b => b.onclick = () => { rd(); clad.splice(+b.dataset.cld, 1); drawCl(); tot(); }); };
+  $('#pvAdd').onclick = () => { rd(); clad.push({ W: 0, H: 0 }); drawCl(); tot(); const l = document.querySelectorAll('#pvCl [data-k="H"]'); if (l.length) l[l.length - 1].focus(); };
+  drawCl(); ['#pvW', '#pvH', '#pvQ', '#pvD'].forEach(q => $(q).addEventListener('input', tot)); tot();
+}
 // flat skylight: the right height for the slope — the low end (cm) + the run × tan(angle), rounded up to the next cm (default 3°: about 5.2 cm per metre so the water runs off the glass)
 const skyAutoCm = () => +overrides.skyAutoCm || 5; // rise in cm per metre of run (company rule: 4–5 cm per metre)
 const skyAutoHi = sk => { const pf = sk.poly ? Eng.polyFromSides(sk.poly.sides, sk.poly.diags) : null, span = sk.dir === 'left' || sk.dir === 'right' ? (pf && pf.ok ? pf.L : +sk.L) : (pf && pf.ok ? pf.W : +sk.W); return Math.ceil((+sk.hLo || 0) + span / 1000 * skyAutoCm()); };
@@ -3105,7 +3167,7 @@ function renderDesign() {
   if (!P.items.length) {
     $('#ribbon').innerHTML = designRibbon(false);
     $('#main').innerHTML = `<div class="dz"><div class="lh"><b>قائمة المواد</b></div><div class="tb2"></div><div class="list"></div><div class="fig" id="fig"><div class="hintbar" style="left:50%;top:45%;bottom:auto;transform:translateX(-50%);font-size:14px">اضغط «مستطيل» من الشريط فوق عشان تضيف أول مادة</div></div><div class="sbar"></div></div>`;
-    document.querySelectorAll('#ribbon [data-tool]').forEach(b => b.onclick = () => { if (b.dataset.tool === 'rect') newItemFlow(); else if (b.dataset.tool === 'sky') skyDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'plise') pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'imp') $('#fIwd').click(); });
+    document.querySelectorAll('#ribbon [data-tool]').forEach(b => b.onclick = () => { if (b.dataset.tool === 'rect') newItemFlow(); else if (b.dataset.tool === 'sky') skyDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'plise') pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'pivot') pivotDialog(null, n => { P.items.push(n); cur = P.items.length - 1; save(); render(); }); else if (b.dataset.tool === 'imp') $('#fIwd').click(); });
     return;
   }
   if (!P.items[cur]) cur = 0;
@@ -3125,7 +3187,7 @@ function renderDesign() {
   const colors = L.colors.filter(c => !s || !s.colors.length || s.colors.some(x => x.id === c.id));
   const totals = activeItems().reduce((a, x) => a + priced(x).sale.total * x.qty, 0);
   if (selC != null && !(() => { try { return nodeAt(it.tree, pathOf(selC)); } catch (e) { return null; } })()) selC = null;
-  $('#ribbon').innerHTML = s && s.type === 'Pipes' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('البايبات', RB('pipeSet', 'الإعدادات') + RB('pDir', (it.pipe || {}).dir === 'H' ? 'خليها عمودي' : 'خليها أفقي') + RB('pKick', 'كعب الباب') + RB('pNoTop', (it.pipe || {}).noTop ? 'رجّع الإطار كامل' : 'فريم جنبين بس') + RB('pPre', 'باب + جانبي + فوق') + RB('pDoorR', 'باب (المسكة يمين)') + RB('pDoorL', 'باب (المسكة يسار)') + RB('pDbl', 'درفتين') + RB('pOneHalf', 'درفة ونص') + RB('pOneQ', 'درفة وربع') + RB('pFlip', 'اقلب الاتجاه') + RB('fix', 'بايبات (بدون باب)')) + GRP('الحشوة', `<div class="g2">${RS('fillSheet') + RS('fillDummy') + RS('fillPipe')}</div>`) + GRP('قواطع', `<div class="g2">${RS('vm') + RS('hm')}</div>`) + GRP('تعديل', `<div class="g2">${RS('del')}</div>`) + GRP('رجوع', RB('undoB', 'تراجع') + RB('redoB', 'إعادة')) : s && s.type === 'Frameless' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فريم ليس', RB('flSet', 'الدرف والمقاسات') + RB('flDed', 'التخصيمات')) : s && s.type === 'Folding' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فولدنق', RB('foldSet', 'عدد الدرف والاتجاه') + RB('foldDed', 'التخصيمات')) + GRP('ديكور', RB('deco', 'ديكور داخل الجام')) + `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;color:#c0392b;font-weight:700;font-size:12.5px;max-width:190px;text-align:center">المسكة الرئيسية تنحط بروحها 👆 اضغط على أي درفة عشان تضيف مسكة إضافية</div>` : it.sky ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('السكاي لايت', RB('skyEdit', 'تعديل المقاسات والشكل') + (it.sky.type === 'flat' ? RB('skyDel', 'مسح قطاع') + RB('skyBack', 'إرجاع قطاع') + RB('skyAll', 'رجّع كل القطاعات') + RB('skyDir', 'لف اتجاه الميلان') : '')) : designRibbon(sliding, s && s.type === 'CurtainWall');
+  $('#ribbon').innerHTML = s && s.type === 'Pipes' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('البايبات', RB('pipeSet', 'الإعدادات') + RB('pDir', (it.pipe || {}).dir === 'H' ? 'خليها عمودي' : 'خليها أفقي') + RB('pKick', 'كعب الباب') + RB('pNoTop', (it.pipe || {}).noTop ? 'رجّع الإطار كامل' : 'فريم جنبين بس') + RB('pPre', 'باب + جانبي + فوق') + RB('pDoorR', 'باب (المسكة يمين)') + RB('pDoorL', 'باب (المسكة يسار)') + RB('pDbl', 'درفتين') + RB('pOneHalf', 'درفة ونص') + RB('pOneQ', 'درفة وربع') + RB('pFlip', 'اقلب الاتجاه') + RB('fix', 'بايبات (بدون باب)')) + GRP('الحشوة', `<div class="g2">${RS('fillSheet') + RS('fillDummy') + RS('fillPipe')}</div>`) + GRP('قواطع', `<div class="g2">${RS('vm') + RS('hm')}</div>`) + GRP('تعديل', `<div class="g2">${RS('del')}</div>`) + GRP('رجوع', RB('undoB', 'تراجع') + RB('redoB', 'إعادة')) : s && s.type === 'Frameless' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فريم ليس', RB('flSet', 'الدرف والمقاسات') + RB('flDed', 'التخصيمات')) : s && s.type === 'Folding' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فولدنق', RB('foldSet', 'عدد الدرف والاتجاه') + RB('foldDed', 'التخصيمات')) + GRP('ديكور', RB('deco', 'ديكور داخل الجام')) + `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;color:#c0392b;font-weight:700;font-size:12.5px;max-width:190px;text-align:center">المسكة الرئيسية تنحط بروحها 👆 اضغط على أي درفة عشان تضيف مسكة إضافية</div>` : it.sky ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('السكاي لايت', RB('skyEdit', 'تعديل المقاسات والشكل') + (it.sky.type === 'flat' ? RB('skyDel', 'مسح قطاع') + RB('skyBack', 'إرجاع قطاع') + RB('skyAll', 'رجّع كل القطاعات') + RB('skyDir', 'لف اتجاه الميلان') : '')) : designRibbon(sliding, s && s.type === 'CurtainWall');
   if (salesLim(P)) { // limited editing: the division / size tools go away
     document.querySelectorAll('#ribbon .rg').forEach(g => { const c = (g.querySelector('small') || {}).textContent || ''; if (/المادة الجديدة|موليون|لوحة|اقتران|الحشوة|البايبات|فريم ليس|السكاي لايت|زاوية L|قواطع|تعديل/.test(c)) g.remove(); });
     document.querySelectorAll('#ribbon [data-tool]').forEach(b => { if (/^(vm|hm|v\d|h\d|ev|eh|egv|egh|vg|hg|g22|g33|hAll|del|eq|eqg|flip|panel|unpanel|flcw|slabs|deco|fill\w+|cwFoldM)$/.test(b.dataset.tool)) b.remove(); });
@@ -3155,7 +3217,7 @@ function renderDesign() {
         const hioSel = sn0 && /SL ?38T|lift/i.test((s || {}).name || '') ? `<label>جهة المسكة</label><select id="iHIO">${[['', 'داخل وخارج'], ['out', 'خارج'], ['in', 'داخل']].map(([k, t]) => `<option value="${k}" ${(sn0.hio || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>` : '';
         return lhsSel + hioSel + `<label>الضلف</label><select id="iN">${[2, 3].concat(sn === 4 ? [4] : []).map(n => `<option ${sn === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`; })() : ''}</span></div>
   <div class="list">${P.items.map((x, i) => `<div class="it ${i === cur ? 'on' : ''} ${multiSel.has(x.id) ? 'msel' : ''} ${x.hold ? 'held' : ''}" data-i="${i}"><div class="tx"><span>${esc(x.num || i + 1)}${(() => { try { return checkRules(x, calc(x)).length ? ' <b style="color:#d81b1b" title="فيها تحذير من أساسيات الرسم">⚠</b>' : ''; } catch (e) { return ''; } })()}${!x.hold && ioNeed(x) && !(x.ioSet && x.open) ? ' <b class="iomiss" style="display:inline-block;min-width:14px;height:14px;line-height:14px;border-radius:50%;background:#f0a020;color:#fff;font-size:10px;text-align:center" title="ما انحدد التركيب واتجاه الفتح">!</b>' : ''}</span><span>${x.W} * ${x.H}</span><span>${x.qty}&nbsp;&nbsp;العدد</span>${x.hold ? '<span class="hb">هولد</span>' : ''}${x.wait ? '<span class="hb" style="background:#ff9800" title="' + esc(x.wait.why || '') + '">⏸ متوقفة</span>' : ''}</div><div class="th">${mini(x)}</div><button class="go" data-go="${i}" title="بيانات المادة">»</button></div>`).join('')}</div>
-  <div class="fig ${tool !== 'sel' ? 'armed' : ''} ${tool === 'del' ? 'delm' : ''}" id="fig">${it.cornerG && view.c3d !== 0 && corner3d(it) ? corner3d(it) : !it.cornerG && view.i3d && !it.sky ? item3d(it) : `<div class="zw" style="transform:scale(${zoom})">${draw(it, dOpts(badMap))}</div>`}
+  <div class="fig ${tool !== 'sel' ? 'armed' : ''} ${tool === 'del' ? 'delm' : ''}" id="fig">${it.cornerG && view.c3d !== 0 && corner3d(it) ? corner3d(it) : !it.cornerG && view.i3d && !it.sky && !it.pivot && !it.plise ? item3d(it) : `<div class="zw" style="transform:scale(${zoom})">${draw(it, dOpts(badMap))}</div>`}
     ${ioNeed(it) ? `<div title="منظر من فوق: مكان الإطار على الجدار واتجاه الفتح" style="position:absolute;left:8px;top:8px;background:#fff;border:1px solid ${it.ioSet && it.open ? '#90caf9' : '#e53935'};border-radius:6px;padding:2px 6px;z-index:3;text-align:center;font-size:11.5px">${ioPlan(it, 150)}<div style="font-weight:700;color:${it.ioSet && it.open ? '#0d47a1' : '#c62828'}">${esc(ioTxt(it))}</div>${P.ioApp && P.ioApp.sig[it.id] !== undefined && P.ioApp.sig[it.id] !== ioSig(it) ? '<div style="color:#c62828;font-weight:700">⚠ تغيّر بعد توقيع العميل</div>' : ''}</div>` : ''}
     ${it.curve ? `<div style="position:absolute;right:8px;top:8px;background:#e8f4fd;border:1px solid #90caf9;color:#0d47a1;border-radius:6px;padding:4px 8px;font-size:12.5px;z-index:3;display:flex;gap:6px;align-items:center"><svg width="46" height="18" viewBox="0 0 46 18"><path d="M3 15Q23 -3 43 15" fill="none" stroke="#1565c0" stroke-width="3"/></svg>كيرف — الوتر ${it.curve.chord} · العمق ${it.curve.depth} · R ${it.curve.R} · المفرود ${it.W}</div>` : ''}
     ${it.note ? `<div class="itnote" data-tool="note" title="اضغط عشان تعدلها" style="position:absolute;left:8px;bottom:8px;max-width:45%;background:#fff8c4;border:1px solid #e0b84a;color:#5a3d00;border-radius:6px;padding:4px 8px;font-size:12.5px;cursor:pointer;z-index:3;white-space:pre-wrap">📝 ${esc(it.note)}</div>` : ''}
@@ -3176,7 +3238,7 @@ function delSelected() {
   if (selM) { snap(it); redo.length = 0; if (selM.inner) delInner(it, pathOf(selM.p), selM.k); else delMullion(it, pathOf(selM.p), selM.k); selM = null; }
   else if (selC != null) { snap(it); redo.length = 0; if (!delCell(it, pathOf(selC), selH, selPane)) { hist.pop(); return winDlg('حذف', '<p>هذا زجاج ثابت وما جنبه موليون ينشال. لو تبي تحذف المادة كلها استخدم سلة المهملات فوق قائمة المواد.</p>'); } selC = null; }
   else { const delAll = () => { const b = $('#bDel'); if (b) b.click(); };
-    if (it.plise || it.sky || it.box || it.pipe) return delAll(); // no selectable cells: delete the item itself
+    if (it.plise || it.pivot || it.sky || it.box || it.pipe) return delAll(); // no selectable cells: delete the item itself
     return winDlg('حذف', '<p>ما في شي محدد بالرسمة. حدد الضلفة أو الموليون (اضغط عليه) وبعدين اضغط حذف — أو احذف المادة كلها.</p>', () => setTimeout(delAll, 0), { ok: 'حذف المادة كلها' }); }
   save(); render();
 }
@@ -3249,7 +3311,7 @@ const fcNo = x => x ? String(x.num || (numPfx(x) ? '' : P.items.indexOf(x) + 1))
 // ======================= مخطط البيت: a scanned 2D house plan with every drawing placed at its place, to scale =======================
 let plArm = null, plSel = null, plCal = null; /* plArm: {k:'i'|'p', id} waiting for a click on the plan · plCal: calibration points being picked */
 const plList = () => (P.plans = Array.isArray(P.plans) ? P.plans : []);
-const plItems = () => P.items.filter(x => !x.hold && !x.sky && !x.plise);
+const plItems = () => P.items.filter(x => !x.hold && !x.sky && !x.plise && !x.pivot);
 const plS = F => (F.w / 16000) * (+F.k || 1); /* no calibration: the plan width is taken as ~16 m and «حجم الرسومات» scales every drawing together */
 const plWmm = pin => { if (pin.k === 'p') { const d = pdList().find(z => z.id === pin.id); return d ? +d.wd || 900 : 0; } const it = P.items.find(z => z.id === pin.id); return it ? +it.W || 0 : 0; };
 const plLabel = pin => { if (pin.k === 'p') { const d = pdList().find(z => z.id === pin.id); return d ? 'PD-' + d.no : '?'; } return fcNo(P.items.find(z => z.id === pin.id)) || '?'; };
@@ -3954,7 +4016,7 @@ function bindDesign(it) {
     if (ev.shiftKey) { const a = Math.min(cur, +e.dataset.i), b = Math.max(cur, +e.dataset.i); multiSel = new Set(P.items.slice(a, b + 1).map(y => y.id)); return render(); }
     multiSel.clear(); cur = +e.dataset.i; selC = null; selM = null; render();
   });
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { cur = +b.dataset.go; const x = P.items[cur]; render(); (x.sky ? skyDialog : x.plise ? pliseDialog : x.shape && x.shape.type ? shapeDialog : itemDialog)(x, n => { const nW = n.W, nH = n.H; snap(x); n.W = x.W; n.H = x.H; Object.assign(x, n); resize(x, nW, nH); upd(); }); });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { cur = +b.dataset.go; const x = P.items[cur]; render(); (x.sky ? skyDialog : x.pivot ? pivotDialog : x.plise ? pliseDialog : x.shape && x.shape.type ? shapeDialog : itemDialog)(x, n => { const nW = n.W, nH = n.H; snap(x); n.W = x.W; n.H = x.H; Object.assign(x, n); resize(x, nW, nH); upd(); }); });
   document.querySelectorAll('#ribbon [data-tool]').forEach(b => b.onclick = () => {
     armedClick = false; const k = b.dataset.tool;
     if (k === 'rect') return newItemFlow();
@@ -3974,6 +4036,7 @@ function bindDesign(it) {
     if (k === 'skyDir') { if (it.sky && it.sky.type === 'flat') { const o = ['down', 'left', 'up', 'right'], i = o.indexOf(it.sky.dir || 'down'); snap(it); redo.length = 0; it.sky.dir = o[(i + 1) % 4]; if (it.sky.dir === 'down') delete it.sky.dir; save(); } return render(); }
     if (k === 'skyAll') { if (it.sky && (it.sky.del || []).length) { snap(it); redo.length = 0; delete it.sky.del; save(); } return render(); }
     if (k === 'gaSet') return gaGroupsDialog();
+    if (k === 'pivot') return pivotDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'plise') return pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'sky' || k === 'skyEdit') { const last = P.items[cur] || {}; return skyDialog(k === 'skyEdit' ? it : { color: last.color, glass: last.glass }, n => { if (k === 'skyEdit') { snap(it); Object.assign(it, n); } else { P.items.push(n); cur = P.items.length - 1; } selC = null; selM = null; tool = 'sel'; save(); render(); }); }
     if (k === 'box') { const last = P.items[cur] || {}; return itemDialog({ sys: last.sys, color: last.color, glass: last.glass, W: 600, H: 800, box: { depth: 250, back: true }, name: 'صندوق' }, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); }); }
@@ -4035,6 +4098,8 @@ function bindDesign(it) {
     if (P.items.length < 2) return winDlg('حذف المادة', '<p>لازم يبقى بالمشروع مادة وحدة على الأقل.</p>'); winDlg('حذف المادة', `<p>تبي تحذف المادة رقم ${esc(it.num || cur + 1)} (${it.W} * ${it.H})؟</p>`, () => { snap(it); redo.length = 0; P.items.splice(cur, 1); cur = Math.max(0, cur - 1); upd(); }, { ok: 'حذف' }); };
   $('#bSort').onclick = () => { // smallest number first
     const curId = it.id; snap(it); P.items.sort((a, b) => (parseFloat(a.num) || 0) - (parseFloat(b.num) || 0)); cur = Math.max(0, P.items.findIndex(x => x.id === curId)); upd(); };
+  if (it.pivot) { ['#iSys', '#iG', '#iFrP', '#iMuP', '#iM2'].forEach(q => { const e = $(q); if (!e) return; const l = e.previousElementSibling; if (l && l.tagName === 'LABEL') l.remove(); e.remove(); });
+    const pp = document.querySelector('#main .pp:last-of-type') || document.querySelector('#main .pp'); if (pp) pp.insertAdjacentHTML('afterbegin', `<b style="color:#7a4b00;white-space:nowrap" title="${esc(pivotSum(it))}">🚪 باب محوري</b> <button type="button" id="pvEd" title="${esc(pivotSum(it))}" style="white-space:nowrap">تعديل المقاس والتلبيس</button>`); if ($('#pvEd')) $('#pvEd').onclick = () => $('#bEdit').click(); }
   const bind = (id, f) => { const e = $(id); if (e) e.onchange = () => { snap(it); f(e.value); upd(); }; };
   bind('#iHS', v => { const nd = nodeAt(it.tree, pathOf(selC)); if (nd) nd.hside = v; });
   bind('#iHst', v => { const nd = nodeAt(it.tree, pathOf(selC)); if (nd) { if (v) nd.hstyle = v; else delete nd.hstyle; } });
@@ -4759,7 +4824,7 @@ const secsHtml = (tpl, st, skip, tail) => {
   const last = L.pop(), keep = last.ls.length > 3 ? last.ls.slice(0, -2) : [], end = last.ls.slice(keep.length);
   return L.map(x => bar(x.t) + ul(x.ls, x.t)).join('') + (keep.length ? bar(last.t) + ul(keep, last.t) + `<div class="dqend">${ul(end, last.t)}${tail}</div>` : `<div class="dqend">${bar(last.t)}${ul(end, last.t)}${tail}</div>`);
 };
-const itemDesc = it => { const s = lib.sys[it.sys] || {}; return `${esc(it.name || 'مادة')} — ${esc(s.name || '')}${it.sky ? '' : ` <small>مقاس <bdi>${it.W} × ${it.H}</bdi> ملم</small>`}${it.shade && shadeName(it.shade) ? ` <small>· ${esc(shadeName(it.shade))}</small>` : ''}${it.curve ? ` <small>· كيرف مقوس R${it.curve.R} (الوتر ${it.curve.chord})</small>` : ''}${it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''}`; };
+const itemDesc = it => { if (it.pivot) return pivotDesc(it); const s = lib.sys[it.sys] || {}; return `${esc(it.name || 'مادة')} — ${esc(s.name || '')}${it.sky ? '' : ` <small>مقاس <bdi>${it.W} × ${it.H}</bdi> ملم</small>`}${it.shade && shadeName(it.shade) ? ` <small>· ${esc(shadeName(it.shade))}</small>` : ''}${it.curve ? ` <small>· كيرف مقوس R${it.curve.R} (الوتر ${it.curve.chord})</small>` : ''}${it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''}`; };
 // quotation money: whole dinars only (no fils) — every item price is rounded to the dinar; the discount is on the windows only; tax is optional (0 = not shown)
 // a discount as a fixed amount (د.ك) instead of a percentage: never more than what is left
 const discAmtOf = left => Math.max(0, Math.min(left, Math.round(+P.discAmt || 0)));
@@ -4767,7 +4832,7 @@ const discAmtOf = left => Math.max(0, Math.min(left, Math.round(+P.discAmt || 0)
 const GFEE_DEF = [['لو إي Low-E', 0], ['سيكوريت', 0]];
 const gFees = () => Array.isArray(overrides.gFees) ? overrides.gFees : GFEE_DEF;
 const gFeeSel = () => (P && Array.isArray(P.gFees) ? P.gFees : []).map(n => gFees().find(r => r[0] === n)).filter(r => r && +r[1] > 0);
-const itemsM2 = () => activeItems().reduce((a, it) => a + (it.sky ? skyArea(it.sky) : (+it.W || 0) * (+it.H || 0) / 1e6) * (+it.qty || 1), 0);
+const itemsM2 = () => activeItems().reduce((a, it) => a + (it.pivot ? 0 : it.sky ? skyArea(it.sky) : (+it.W || 0) * (+it.H || 0) / 1e6) * (+it.qty || 1), 0);
 function gFeeDialog() { const cur = new Set((P.gFees || [])), m2 = itemsM2();
   winDlg('رسوم إضافية للزجاج', `<p class="hint" style="margin-top:0">اختار نوع أو أكثر — ينحسب سعر المتر على <b>توتل أمتار الألمنيوم</b> (${m2.toFixed(2)} م²).</p>
     ${gFees().map((r, i) => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-gfe="${i}" ${cur.has(r[0]) ? 'checked' : ''}><b>${esc(r[0])}</b> <span class="hint">${+r[1] ? kd(+r[1]) + ' د.ك/م² ← ' + kd(+r[1] * m2) + ' د.ك' : '(بدون سعر — حطه من الإعدادات)'}</span></label>`).join('') || '<p class="hint">ما فيه رسوم — يضيفها المدير من الإعدادات ← الأسعار والقطاعات ← الزجاج.</p>'}`,
@@ -4797,10 +4862,11 @@ function bindMoneyTools(id) {
   if (!can('discount')) document.querySelectorAll(`#${id}Oh,#${id}Tax,#${id}More`).forEach(e => e.disabled = true);
 }
 // quantities by kind for the quotation/contract: windows and doors as a total, the rest with their sizes
-const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت'], ['plise', 'منخل بليسيه', 'منخل']];
+const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت'], ['plise', 'منخل بليسيه', 'منخل'], ['pivot', 'الأبواب المحورية', 'باب محوري']];
 function itemCat(it) {
   if (it.sky) return 'sky';
   if (it.plise) return 'plise';
+  if (it.pivot) return 'pivot';
   const t = (lib.sys[it.sys] || {}).type;
   if (t === 'CurtainWall') return 'cw'; if (t === 'Folding') return 'fold'; if (t === 'Frameless') return 'fl'; if (t === 'Pipes') return 'pipe';
   let slide = t === 'TwoRailSliding', door = false;
@@ -5703,7 +5769,7 @@ function projTotals() {
     const b = byCat[ck] = byCat[ck] || { m2: 0, n: 0 }; b.m2 += a; b.n += +it.qty; sale += r.sale.total * it.qty; glass += r.glass.reduce((a, g) => a + g.area, 0) * it.qty; prof += r.pieces.filter(p => lib.prof[p.prof].type !== 'Gasket').reduce((a, p) => a + p.len * p.n / 1000, 0) * it.qty; }
   return { glass, prof, sale, n, m2, byCat };
 }
-const M2_CAT = [['win', 'الشبابيك'], ['door', 'الأبواب'], ['slide', 'السحاب'], ['cw', 'الكيرتن وول'], ['fold', 'الفولدنج'], ['fl', 'الفريم ليس'], ['sky', 'السكاي لايت'], ['plise', 'منخل بليسيه'], ['pipe', 'البايبات'], ['box', 'الصناديق']];
+const M2_CAT = [['win', 'الشبابيك'], ['door', 'الأبواب'], ['slide', 'السحاب'], ['cw', 'الكيرتن وول'], ['fold', 'الفولدنج'], ['fl', 'الفريم ليس'], ['sky', 'السكاي لايت'], ['plise', 'منخل بليسيه'], ['pivot', 'الأبواب المحورية'], ['pipe', 'البايبات'], ['box', 'الصناديق']];
 const STATUS = ['طلب تسعير', 'عقد', 'قياسات الفني', 'التصميم', 'الاعتماد', 'التنفيذ النهائي', 'التسليم', 'خسرنا العميل']; // after the contract the stages follow the measurement request in the sales system
 const ST_OLD = { 'تصميم نهائي': 'الاعتماد', 'قيد التنفيذ': 'التنفيذ النهائي', 'منتهي': 'التسليم' }, DONE_ST = 'التسليم';
 const stNorm = p => { if (p && ST_OLD[p.status]) p.status = ST_OLD[p.status]; return p; };
@@ -5848,7 +5914,7 @@ function convertDialog() {
     const sid = $('#cvS').value, sh = $('#cvSh').value, gl = $('#cvG').value;
     P.items.forEach(it => {
       const cs = lib.sys[it.sys];
-      if (sid && cs && cs.type === 'Opening' && !it.sky && !it.plise && !it.box) it.sys = sid; // only windows and doors change system
+      if (sid && cs && cs.type === 'Opening' && !it.sky && !it.plise && !it.pivot && !it.box) it.sys = sid; // only windows and doors change system
       const s = lib.sys[it.sys];
       if (sh !== '-') { if (sh) it.shade = sh; else delete it.shade; }
       if (sh !== '-' || sid) syncColor(it);
@@ -6565,7 +6631,7 @@ function renderErp() {
 }
 // ======================= قواعد أسعار البيع: every fixed sale rule on one page for the manager — with defaults, reset, and who changed what =======================
 // a signed contract keeps the rules of the day it was signed (contract.saleRules), so a price change here never moves a signed price
-const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'cornerAdd', 'archAdd', 'meshMin', 'curveGlass'];
+const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'pivot', 'cornerAdd', 'archAdd', 'meshMin', 'curveGlass'];
 const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); o.priceMode = overrides.priceMode || 'iwin'; if (overrides.iwMeter != null) o.iwMeter = overrides.iwMeter; return o; };
 const SR_SALE_X = [['x:x24', 'قفل باب ثلاثي (زيادة على سعر الباب)'], ['x:x9', 'مسكة عادية مع مفتاح'], ['x:x10', 'مسكة مربعة'], ['x:x11', 'مسكة مربعة مع مفتاح'], ['x:x7', 'دفاش خارجي'], ['x:x8', 'دفاش داخلي'], ['x:x22', 'دفاش مخفي'], ['x:x25', 'قفل مركزي — لكل درفة باب'], ['x:x27', 'مسكة مركزية — لكل درفة شباك'], ['x:x23', 'قفل لسان عادي'], ['glass:10mm سيكوريت مفرد', 'زجاج 10 ملم سيكوريت مفرد (د.ك / م²)']];
 function srRules() { /* [group, id, label, unit, default, read, write] */
@@ -6580,6 +6646,8 @@ function srRules() { /* [group, id, label, unit, default, read, write] */
   R.push(['البيع بالمتر المربع', 'small:mult', 'المادة الصغيرة تنباع بـ (× التكلفة)', 'مرة', 2, () => num(ov('areaSmall', 'mult')), setOv('areaSmall', 'mult')]);
   R.push(['البايبات', 'pipe:min', 'أقل سعر لباب البايبات', 'د.ك', 220, () => num(ov('pipeLeafMin')), setOv('pipeLeafMin')]);
   R.push(['البايبات', 'pipe:fill', 'بايبات داخل باب أو شباك ألمنيوم', 'د.ك / م²', 100, () => num(ov('pipeFillRate')), setOv('pipeFillRate')]);
+  R.push(['الأبواب المحورية', 'pivot:rate', 'سعر متر الباب المحوري (الطول × العرض)', 'د.ك / م²', 600, () => num(ov('pivot', 'rate')), setOv('pivot', 'rate')]);
+  R.push(['الأبواب المحورية', 'pivot:clad', 'سعر متر التلبيس', 'د.ك / م²', 600, () => num(ov('pivot', 'clad')), setOv('pivot', 'clad')]);
   R.push(['الصندوق', 'box:small', 'صندوق أقل من 1 م²', 'د.ك', 35, () => num(ov('boxSale', 'small')), setOv('boxSale', 'small')]);
   R.push(['الصندوق', 'box:rate', 'صندوق فوق 1 م²', 'د.ك / م²', 100, () => num(ov('boxSale', 'rate')), setOv('boxSale', 'rate')]);
   R.push(['الصندوق', 'box:big', 'صندوق له ظهر أو عميق', 'د.ك / م²', 150, () => num(ov('boxSale', 'big')), setOv('boxSale', 'big')]);
@@ -7146,6 +7214,16 @@ async function boot() {
     api('GET', 'dj/customers/' + nm[2]).then(c => { const p = newProject(); Object.assign(p, { client: c.name || '', mobile: c.mobile || '', civil: c.civil_id || '', address: c.address || '', paci: c.paci || '', fileNo: c.file_no || '', dj: { customer_id: c.id, customer: c.name }, pdMr: nm[1] }); p.name = 'المنيوم ' + p.number;
       if (LOCK.id) lockRelease(); P = p; cur = 0; save(); LOCK.id = p.id; lockBeat(); if (nm[3] === 'gApp') { tab = 'print'; printView = 'gApp'; render(); amkToast('✓ انسوى مشروع للعميل «' + (c.name || '') + '» — ارسم المواد، وبعدها اعتماد الزجاج', 'ok'); return; }
       tab = 'design'; view.pdoors = 1; view.plan = 0; view.facade = 0; render(); amkToast('✓ انسوى مشروع للعميل «' + (c.name || '') + '» — سو أبواب القواطع وبعدها «ارفعها لطلب القياس»', 'ok'); })
+      .catch(e => amkToast('ما قدرت أجيب العميل من نظام المبيعات: ' + (e.message || ''))); } }
+  { const cn = /^#cnew=(\d*)(?:&v=(quote|contract))?$/.exec(location.hash); if (cn && SRV.on) { try { history.replaceState(null, '', '#design'); } catch (_) {} // «إنشاء عرض سعر جديد» / «عقد جديد» from the sales system: quotations and contracts are made here
+    const ctr = cn[2] === 'contract', tip = ctr ? 'ارسم المواد، وبعدها اطبع العقد — يتحول عقد ويوصل نظام المبيعات' : 'ارسم المواد، وبعدها اطبع عرض السعر — يوصل نظام المبيعات';
+    if (!cn[1]) { tab = 'design'; render(); amkToast('عروض الأسعار والعقود تنسوى هني — سو مشروع جديد للعميل، و' + tip, 'info'); setTimeout(() => projectDialog(true), 300); }
+    else api('GET', 'dj/customers/' + cn[1]).then(c => { const p = newProject(), pa = addrParse(c.project_address != null ? c.project_address : c.address || '');
+      Object.assign(p, { client: c.name || '', nameEn: c.name_en || '', mobile: c.mobile || '', phone: c.phone || '', civil: c.civil_id || '', paci: c.paci || '', fileNo: c.file_no || '', dj: { customer_id: c.id, customer: c.name },
+        addrArea: pa.area || '', addrBlock: pa.block || '', addrStreet: pa.street || '', addrAve: pa.ave || '', addrHouse: pa.house || '' }); p.address = addrText(p); p.name = 'المنيوم ' + p.number;
+      if (c.home_address) { const ha = addrParse(c.home_address); Object.assign(p, { homeArea: ha.area || '', homeBlock: ha.block || '', homeStreet: ha.street || '', homeAve: ha.ave || '', homeHouse: ha.house || '' }); }
+      if (LOCK.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; save(); LOCK.id = p.id; lockBeat(); tab = 'design'; render();
+      amkToast('✓ انسوى مشروع جديد للعميل «' + (c.name || '') + '» — ' + tip, 'ok'); setTimeout(() => { if (!P.items.length) newItemFlow(); }, 400); })
       .catch(e => amkToast('ما قدرت أجيب العميل من نظام المبيعات: ' + (e.message || ''))); } }
   fromHash(); addEventListener('hashchange', () => { fromHash(); render(); });
   loadErp().then(() => { if (tab === 'settings' || tab === 'store') render(); });
