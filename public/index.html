@@ -184,7 +184,7 @@ dialog.wd::backdrop{background:#0000}
 .wb hr{border:0;border-top:1px solid #d0d0d0;margin:10px -6px}
 .fr{display:grid;grid-template-columns:88px minmax(0,1fr) 20px;align-items:center;gap:6px;margin:7px 0}
 .fr>label{text-align:end;color:#000;line-height:1.25;overflow-wrap:anywhere} /* a long label wraps instead of running over its box */
-dialog.wd.proj{width:min(96vw,600px)}dialog.wd.proj .fr{grid-template-columns:minmax(110px,170px) minmax(0,1fr) 20px}
+dialog.wd.proj{width:min(96vw,600px)}dialog.wd.gaw{width:min(98vw,1180px)}dialog.wd.gaw [data-gbox] select{max-width:140px}dialog.wd.proj .fr{grid-template-columns:minmax(110px,170px) minmax(0,1fr) 20px}
 @media(max-width:600px){dialog.wd.proj .fr{grid-template-columns:minmax(84px,32%) minmax(0,1fr) 20px}.fr>input,.fr>select,.fr>textarea{width:100%!important;max-width:none}} /* phones: the boxes take the row, the labels the rest */
 .fr .q{width:16px;height:16px;border-radius:50%;background:#6aa9e0;color:#fff;font-size:11px;text-align:center;line-height:16px;font-weight:700}
 .fr input.s{width:120px}
@@ -4065,11 +4065,46 @@ function gaRows() { // every pane of every active item with its group and size
 // Each group on its own (a cheaper group never lowers a dearer one). Dearer = charged to the customer (above the project's limit);
 // dearer but under the limit = ignored, with proof in the log; cheaper = the company's gain (never shown to the customer).
 const GA_MIN_DEF = 5;
+// glass built from fixed lists instead of one long list: outer pane (type/colour + treatment + origin), optionally double (gap + inner pane).
+// The manager keeps the lists and the sale price per m² (type) plus what a treatment / origin adds; the name is always written the same way.
+const GCAT_DEF = { thick: 6, types: [['شفاف', ''], ['لو إي Low-E', ''], ['عاكس أسود', ''], ['عاكس أخضر', ''], ['عاكس برونز', ''], ['HD', ''], ['بريميوم S2', '']],
+  treat: [['عادي', 0], ['سيكوريت', ''], ['لامينيتد', '']], origin: [['—', 0], ['إماراتي', ''], ['بلجيكي', '']], gaps: [12, 16, 20, 24] };
+const gCat = () => Object.assign({}, GCAT_DEF, overrides.gCat || {});
+const gPane = (c, o) => o && o.t ? `${c.thick}mm ${o.t}${o.tr && o.tr !== c.treat[0][0] ? ' ' + o.tr : ''}${o.or && o.or !== c.origin[0][0] ? ' ' + o.or : ''}` : '';
+const gCompName = cp => { const c = gCat(); if (!cp || !cp.o || !cp.o.t) return ''; return gPane(c, cp.o) + (cp.dbl && cp.i && cp.i.t ? ` + ${cp.gap || c.gaps[0]}mm + ${gPane(c, cp.i)}` : ''); };
+const gPaneRate = (c, o) => { const f = (list, n) => { const r = list.find(x => x[0] === n); return r ? r[1] : 0; }, t = f(c.types, o.t);
+  if (t === '' || t == null) return 0; const tr = f(c.treat, o.tr), or = f(c.origin, o.or); if (tr === '' || or === '') return 0; return (+t || 0) + (+tr || 0) + (+or || 0); };
+const gCompRate = cp => { const c = gCat(); if (!cp || !cp.o) return 0; const a = gPaneRate(c, cp.o); if (!a) return 0; if (!cp.dbl) return a; const b = gPaneRate(c, cp.i || {}); return b ? a + b : 0; };
+const gCompOf = name => { const g = P && P.gApp && (P.gApp.groups || []).find(x => x.comp && x.glass === name); return g ? g.comp : null; };
+function gCatEditor() { const c = gCat(), ln = l => l.map(r => r[0] + (r[1] === '' || r[1] == null ? '' : ' = ' + r[1])).join('\n');
+  return `<details style="margin:8px 0"><summary><b>⚙ قوائم الزجاج وأسعارها (للمدير)</b> <span class="hint">— سطر لكل نوع: «الاسم = سعر البيع للمتر» · المعالجة والمنشأ: «الاسم = الزيادة على المتر»</span></summary>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+      <label style="margin:0">النوع / اللون<br><textarea id="gcT" rows="8" style="width:210px">${esc(ln(c.types))}</textarea></label>
+      <label style="margin:0">المعالجة<br><textarea id="gcR" rows="4" style="width:150px">${esc(ln(c.treat))}</textarea></label>
+      <label style="margin:0">المنشأ<br><textarea id="gcO" rows="4" style="width:150px">${esc(ln(c.origin))}</textarea></label>
+      <label style="margin:0">الفراغات (ملم)<br><input id="gcG" value="${esc(c.gaps.join(', '))}" style="width:120px"></label>
+      <label style="margin:0">السماكة (ملم)<br><input id="gcK" type="number" value="${c.thick}" style="width:70px"></label></div>
+    <p class="hint" style="margin:4px 0 0">النوع بدون سعر = ما ينحسب له فرق لين تحط سعره. أول سطر بالمعالجة والمنشأ هو «بدون» وما ينكتب بالاسم.</p></details>`; }
+function gCatRead() { if (!$('#gcT')) return; const pl = v => v.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = /^(.*?)\s*=\s*([\d.]*)\s*$/.exec(l); return m ? [m[1].trim(), m[2] === '' ? '' : +m[2]] : [l, '']; });
+  const t = pl($('#gcT').value), r = pl($('#gcR').value), o = pl($('#gcO').value), g = $('#gcG').value.split(/[,\s]+/).map(Number).filter(n => n > 0), k = +$('#gcK').value || 6;
+  if (!t.length || !r.length || !o.length || !g.length) return amkToast('قوائم الزجاج ناقصة — ما تغيّرت');
+  overrides.gCat = { thick: k, types: t, treat: r.map((x, j) => j ? x : [x[0], 0]), origin: o.map((x, j) => j ? x : [x[0], 0]), gaps: g }; store.set('amkan.over', overrides); }
+function gBuilder(x, i) { const c = gCat(), cp = x.comp || { o: {}, i: {}, gap: c.gaps[0] }, lib = !x.comp && x.glass && gaKnown(x.glass);
+  const sel = (k, list, v, ph) => `<select data-gb="${i}" data-k="${k}" style="max-width:150px"><option value="">${ph}</option>${list.map(r => `<option ${r[0] === v ? 'selected' : ''}>${esc(r[0])}</option>`).join('')}</select>`;
+  const pane = (p, o) => sel(p + 't', c.types, o.t, '— النوع / اللون —') + sel(p + 'tr', c.treat, o.tr || c.treat[0][0], 'المعالجة') + sel(p + 'or', c.origin, o.or || c.origin[0][0], 'المنشأ');
+  return `<div data-gbox="${i}" style="display:${lib ? 'none' : 'flex'};flex-direction:column;gap:3px;min-width:230px">
+    <div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center"><b style="font-size:12px">البرّاني ${c.thick}mm</b>${pane('o', cp.o || {})}</div>
+    <label style="margin:0;font-size:12.5px"><input type="checkbox" data-gb="${i}" data-k="dbl" ${cp.dbl ? 'checked' : ''}> دبل (جامتين وفراغ)</label>
+    <div data-gin="${i}" style="display:${cp.dbl ? 'flex' : 'none'};gap:3px;flex-wrap:wrap;align-items:center"><select data-gb="${i}" data-k="gap">${c.gaps.map(g => `<option ${+g === +cp.gap ? 'selected' : ''}>${g}</option>`).join('')}</select><small>ملم فراغ</small><b style="font-size:12px">الداخلي ${c.thick}mm</b>${pane('i', cp.i || {})}</div>
+    <div data-gname="${i}" dir="ltr" style="font-size:12px;color:#1f3d99;text-align:start">${esc(gCompName(cp) || '— اختار النوع —')}</div></div>
+  ${lib ? `<div data-glib="${i}"><span dir="ltr">${esc(x.glass)}</span> <small class="hint">(من المكتبة)</small> <button type="button" data-gbon="${i}" style="padding:1px 8px">تغيير</button></div>` : ''}`; }
+const gReadComp = i => { const v = k => { const e = document.querySelector(`[data-gb="${i}"][data-k="${k}"]`); return e ? (e.type === 'checkbox' ? e.checked : e.value) : ''; };
+  return { o: { t: v('ot'), tr: v('otr'), or: v('oor') }, dbl: !!v('dbl'), gap: +v('gap') || gCat().gaps[0], i: { t: v('it'), tr: v('itr'), or: v('ior') } }; };
 const gaGlassList = cur => { const out = (L.glasses || []).filter(g => !g._del && !glassHidden(g.name) && g.name && !/^\s*-*\s*$/.test(g.name) && !/^none\b/i.test(g.name.trim())).map(g => g.name); if (cur && !out.includes(cur)) out.unshift(cur); return out; };
 const seeFactory = () => !!ME && (ME.role === 'admin' || ME.role === 'acct' || ME.role === 'store' || can('cost') || can('poCost')); // factory and its price: glass staff, accounting, manager — the salesman picks the glass colours only
 const gaCustom = () => (P && P.gApp && P.gApp.custom) || {};
 const gaKnown = name => (L.glasses || []).some(g => g.name === name && !g._del);
-const glassRate = name => { const cu = gaCustom()[name]; if (cu && !gaKnown(name)) return +cu.price || 0; const oh = P.oh || { glass: 0 }, s = saleOf('glass:' + name); return s != null ? s : (+lib.glassPrice(name) || 0) * (1 + (oh.glass || 0) / 100); };
+const glassRate = name => { const cp = gCompOf(name); if (cp) return gCompRate(cp); const cu = gaCustom()[name]; if (cu && !gaKnown(name)) return +cu.price || 0; const oh = P.oh || { glass: 0 }, s = saleOf('glass:' + name); return s != null ? s : (+lib.glassPrice(name) || 0) * (1 + (oh.glass || 0) / 100); };
 const gaMin = () => { const v = P && P.gApp ? P.gApp.min : null; return v === '' || v == null || isNaN(+v) ? GA_MIN_DEF : Math.max(0, +v); };
 function gaDiffs() {
   if (!P || !P.gApp || !(P.gApp.groups || []).length) return [];
@@ -4102,14 +4137,20 @@ function gaDiffCell(d, inner) { // what one group's difference looks like (inner
 }
 function gaGroupsDialog() {
   const G = gaGroups(), D = can('prices') ? gaDiffs() : [];
-  const row = (x, i) => `<tr><td><input type="color" data-gc="${i}" value="${x.color}" style="width:38px;padding:0"></td><td><input data-gn="${i}" value="${esc(x.name)}" style="width:250px"></td><td><input type="search" data-gq="${i}" placeholder="🔍 ابحث باسم الزجاج" autocomplete="off" style="min-width:190px;margin-bottom:3px"><select data-gg="${i}" style="min-width:190px"><option value="">— اختار الزجاج —</option>${gaGlassList(x.glass).map(n => `<option ${n === x.glass ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td><td><input data-gs="${i}" value="${esc(x.spacer || '')}" style="width:50px" placeholder="مم"></td>${seeFactory() ? `<td><input data-gp="${i}" type="number" step="0.001" value="${esc(x.price || '')}" style="width:70px" placeholder="د.ك/م²"></td>` : ''}${can('prices') ? `<td>${gaDiffCell(D.find(d => d.grp === x), 1)}</td>` : ''}<td style="white-space:nowrap"><button type="button" data-gpaint="${i}" title="يحفظ ويوديك للرسم: اضغط على الجامات اللي العميل يبيها بهالزجاج" style="background:${x.color}33;border-color:${x.color}">🖌 لوّن جاماتها</button> <button type="button" data-gx="${i}" style="color:#c62828">×</button></td></tr>`;
-  winDlg('مجموعات الزجاج (للاعتماد وطلب الزجاج)', `${seeFactory() ? '' : '<p class="hint" style="margin:0 0 6px;color:#1f3d99">اختار لون/نوع الزجاج لكل مجموعة من القائمة (ممكن أكثر من لون بنفس المشروع). المصنع وسعره يحددهم موظف الزجاج.</p>'}<p class="hint" style="margin:0 0 6px">الزجاج اللي مو بالقائمة يضيفه المدير بمكتبة البرنامج (الإعدادات ← الزجاج) — بعدها يطلع هني.</p><p class="hint" style="margin-top:0">كل مجموعة = نوع زجاج يعتمده العميل (مثلاً: DS Steel Grey من برا + شفاف من داخل). الجامات تروح لمجموعتها حسب نوع الزجاج بالرسمة، وتقدر تلوّن أي جامة بمجموعة ثانية من التصميم ← «اعتماد الزجاج».</p>
+  const row = (x, i) => `<tr><td><input type="color" data-gc="${i}" value="${x.color}" style="width:38px;padding:0"></td><td><input data-gn="${i}" value="${esc(x.name)}" style="width:250px"></td><td>${gBuilder(x, i)}</td><td><input data-gs="${i}" value="${esc(x.spacer || '')}" style="width:50px" placeholder="مم"></td>${seeFactory() ? `<td><input data-gp="${i}" type="number" step="0.001" value="${esc(x.price || '')}" style="width:70px" placeholder="د.ك/م²"></td>` : ''}${can('prices') ? `<td>${gaDiffCell(D.find(d => d.grp === x), 1)}</td>` : ''}<td style="white-space:nowrap"><button type="button" data-gpaint="${i}" title="يحفظ ويوديك للرسم: اضغط على الجامات اللي العميل يبيها بهالزجاج" style="background:${x.color}33;border-color:${x.color}">🖌 لوّن جاماتها</button> <button type="button" data-gx="${i}" style="color:#c62828">×</button></td></tr>`;
+  winDlg('مجموعات الزجاج (للاعتماد وطلب الزجاج)', `${seeFactory() ? '' : '<p class="hint" style="margin:0 0 6px;color:#1f3d99">اختار لون/نوع الزجاج لكل مجموعة من القائمة (ممكن أكثر من لون بنفس المشروع). المصنع وسعره يحددهم موظف الزجاج.</p>'}<p class="hint" style="margin:0 0 6px">ركّب الزجاج من القوائم: البرّاني (النوع/اللون + المعالجة + المنشأ)، ولو دبل: الفراغ والداخلي — الاسم يطلع لحاله. نوع مو بالقائمة؟ يضيفه المدير من «⚙ قوائم الزجاج» تحت.</p><p class="hint" style="margin-top:0">كل مجموعة = نوع زجاج يعتمده العميل (مثلاً: DS Steel Grey من برا + شفاف من داخل). الجامات تروح لمجموعتها حسب نوع الزجاج بالرسمة، وتقدر تلوّن أي جامة بمجموعة ثانية من التصميم ← «اعتماد الزجاج».</p>
     <table><thead><tr><th>اللون</th><th>الاسم بالاعتماد</th><th>الزجاج بالبرنامج</th><th>الفراغ</th>${seeFactory() ? '<th>سعر المصنع</th>' : ''}${can('prices') ? '<th>فرق السعر على العميل</th>' : ''}<th></th></tr></thead><tbody id="gaT">${G.map(row).join('')}</tbody></table><button type="button" id="gaAdd" style="margin-top:6px">+ مجموعة</button>
     ${can('prices') ? `<p class="hint" style="margin:8px 0 0">لو العميل اختار زجاج ثاني: غيّر «الزجاج بالبرنامج» للمجموعة (أو لوّن جاماته بمجموعة ثانية) — الفرق ينحسب على طول من سعر بيع المتر × مساحة الجامات اللي تغيّر زجاجها. الأغلى يتحصّل، والأرخص لصالح الشركة وما يطلع للعميل.</p>
+    ${ME && ME.role === 'admin' ? gCatEditor() : ''}
     <p style="margin:6px 0 0">تجاهل الفرق إذا أقل من ${ME && ME.role === 'admin' ? `<input id="gaMin" type="number" step="0.5" min="0" value="${gaMin()}" style="width:70px">` : `<b>${gaMin()}</b>`} د.ك <span class="hint">(ينحفظ إثبات بالسجل لكل فرق متجاهل)</span></p>` : ''}`,
-    () => { document.querySelectorAll('[data-gn]').forEach(e => { const x = G[+e.dataset.gn]; x.name = e.value.trim() || x.name; x.color = $(`[data-gc="${e.dataset.gn}"]`).value; const oldG = x.glass || ''; x.glass = $(`[data-gg="${e.dataset.gn}"]`).value.replace(/\s+/g, ' ').trim();
+    () => { document.querySelectorAll('[data-gn]').forEach(e => { const x = G[+e.dataset.gn]; x.name = e.value.trim() || x.name; x.color = $(`[data-gc="${e.dataset.gn}"]`).value; const oldG = x.glass || ''; { const gi = e.dataset.gn, box = $(`[data-gbox="${gi}"]`);
+        if (box && box.style.display !== 'none') { const cp = gReadComp(gi), nm = gCompName(cp); if (nm) { x.comp = cp; x.glass = nm; if (cp.dbl) x.spacer = String(cp.gap); } }
+        else if ($(`[data-gg="${gi}"]`)) x.glass = $(`[data-gg="${gi}"]`).value.replace(/\s+/g, ' ').trim(); }
       if (x.glass && oldG && x.glass !== oldG && (x.name || '').startsWith(oldG)) x.name = x.glass + x.name.slice(oldG.length); if (x.glass && /^مجموعة \d+$/.test(x.name || '')) x.name = x.glass; // a new group takes its glass's name // the name on the approval follows the glass when it was the glass's own name
- x.spacer = $(`[data-gs="${e.dataset.gn}"]`).value.trim(); if ($(`[data-gp="${e.dataset.gn}"]`)) x.price = $(`[data-gp="${e.dataset.gn}"]`).value; }); if ($('#gaMin')) { const v = $('#gaMin').value; P.gApp.min = v === '' ? GA_MIN_DEF : Math.max(0, +v); } gaLogDiffs(); save(); render(); }, { ok: 'حفظ', wide: 1 });
+ x.spacer = $(`[data-gs="${e.dataset.gn}"]`).value.trim(); if ($(`[data-gp="${e.dataset.gn}"]`)) x.price = $(`[data-gp="${e.dataset.gn}"]`).value; }); if ($('#gaMin')) { const v = $('#gaMin').value; P.gApp.min = v === '' ? GA_MIN_DEF : Math.max(0, +v); } gCatRead(); gaLogDiffs(); save(); render(); }, { ok: 'حفظ', wide: 1, cls: 'gaw' });
+  const gLive = i => { const cp = gReadComp(i), n = $(`[data-gname="${i}"]`), inn = $(`[data-gin="${i}"]`); if (inn) inn.style.display = cp.dbl ? 'flex' : 'none'; if (n) n.textContent = gCompName(cp) || '— اختار النوع —'; };
+  document.querySelector('#gaT').addEventListener('change', e => { const i = e.target.dataset && e.target.dataset.gb; if (i != null) gLive(i); });
+  document.querySelector('#gaT').addEventListener('click', e => { const b = e.target.closest('[data-gbon]'); if (!b) return; const i = b.dataset.gbon; $(`[data-gbox="${i}"]`).style.display = 'flex'; $(`[data-glib="${i}"]`).remove(); });
   document.querySelector('#gaT').addEventListener('input', e => { const i = e.target.dataset && e.target.dataset.gq; if (i == null) return; // search: only the glass names with every typed word stay in the list
     const w = e.target.value.toLowerCase().split(/\s+/).filter(Boolean), sel = $(`[data-gg="${i}"]`); let first = null;
     [...sel.options].forEach(o => { if (!o.value) return; const ok = w.every(k => o.value.toLowerCase().includes(k)); o.hidden = !ok; if (ok && !first) first = o; });
