@@ -67,7 +67,7 @@ async function djCall(req, p, o = {}) {
 }
 // send a project's line to the sales system and record the result on the project file (re-read, so a save made meanwhile is kept)
 function djLink(req, me, p) {
-  const v = p.djV || 0, body = { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
+  const v = p.djV || 0, body = { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
     // the priced quote and the contract: the sales system makes its quotation / draft contract from them (only for who prices and quotes)
     qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null,
     // who the owner shared the drawing with (sales-system accounts): the sales system gives them this customer and project there too
@@ -343,6 +343,9 @@ async function apiRoute(req, res, route) {
       // record of every change of discount / price table / contract value (who and when come from the login here, not from the page)
       const PT = ['oh', 'winDisc', 'discount', 'discAmt', 'tax'], nz = v => v === 0 || v === '' || v === '0' ? null : v ?? null, same = (a, b) => JSON.stringify(nz(a)) === JSON.stringify(nz(b)); // 0 and empty = no discount
       if (old && !can(me, 'discount') && me.role !== 'admin') for (const k of PT) if (k in old) p[k] = old[k]; else delete p[k];
+      // connected to the sales system: a project becomes a contract only when tied to one of its customers, or the contract never reaches it
+      { const ACT = ['عقد', 'تصميم نهائي', 'قيد التنفيذ', 'منتهي']; if (DJ_ON && ACT.includes(p.status) && !(old && ACT.includes(old.status)) && !(p.dj && p.dj.customer_id))
+        return send(res, 409, { error: 'قبل العقد: اربط المشروع بعميل من نظام المبيعات (خانة «العميل من نظام المبيعات» بنافذة المشروع)', code: 'needCustomer' }); }
       if (p.contract && !(old && old.contract)) p.contract = Object.assign({}, p.contract, { by: me.name || me.username, t: Date.now(), srv: { uid: me.id, t: Date.now() } }); // a new contract: signed by the logged-in user, server time
       { const log = Array.isArray(old && old.moneyLog) ? old.moneyLog.slice() : [], who = me.name || me.username;
         for (const k of PT) if (old && !same(old[k], p[k])) log.push({ t: Date.now(), who, k, from: old[k] ?? null, to: p[k] ?? null });
@@ -353,7 +356,7 @@ async function apiRoute(req, res, route) {
       // (djSync: ok / when / error) so a failed send is visible and is sent again with the next save.
       if (old && old.djSync) p.djSync = old.djSync; else delete p.djSync; // only the server writes this
       if (old && old.djV) p.djV = old.djV; else delete p.djV;
-      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []));
+      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []) || (old.paci || '') !== (p.paci || '') || (old.address || '') !== (p.address || ''));
       if (relink) p.djV = (p.djV || 0) + 1;
       writeJSON(projFile(id), p);
       if (relink) djLink(req, me, p);
