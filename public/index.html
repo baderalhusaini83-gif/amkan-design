@@ -1062,7 +1062,8 @@ function contractChgDialog() {
     if (newItems === P.contract.items && JSON.stringify(moneyOf(P)) === P.contract.money) { delete P.contractChg; save(); $('#dlg').close(); render(); return; } // nothing new: no second addendum
     P.contract.revs = (P.contract.revs || []).concat([{ key, t: Date.now(), by: who, why, from: was, to: now, amt: d, items: P.contract.items, money: P.contract.money }]).slice(-30);
     Object.assign(P.contract, { items: newItems, money: JSON.stringify(moneyOf(P)), net: now != null ? now : P.contract.net, saleRules: ruleSnap() });
-    delete P.contractChg; save(); $('#dlg').close(); render(); amkToast('✓ انعتمد التعديل' + (d > 0 ? ' — الفرق ' + kdw(d) + ' د.ك يروح لنظام المبيعات كملحق' : ''), 'ok'); };
+    const gb = P.gApp && (P.gApp.groups || []).length ? gaBeforeEdit() : null; if (gb) gaLogDiffs(); // the approved sizes: the glass difference follows them now
+    delete P.contractChg; save(); $('#dlg').close(); render(); if (gb) setTimeout(() => gaAfterEdit(gb), 300); amkToast('✓ انعتمد التعديل' + (d > 0 ? ' — الفرق ' + kdw(d) + ' د.ك يروح لنظام المبيعات كملحق' : ''), 'ok'); };
 }
 // the addendums already on the contract (approved drawing changes + the glass difference), for the yellow banner
 const addTxt = p => { const r = ((p.contract || {}).revs || []).filter(x => x && x.amt != null), g = +((((p.gApp || {}).charge) || {}).amt) || 0, sum = r.reduce((a, x) => a + (+x.amt || 0), 0);
@@ -2420,7 +2421,7 @@ function bindFigure(it, upd) {
       return upd();
     }
     if (tool === 'deco') { if (n.t === 'fix' || n.t === 'wing' || n.t === 'panel' || n.t === 'slide' || n.t === 'fold' || n.t === 'fl') decoDialog(it, path, upd); return; }
-    if (tool.startsWith('ga:')) { snap(it); redo.length = 0; gaPaint(it, path, tool.slice(3)); gaLogDiffs(); return upd(); }
+    if (tool.startsWith('ga:')) { snap(it); redo.length = 0; const gb = gaBeforeEdit(); gaPaint(it, path, tool.slice(3)); gaLogDiffs(); if (gaAfterEdit(gb)) return render(); return upd(); }
     if (tool === 'hAll') { hAllAt(it, +it.H - svgPt(svg, e).y); tool = 'sel'; selC = null; return upd(); }
     if (tool !== 'sel') { if (applyTool(it, path, svgPt(svg, e))) {
       // keep the cell that was just changed selected, so the small toolbar (flip / delete) acts on it straight away
@@ -4242,15 +4243,15 @@ function gaGroups() { // the project's glass groups; first time: one group per g
 function gaGroupOf(it, g) { const A = P.gApp; if (!A) return null; const id = A.panes[gaKey(it, g)]; return (id && A.groups.find(x => x.id === id)) || A.groups.find(x => x.auto === g.name + (g.frost ? '|frost' : '')) || null; }
 const gaSize = (it, g) => { const a = (P.gApp.adj || {})[gaKey(it, g)]; return { w: a && a.w ? +a.w : g.w, h: a && a.h ? +a.h : g.h }; }; // mm; the approver can correct a pane by hand
 const cm = v => (Math.round(v) / 10).toFixed(1).replace(/\.0$/, '');
-function gaRows() { // every pane of every active item with its group and size
+function gaRows(items) { // every pane of every active item with its group and size (items: the contracted drawing, for the glass difference)
   gaGroups(); const rows = [];
-  activeItems().forEach(it => { let r; try { r = calc(it); } catch (e) { return; } r.glass.forEach(g => { const grp = gaGroupOf(it, g), z = gaSize(it, g); rows.push({ it, g, grp, w: z.w, h: z.h, q: +it.qty || 1, key: gaKey(it, g) }); }); });
+  (items || activeItems()).forEach(it => { let r; try { r = calc(it); } catch (e) { return; } r.glass.forEach(g => { const grp = gaGroupOf(it, g), z = gaSize(it, g); rows.push({ it, g, grp, w: z.w, h: z.h, q: +it.qty || 1, key: gaKey(it, g) }); }); });
   return rows;
 }
 // glass changed at the approval: the price difference per group, against each pane's contract glass (the glass in the drawing).
 // Each group on its own (a cheaper group never lowers a dearer one). Dearer = charged to the customer (above the project's limit);
 // dearer but under the limit = ignored, with proof in the log; cheaper = the company's gain (never shown to the customer).
-const GA_MIN_DEF = 5;
+const GA_MIN_DEF = 0; // no «ignore under 5 KD» any more: every dearer glass is charged
 // glass built from fixed lists instead of one long list: outer pane (type/colour + treatment + origin), optionally double (gap + inner pane).
 // The manager keeps the lists and the sale price per m² (type) plus what a treatment / origin adds; the name is always written the same way.
 const GCAT_DEF = { flat: 14.75, types: [['شفاف', 0], ['لو إي Low-E', 0], ['عاكس أسود', 0], ['عاكس أخضر', 0], ['عاكس برونز', 0], ['HD', 0], ['بريميوم S2', 0], ['سيكوريت', 0], ['لامينيتد', 0], ['إماراتي', 0], ['بلجيكي', 0]] };
@@ -4290,10 +4291,12 @@ const seeFactory = () => !!ME && (ME.role === 'admin' || ME.role === 'acct' || M
 const gaCustom = () => (P && P.gApp && P.gApp.custom) || {};
 const gaKnown = name => (L.glasses || []).some(g => g.name === name && !g._del);
 const glassRate = name => { const cp = gCompOf(name); if (cp) return gCompRate(cp); const cu = gaCustom()[name]; if (cu && !gaKnown(name)) return +cu.price || 0; const oh = P.oh || { glass: 0 }, s = saleOf('glass:' + name); return s != null ? s : (+lib.glassPrice(name) || 0) * (1 + (oh.glass || 0) / 100); };
-const gaMin = () => { const v = P && P.gApp ? P.gApp.min : null; return v === '' || v == null || isNaN(+v) ? GA_MIN_DEF : Math.max(0, +v); };
+const gaMin = () => 0; // the 5 KD threshold was removed (on request): every difference counts, also on projects that had their own limit
+// after the contract the glass difference is on the contracted sizes: a drawing change that is not approved yet («اعتمد التعديل كملحق») does not move it
+const gaContractItems = () => { try { return P.contract && P.contract.items && contractDiff(P) ? JSON.parse(P.contract.items).filter(x => x && !x.hold) : null; } catch (e) { return null; } };
 function gaDiffs() {
   if (!P || !P.gApp || !(P.gApp.groups || []).length) return [];
-  let rows; try { rows = gaRows(); } catch (e) { return []; } const min = gaMin(), out = [];
+  let rows; try { rows = gaRows(gaContractItems()); } catch (e) { return []; } const min = gaMin(), out = [];
   const iG = new Map(); rows.forEach(r => iG.set(r.it, (iG.get(r.it) || 0) + r.w * r.h)); // each item's glass, to share its aluminium m² between the groups
   for (const grp of P.gApp.groups) { if (!grp.glass) continue; let amt = 0, m2 = 0; const from = new Set();
     const fees = (grp.fees || []).map(n => gFees().find(r => r[0] === n)).filter(r => r && +r[1] > 0), feeRate = fees.reduce((a, r) => a + +r[1], 0);
@@ -4308,8 +4311,50 @@ function gaDiffs() {
     out.push({ grp, from: [...from], to: grp.glass, m2, amt, min, st: amt > 0.0005 ? (amt < min ? 'ignored' : 'charge') : amt < -0.0005 ? 'gain' : 'zero' }); }
   return out;
 }
+// the glass difference goes down on a project with a contract: the sales system's statement only follows once the employee confirms it here
+// (the addendum is cancelled — never deleted — and one new addendum carries the new amount). Paid already: nothing is cancelled, accounting is told to refund.
+// The glass already at the factory: only a manager. «لا، رجّع» puts everything back as it was.
+const gaBeforeEdit = () => ({ s: JSON.stringify(P.gApp || {}), amt: +(((P.gApp || {}).charge || {}).amt) || 0, fees: gaFeeNames() });
+const gaFeeNames = () => [...new Set(((P.gApp || {}).groups || []).flatMap(g => g.glass ? g.fees || [] : []))];
+function gaAfterEdit(b) { const now = +(((P.gApp || {}).charge || {}).amt) || 0;
+  if (!(P.contract && P.dj && P.dj.customer_id && SRV.on && can('prices')) || now >= b.amt - 0.0005) return false;
+  glassReduceDlg(b, now); return true; }
+async function glassReduceDlg(b, now) {
+  let done = false; const d = $('#dlg'), back = () => { if (done) return; done = true; P.gApp = JSON.parse(b.s || '{}'); save(); render(); amkToast('↩ رجع مثل ما كان — ما تغير شي', 'info'); };
+  const gone = b.fees.filter(n => !gaFeeNames().includes(n)), why = gone.length ? 'العميل رجع عن ' + gone.join(' + ') : 'فرق الزجاج نقص', who = (ME && (ME.name || ME.username)) || '';
+  winDlg('تنبيه — فرق الزجاج', '<p>⏳ يتأكد من كشف الحساب بنظام المبيعات…</p>', null);
+  let st = {}; try { st = await api('GET', 'projects/' + encodeURIComponent(P.id) + '/gstate'); } catch (e) { st = {}; }
+  const no = st.contract || (P.djSync || {}).c || 'AMK-' + (P.number || ''), paid = +st.paid || 0, cut = Math.round((b.amt - now) * 1000) / 1000, stmt = st.statement != null ? +st.statement - cut : null;
+  const close = () => d.addEventListener('close', () => back(), { once: true });
+  const C = () => (P.gApp.charge = P.gApp.charge || { amt: now, lines: [] });
+  if (paid > 0.0005) {
+    winDlg('العميل دافع فرق الزجاج', `<p>⚠ العميل دافع <b>${kd(paid)}</b> د.ك فرق زجاج على العقد <b dir="ltr">${esc(no)}</b>.</p><p>${esc(why)}: شيلة الصح تحتاج <b>استرجاع أو تحويل رصيد</b> — بينرسل للمحاسبة. الإضافة تظل بكشف الحساب لين المحاسبة يسوون الاسترجاع.</p>`,
+      () => { done = true; Object.assign(C(), { confirm: { to: now, why, t: Date.now(), by: who }, refund: { t: String(Date.now()), by: who } }); save(); render(); setTimeout(() => gsLoad(P, true), 3500); amkToast('✓ انرسل للمحاسبة — الإضافة باقية لين الاسترجاع', 'ok'); }, { ok: 'أرسل للمحاسبة واحفظ' });
+    return close(); }
+  if (st.ordered) {
+    winDlg('عفواً، الجام تم طلبه', `<p style="font-size:15px">🔒 <b>عفواً، الجام تم طلبه</b> من المصنع — ما يصير ${now > 0.0005 ? 'ينقص' : 'ينشال'} فرق الزجاج (${esc(why)}).</p><p class="hint">رجع مثل ما كان.</p>`, null);
+    return close(); }
+  winDlg('تنبيه — فرق الزجاج', `<p style="font-size:15px">تنبيه: هالتعديل ${now > 0.0005 ? `بينزّل إضافة فرق الزجاج${gone.length ? ` (${esc(gone.join(' + '))})` : ''} من <b>${kd(b.amt)}</b> إلى <b>${kd(now)}</b> د.ك` : `بيلغي إضافة فرق الزجاج${gone.length ? ` (${esc(gone.join(' + '))})` : ''} بقيمة <b>${kd(b.amt)}</b> د.ك`} من عقد العميل <b dir="ltr">${esc(no)}</b>${stmt != null ? `، وكشف الحساب بينزل لـ <b>${kd(stmt)}</b> د.ك` : ''}. متأكد؟</p>
+    <p class="hint">الإضافة القديمة تنلغي (ما تنحذف — تظل بالسجل مع السبب واسمك والوقت)${now > 0.0005 ? '، وتنسوى إضافة وحدة بالمبلغ الجديد' : ''}. يوصل إشعار لموظف المبيعات المسؤول وللمحاسبة.</p>
+    <p><button type="button" id="grNo">لا، رجّع</button></p>`,
+    () => { done = true; Object.assign(C(), { confirm: { to: now, why, t: Date.now(), by: who} }); delete P.gApp.charge.refund; save(); render(); setTimeout(() => gsLoad(P, true), 3500);
+      amkToast(now > 0.0005 ? '✓ تعدلت إضافة فرق الزجاج بكشف الحساب إلى ' + kd(now) + ' د.ك' : '✓ انلغت إضافة فرق الزجاج من كشف الحساب', 'ok'); }, { ok: now > 0.0005 ? 'إيه، نزّل الإضافة' : 'إيه، ألغِ الإضافة' });
+  $('#wOk').classList.add('gr'); $('#grNo').onclick = () => d.close(); close(); }
 const glassCharge = () => gaDiffs().filter(d => d.st === 'charge').reduce((a, d) => a + d.amt, 0);
-const glassPaid = p => ((p && p.payments) || []).filter(x => x.kind === 'glass').reduce((a, x) => a + (+x.amount || 0), 0);
+// linked to the sales system with a contract: the glass difference is paid there (a receipt on the glass addendum) — «المدفوع» is read from there
+const GS = {}; let gsBusy = {};
+const gsLinked = p => !!(p && SRV.on && p.contract && p.dj && p.dj.customer_id);
+const gsLoad = (p, force) => { if (!gsLinked(p) || gsBusy[p.id] || (GS[p.id] && !force && Date.now() - GS[p.id]._t < 60000)) return; gsBusy[p.id] = 1;
+  api('GET', 'projects/' + encodeURIComponent(p.id) + '/gstate').then(r => { GS[p.id] = Object.assign(r || {}, { _t: Date.now() }); if (P && P.id === p.id) render(); }).catch(() => {}).finally(() => { delete gsBusy[p.id]; }); };
+const glassPaid = p => gsLinked(p) ? (GS[p.id] ? +GS[p.id].paid || 0 : 0) : ((p && p.payments) || []).filter(x => x.kind === 'glass').reduce((a, x) => a + (+x.amount || 0), 0);
+function glassPayDialog() { const due = glassDue(), M = [['k-net', 'كي نت'], ['cash', 'كاش'], ['bank_transfer', 'تحويل بنكي'], ['link', 'لينك'], ['check', 'شيك']];
+  winDlg('دفعة فرق الزجاج', `<p class="hint" style="margin-top:0">تنسجل <b>سند قبض بنظام المبيعات</b> على ملحق فرق الزجاج (بانتظار تأكيد المحاسبة)، وتطلع بكشف الحساب.</p>
+    ${fr('التاريخ', `<input id="gpD" class="s" type="date" value="${localDay(Date.now())}">`)}${fr('المبلغ د.ك', `<input id="gpA" class="s" type="number" step="0.001" value="${due.toFixed(3)}">`)}
+    ${fr('طريقة الدفع', `<select id="gpM">${M.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`)}${fr('ملاحظة', '<input id="gpN" placeholder="اختياري">')}`,
+    async () => { const a = +$('#gpA').value; if (!(a > 0)) { $('#gpA').style.outline = '2px solid #d32f2f'; return false; }
+      try { const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/gapay', { amount: a, date: $('#gpD').value, method: $('#gpM').value, note: $('#gpN').value.trim() });
+        GS[P.id] = Object.assign(r, { _t: Date.now() }); render(); amkToast('✓ انسوى سند قبض رقم ' + (r.receipt || '') + ' بنظام المبيعات — يطلع بكشف الحساب (بانتظار المحاسبة)', 'ok'); }
+      catch (e) { amkToast('ما انسجلت الدفعة: ' + (e.message || '')); return false; } }, { ok: 'تسجيل الدفعة' }); }
 const glassDue = () => Math.max(0, glassCharge() - glassPaid(P));
 const GA_ST = { charge: 'فرق يتحصّل من العميل', ignored: 'فرق متجاهل (أقل من الحد)', gain: 'لصالح الشركة', zero: 'بدون فرق', noprice: 'زجاج جديد بدون سعر — حط سعر بيع المتر', nopanes: 'ما فيها ولا جامة — اضغط «🖌 لوّن جاماتها» عشان تنحسب الرسوم' };
 function gaLogDiffs() { // the proof: every change of a group's glass difference is kept (who, when, amount, the limit then, what happened to it)
@@ -4335,12 +4380,12 @@ function gaGroupsDialog() {
     <table><thead><tr><th>اللون</th><th>الاسم بالاعتماد</th><th>الزجاج (الخارج / الداخل)</th><th>رسوم إضافية</th>${seeFactory() ? '<th>سعر المصنع</th>' : ''}${can('prices') ? '<th>فرق السعر على العميل</th>' : ''}<th></th></tr></thead><tbody id="gaT">${G.map(row).join('')}</tbody></table><button type="button" id="gaAdd" style="margin-top:6px">+ مجموعة</button>
     ${can('prices') ? `<p class="hint" style="margin:8px 0 0">لو العميل اختار زجاج ثاني: غيّر «الزجاج بالبرنامج» للمجموعة (أو لوّن جاماته بمجموعة ثانية) — الفرق ينحسب على طول من سعر بيع المتر × مساحة الجامات اللي تغيّر زجاجها. الأغلى يتحصّل، والأرخص لصالح الشركة وما يطلع للعميل.</p>
     ${ME && ME.role === 'admin' ? '<p class="hint" style="margin:6px 0 0">قائمة ألوان/أنواع الزجاج وسعر المتر: من «الإعدادات ← الأسعار والقطاعات ← الزجاج».</p>' : ''}
-    <p style="margin:6px 0 0">تجاهل الفرق إذا أقل من ${ME && ME.role === 'admin' ? `<input id="gaMin" type="number" step="0.5" min="0" value="${gaMin()}" style="width:70px">` : `<b>${gaMin()}</b>`} د.ك <span class="hint">(ينحفظ إثبات بالسجل لكل فرق متجاهل)</span></p>` : ''}`,
-    () => { document.querySelectorAll('[data-gn]').forEach(e => { const x = G[+e.dataset.gn]; x.name = e.value.trim() || x.name; x.color = $(`[data-gc="${e.dataset.gn}"]`).value; const oldG = x.glass || ''; { const gi = e.dataset.gn, box = $(`[data-gbox="${gi}"]`);
+    ` : ''}`,
+    () => { const gb = gaBeforeEdit(); document.querySelectorAll('[data-gn]').forEach(e => { const x = G[+e.dataset.gn]; x.name = e.value.trim() || x.name; x.color = $(`[data-gc="${e.dataset.gn}"]`).value; const oldG = x.glass || ''; { const gi = e.dataset.gn, box = $(`[data-gbox="${gi}"]`);
         if (box && box.style.display !== 'none') { const cp = gReadComp(gi), nm = gCompName(cp); if (nm) { x.comp = cp; x.glass = nm; } }
         else if ($(`[data-gg="${gi}"]`)) x.glass = $(`[data-gg="${gi}"]`).value.replace(/\s+/g, ' ').trim(); }
       if (x.comp && (!x.name || x.name === oldG || (oldG && x.name.startsWith(oldG)) || x.name === x.glass)) { const c = gColOfType(x.comp.o && x.comp.o.t); if (c && !G.some(y => y !== x && y.name === c)) { x.name = c; x.color = gColHex(c); } } // named by its colour  // the name on the approval follows the glass when it was the glass's own name
- { const f = [...document.querySelectorAll(`[data-gfee="${e.dataset.gn}"]`)].filter(c => c.checked).map(c => c.value); if (f.length) x.fees = f; else delete x.fees; } if ($(`[data-gs="${e.dataset.gn}"]`)) x.spacer = $(`[data-gs="${e.dataset.gn}"]`).value.trim(); if ($(`[data-gp="${e.dataset.gn}"]`)) x.price = $(`[data-gp="${e.dataset.gn}"]`).value; }); if ($('#gaMin')) { const v = $('#gaMin').value; P.gApp.min = v === '' ? GA_MIN_DEF : Math.max(0, +v); } gCatRead(); gaLogDiffs(); save(); render(); { const np = gaDiffs().filter(d => d.st === 'nopanes'); if (np.length) amkToast('⚠ الرسوم الإضافية ما انحسبت لـ ' + np.map(d => d.grp.name).join('، ') + ': ما فيها ولا جامة — لوّن جاماتها بـ«🖌 لوّن جاماتها»'); else { const f = gaDiffs().filter(d => d.fee); if (f.length) amkToast('✓ الرسوم الإضافية: ' + f.map(d => `${d.grp.name} ${kd(d.fee)} د.ك`).join('، ') + ' — انضافت على فرق الزجاج', 'ok'); } } }, { ok: 'حفظ', wide: 1, cls: 'gaw' });
+ { const f = [...document.querySelectorAll(`[data-gfee="${e.dataset.gn}"]`)].filter(c => c.checked).map(c => c.value); if (f.length) x.fees = f; else delete x.fees; } if ($(`[data-gs="${e.dataset.gn}"]`)) x.spacer = $(`[data-gs="${e.dataset.gn}"]`).value.trim(); if ($(`[data-gp="${e.dataset.gn}"]`)) x.price = $(`[data-gp="${e.dataset.gn}"]`).value; }); if ($('#gaMin')) { const v = $('#gaMin').value; P.gApp.min = v === '' ? GA_MIN_DEF : Math.max(0, +v); } gCatRead(); gaLogDiffs(); if (gaAfterEdit(gb)) return; save(); render(); { const np = gaDiffs().filter(d => d.st === 'nopanes'); if (np.length) amkToast('⚠ الرسوم الإضافية ما انحسبت لـ ' + np.map(d => d.grp.name).join('، ') + ': ما فيها ولا جامة — لوّن جاماتها بـ«🖌 لوّن جاماتها»'); else { const f = gaDiffs().filter(d => d.fee); if (f.length) amkToast('✓ الرسوم الإضافية: ' + f.map(d => `${d.grp.name} ${kd(d.fee)} د.ك`).join('، ') + ' — انضافت على فرق الزجاج', 'ok'); } } }, { ok: 'حفظ', wide: 1, cls: 'gaw' });
   const gLive = i => { const o = $(`[data-gb="${i}"][data-k="ot"]`), n = $(`[data-gn="${i}"]`), c = gColOfType(o && o.value); if (c && n && !G.some((y, j) => j !== +i && y.name === c)) { n.value = c; const h = $(`[data-gc="${i}"]`); if (h) h.value = gColHex(c); } };
   document.querySelector('#gaT').addEventListener('change', e => { const i = e.target.dataset && e.target.dataset.gn; if (i == null || e.target.tagName !== 'SELECT') return; const h = gColHex(e.target.value), c = $(`[data-gc="${i}"]`); if (h && c) c.value = h; });
   document.querySelector('#gaT').addEventListener('change', e => { const i = e.target.dataset && e.target.dataset.gb; if (i != null) gLive(i); });
@@ -4372,12 +4417,13 @@ function gaChargeBlock() { // on the customer's approval: only the dearer glass,
 function gaPanel() { // for the staff only (never printed): every group's difference, what was paid, and the proof log
   if (!can('prices')) return ''; const D = gaDiffs(), A = P.gApp || {}, lg = (A.dlog || []).slice(-30).reverse(), inner = ME && (ME.role === 'admin' || ME.role === 'acct');
   if (!D.length && !lg.length) return '';
-  const ch = glassCharge(), pd = glassPaid(P), due = glassDue();
+  gsLoad(P); const ch = glassCharge(), pd = glassPaid(P), due = glassDue(), gs = GS[P.id];
   return `<section class="card noprint" style="max-width:794px;margin:0 auto 12px"><h2 style="margin-top:0">💱 فرق الزجاج <small class="hint">(ما ينطبع)</small></h2>
+    ${gs && gs.contract ? `<p style="margin:0 0 6px;padding:6px 8px;background:#eef3ff;border-radius:6px;font-size:13px">بكشف الحساب (${esc(gs.contract)}): إضافة فرق الزجاج <b>${kd(+gs.glass || 0)}</b> · المدفوع عليها <b>${kd(+gs.paid || 0)}</b> · الكشف <b>${kd(+gs.statement || 0)}</b> د.ك${Math.abs((+gs.glass || 0) - ch) > 0.0005 ? ` <b style="color:#b71c1c">— للحين ما يساوي الفرق هني (${kd(ch)})${(P.djSync || {}).gs === 'confirm' ? ' — يحتاج تأكيدك' : (P.djSync || {}).gs === 'paid' ? ' — العميل دافع: عند المحاسبة' : (P.djSync || {}).gs === 'ordered' ? ' — عفواً، الجام تم طلبه' : ''}</b>` : ''}</p>` : ''}
     ${D.length ? `<table><thead><tr><th>المجموعة</th><th>زجاج العقد</th><th>الزجاج الجديد</th><th>الفرق</th></tr></thead><tbody>${D.map(d => `<tr><td>${esc(d.grp.name)}</td><td dir="ltr">${esc(d.from.join(' + '))}</td><td dir="ltr">${esc(d.to)}</td><td>${gaDiffCell(d, 1)}</td></tr>`).join('')}</tbody></table>` : '<p class="hint">ما في زجاج متغيّر عن العقد.</p>'}
     <p>المطلوب من العميل: <b>${kd(ch)}</b> · المدفوع كفرق زجاج: <b>${kd(pd)}</b> · الباقي: <b style="color:${due > 0.0005 ? '#b71c1c' : '#1b5e20'}">${kd(due)}</b>
-      ${due > 0.0005 && can('payments') ? ' <button id="gaPay" class="gr">💰 تسجيل دفعة فرق الزجاج</button>' : ''} <span class="hint">· الحد: ${gaMin()} د.ك</span></p>
-    ${ch > 0.0005 && P.dj && P.dj.customer_id ? `<p class="hint" style="margin:0">↗ ${P.contract ? 'ينرسل لنظام المبيعات كملحق «فرق زجاج» على العقد (بالزيادة بس — لو الفرق قلّ بعدين يتعدل هناك يدوي)' : 'ينرسل لنظام المبيعات كملحق «فرق زجاج» بعد ما ينسوى العقد'}</p>` : ''}
+      ${due > 0.0005 && can('payments') ? ' <button id="gaPay" class="gr">💰 تسجيل دفعة فرق الزجاج</button>' : ''}</p>
+    ${ch > 0.0005 && P.dj && P.dj.customer_id ? `<p class="hint" style="margin:0">↗ ${P.contract ? 'كشف الحساب بنظام المبيعات يمشي مع الفرق هني: ملحق «فرق زجاج» بنفس المبلغ — إذا نقص يطلع لك تنبيه قبل، والدفعة تنسجل سند قبض هناك' : 'ينرسل لنظام المبيعات كملحق «فرق زجاج» بعد ما ينسوى العقد'}</p>` : ''}
     ${(() => { const nw = Object.entries(gaCustom()).filter(([n]) => !gaKnown(n) && (P.gApp.groups || []).some(g => g.glass === n)); return nw.length ? `<p style="margin:4px 0;color:#e65100">🆕 زجاج جديد مو بمكتبة البرنامج: ${nw.map(([n, c]) => `<b dir="ltr">${esc(n)}</b> (${c.price ? kd(+c.price) + ' د.ك/م²' : 'بدون سعر'}${c.by ? ' — ' + esc(c.by) : ''})`).join('، ')} <span class="hint">· المدير يقدر يضيفه للمكتبة من الإعدادات</span></p>` : ''; })()}
     ${lg.length ? `<details><summary class="hint">🗂 سجل فرق الزجاج (${(A.dlog || []).length}) — إثبات كل تغيير وكل فرق متجاهل</summary><table style="font-size:12.5px"><thead><tr><th>الوقت</th><th>بواسطة</th><th>المجموعة</th><th>من ← إلى</th><th>م²</th><th>المبلغ</th><th>الحالة</th><th>الحد</th></tr></thead><tbody>
       ${lg.filter(x => inner || x.st !== 'gain').map(x => `<tr><td dir="ltr">${new Date(x.t).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(x.who || '')}</td><td>${esc(x.grp || '')}</td><td dir="ltr">${esc(x.from || '')} → ${esc(x.to || '')}</td><td>${(+x.m2 || 0).toFixed(2)}</td><td dir="ltr">${kd(Math.abs(+x.amt || 0))}</td><td>${GA_ST[x.st] || ''}</td><td>${x.min}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>`;
@@ -4424,7 +4470,7 @@ function renderGlassApp() {
       const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/gasend', { mr: P.pdMr || null, html });
       amkToast('✓ انرفع الاعتماد PDF على طلب القياس ' + (r.mr || '') + ' — بعدها «اعتماد نهائي» من هناك', 'ok'); }
     catch (e) { amkToast('ما انرفع: ' + (e.message || 'خطأ')); } finally { b.disabled = false; b.textContent = '📤 ارفع الاعتماد لطلب القياس'; } };
-  if ($('#gaPay')) $('#gaPay').onclick = () => payDialog('glass');
+  if ($('#gaPay')) $('#gaPay').onclick = () => gsLinked(P) ? glassPayDialog() : payDialog('glass');
   $('#gaAck').onchange = () => { const v = $('#gaAck').value.trim(); if (v && v !== GA_ACK.replace(/\n/g, ' ')) overrides.gAck = v; else delete overrides.gAck; store.set('amkan.over', overrides); render(); };
   $('#gaAckR').onclick = () => { delete overrides.gAck; store.set('amkan.over', overrides); render(); };
 }
@@ -7277,7 +7323,7 @@ function addDeco(L) {
 (() => { let q = 0; const fit = () => { q = 0; if (innerWidth > 760) return; const PW = { sheet: 820, fhp: 1123 }; document.querySelectorAll('.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp').forEach(s => { const w = (s.parentElement && s.parentElement.clientWidth) || innerWidth, n = s.classList.contains('sheet') ? PW.sheet : s.classList.contains('fhp') ? PW.fhp : 794; s.style.setProperty('--fz', Math.min(1, Math.max(.25, (w - 8) / n)).toFixed(3)); }); };
   const go = () => { if (!q) q = requestAnimationFrame(fit); }; addEventListener('resize', go); try { new MutationObserver(go).observe(document.getElementById('main'), { childList: true, subtree: true }); } catch (e) {} })();
 document.getElementById('fPrint').onclick = () => doPrint();
-window.__amk = () => ({ P, cur, SRV, payDialog, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
+window.__amk = () => ({ P, cur, SRV, ov: () => overrides, gaRows, payDialog, gaBeforeEdit, gaAfterEdit, gaLogDiffs, gaDiffs, glassCharge, glassPaid, gaContractItems, GS, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();

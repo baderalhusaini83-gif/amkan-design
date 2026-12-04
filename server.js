@@ -87,7 +87,7 @@ function djLink(req, me, p) {
     // the glass difference charged at the glass approval: an addendum on the contract there (only for who sees prices)
     // drawing changes approved after the contract («اعتمد التعديل كملحق»): each one is an addendum there
     changes: can(me, 'prices') && p.contract && Array.isArray(p.contract.revs) ? p.contract.revs.filter(r => r && r.key && r.amt != null).map(r => ({ key: String(r.key), amt: +r.amt || 0, why: String(r.why || '').slice(0, 300), by: String(r.by || '').slice(0, 80), from: r.from, to: r.to })) : null,
-    glass_diff: can(me, 'prices') && p.gApp && p.gApp.charge && p.contract ? { amt: +p.gApp.charge.amt || 0, lines: (p.gApp.charge.lines || []).slice(0, 30) } : null, total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
+    glass_diff: can(me, 'prices') && p.gApp && p.gApp.charge && p.contract ? { amt: +p.gApp.charge.amt || 0, lines: (p.gApp.charge.lines || []).slice(0, 30), confirm: p.gApp.charge.confirm || null, refund: p.gApp.charge.refund || null } : null, total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
     // the priced quote and the contract: the sales system makes its quotation / draft contract from them (only for who prices and quotes)
     qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines, date: p.qs.date || '', valid: p.qs.valid || 7 } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null,
     // who the owner shared the drawing with (sales-system accounts): the sales system gives them this customer and project there too
@@ -96,7 +96,7 @@ function djLink(req, me, p) {
     const ok = !!r && (r.status === 200 || r.status === 409); // 409 = the sales system already has a newer version
     const cur = readJSON(projFile(p.id), null); if (!cur || (cur.djV || 0) !== v) return; // a newer send owns the result
     if (ok && r.status === 200) { if (dT) cur.designerSent = dT; else if (r.json) designerIn(cur, r.json.designer); }
-    cur.djSync = ok ? Object.assign({ ok: 1, t: Date.now(), v }, r.json && r.json.reference_number ? { q: r.json.reference_number } : {}, r.json && r.json.contract_number ? { c: r.json.contract_number } : {}, r.json && r.json.glass_addendum ? { g: r.json.glass_addendum } : {}, r.json && r.json.glass === 'less' ? { gl: 1 } : {}) : { ok: 0, t: Date.now(), v, err: r ? ((r.json && r.json.error) || ('HTTP ' + r.status)) : 'sso off' };
+    cur.djSync = ok ? Object.assign({ ok: 1, t: Date.now(), v }, r.json && r.json.reference_number ? { q: r.json.reference_number } : {}, r.json && r.json.contract_number ? { c: r.json.contract_number } : {}, r.json && r.json.glass_addendum ? { g: r.json.glass_addendum } : {}, r.json && r.json.glass ? { gs: r.json.glass } : {}) : { ok: 0, t: Date.now(), v, err: r ? ((r.json && r.json.error) || ('HTTP ' + r.status)) : 'sso off' };
     writeJSON(projFile(p.id), cur);
   }).catch(() => {});
 }
@@ -312,7 +312,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend|gasend)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend|gasend|gstate|gapay)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
     let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
@@ -327,6 +327,13 @@ async function apiRoute(req, res, route) {
         p.designer = { id: u.id, name: u.name || u.username, by: who, t: now }; delete p.noDesigner; log.push({ t: now, by: who, to: u.id, name: u.name || u.username }); }
       p.dlog = log; if (DJ_ON && p.dj && p.dj.customer_id) p.djV = (p.djV || 0) + 1; writeJSON(projFile(id), p); if (DJ_ON && p.dj && p.dj.customer_id) djLink(req, me, p); // → the measurement request in the sales system
       return send(res, 200, { ok: 1, project: forUser(me, p) }); }
+    if (lk[2] === 'gstate' && req.method === 'GET') { // «فرق الزجاج»: the contract, statement total, active glass difference and what was paid — from the sales system
+      if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 200, { contract: null });
+      const r = await djCall(req, 'glass/state/?project_id=' + encodeURIComponent(p.id), { timeout: 10000 }); return send(res, r && r.status === 200 ? 200 : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
+    if (lk[2] === 'gapay' && req.method === 'POST') { // «تسجيل دفعة فرق الزجاج» → a receipt in the sales system
+      if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
+      const b = await body(req); const r = await djCall(req, 'glass/pay/', { method: 'POST', timeout: 20000, body: { project_id: p.id, amount: b.amount, date: b.date, method: b.method, note: String(b.note || '').slice(0, 300) } });
+      return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'gasend' && req.method === 'POST') { // the glass approval sheet → a PDF on the measurement request in the sales system
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       const b = await body(req); const r = await djCall(req, 'glass/upload/', { method: 'POST', timeout: 90000, body: { project_id: p.id, mr: b.mr || null, html: String(b.html || '').slice(0, 3000000) } });
