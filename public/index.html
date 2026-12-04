@@ -5540,8 +5540,15 @@ function djNeedLink(then) { if (!(SRV.on && SRV.ssoUser && P && !(P.dj && P.dj.c
       amkToast(r.dj.auto === 'made' ? '✓ انضاف العميل «' + (r.dj.customer || '') + '» لنظام المبيعات وانربط' : '✓ انربط بالعميل «' + (r.dj.customer || '') + '» الموجود بنظام المبيعات', 'ok'); render(); if (then) setTimeout(then, 200); }
     catch (e) { b.disabled = false; b.textContent = '➕ أنشئ العميل بالمبيعات واربطه'; amkToast('ما انربط: ' + (e.message || 'خطأ')); } };
   return true; }
+let djAutoBusy = false;
+async function djAutoLink() { // a printed quotation must reach the sales system's quotations: link (or add) the customer there quietly
+  if (djAutoBusy || !(SRV.on && SRV.ssoUser && P && !(P.dj && P.dj.customer_id) && String(P.client || '').trim())) return; djAutoBusy = true;
+  try { save(); await Promise.resolve(SAVE.inf[P.id]).catch(() => {}); const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/djauto', {}); P.dj = r.dj; const all = MEM['amkan.projects'] || {}; if (all[P.id]) all[P.id].dj = r.dj; save();
+    amkToast((r.dj.auto === 'made' ? '✓ انضاف العميل «' : '✓ انربط بالعميل «') + (r.dj.customer || '') + '» بنظام المبيعات — عرض السعر يوصل قائمة عروض الأسعار هناك', 'ok'); }
+  catch (e) { amkToast('عرض السعر ما وصل نظام المبيعات: ' + (e.message || 'خطأ') + ' — اربط العميل من نافذة المشروع'); } finally { djAutoBusy = false; } }
 function doPrint() {
   if (['contract', 'gApp'].includes(printView) && djNeedLink(doPrint)) return;
+  if (printView === 'quote' && SRV.on && SRV.ssoUser && P && !(P.dj && P.dj.customer_id)) { if (!String(P.client || '').trim()) { if (djNeedLink(doPrint)) return; } else djAutoLink(); }
   // a quotation / contract needs its template first: say so and open the template box instead of printing a page without one
   if (P && (printView === 'quote' || printView === 'contract')) { const st = printView === 'quote' ? P.qDoc || {} : P.cDoc || {};
     if (!(TPLS || []).some(t => t.id === st.tpl)) { amkToast('اختار القالب أول — من «القالب» فوق ' + (printView === 'quote' ? 'عرض السعر' : 'العقد') + '، وبعدها اطبع', 'info');
