@@ -6089,6 +6089,9 @@ function rebindRequest() {
 // like iWinDoor's «طلب تسعير»: before a project's prices are shown or its quotation / contract is printed, its price table is picked once
 function ohGate() {
   if (priceMode() !== 'iwin' || !P || P.ohOk || P.contract || !canEditP(P) || !['quote', 'contract', 'compare', 'draft'].includes(printView) || !can('prices')) return false;
+  // the company prices every quotation on «جدول لعرض سعر»: set it by itself instead of asking (the manager can still change a project's table)
+  { const q = L.overheads.find(o => /لعرض\s*سعر/.test(o.name || '')) || L.overheads.find(o => /عرض\s*سعر/.test(o.name || ''));
+    if (q) { P.oh = { name: q.name, profile: q.profile, glass: q.glass, acc: q.acc }; P.ohOk = Date.now(); save(); return false; } }
   const cur = Math.max(0, L.overheads.findIndex(o => o.name === (P.oh || {}).name)), want = printView;
   winDlg('اختار جدول السعر', `<p class="hint" style="margin:0 0 8px">قبل لا يطلع السعر أو ينطبع عرض السعر، حدد جدول السعر لهالمشروع (مثل «طلب تسعير» في iWinDoor). السعر = كل مادة بسعرها × نسبة الجدول.</p>
     <table class="stack"><thead><tr><th></th><th>الجدول</th><th>البروفيل</th><th>الزجاج</th><th>الإكسسوار</th></tr></thead><tbody>${L.overheads.map((o, i) => `<tr><td><input type="radio" name="ohG" value="${i}" ${i === cur ? 'checked' : ''}></td><td>${esc(o.name)}</td><td>${o.profile}%</td><td>${o.glass}%</td><td>${o.acc}%</td></tr>`).join('')}</tbody></table>`,
