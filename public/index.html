@@ -2132,7 +2132,7 @@ function designRibbon(sliding, cw) {
   h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>` + RB('hAll', 'عرضي على الكل'));
   h += GRP('لوحة', `<div class="g2">${RS('g22') + RS('v3') + RS('g33') + RS('h3')}</div>`);
   h += GRP('ديكور', RB('deco', 'ديكور داخل الجام') + RB('fanM', 'فتحة شفاط'));
-  if (P) { const G = gaGroups(); h += GRP('اعتماد الزجاج', `<div class="g2" style="grid-template-columns:repeat(${Math.min(4, Math.max(1, Math.ceil(G.length / 2)))},auto)">${G.map(x => `<button data-tool="ga:${x.id}" class="${tool === 'ga:' + x.id ? 'on' : ''}" title="لوّن الجامة: ${esc(x.name)} — اضغط على الجام بالرسم (مرة ثانية = يرجع تلقائي)" style="width:34px;height:26px"><span style="display:block;width:22px;height:14px;border-radius:3px;background:${x.color};margin:auto"></span></button>`).join('')}</div>` + RB('gaSet', 'المجموعات')); }
+  // the «اعتماد الزجاج» shortcuts (group colours + «المجموعات») were removed from the ribbon — the groups live in the glass approval only
   h += GRP('الحشوة', `<div class="g2">${RS('fillGlass') + RS('fillSheet') + RS('fillDummy') + RS('fillLouver') + RS('fillPipe')}</div>`) + GRP('رش رملي', RB('frost', 'جامة') + RB('frostAll', 'كل المادة'));
   h += GRP('اقتران', `<div class="g2" style="grid-template-columns:auto">${RS('flip') + RS('del')}</div><div class="g2" style="grid-template-columns:auto">${RS('eq') + RS('eqg')}</div>`);
   h += GRP('نافذة/شباك', RP(['turnR', 'turnL'], 'بحالة واحدة') + RP(['ttR', 'ttL'], 'حالتان') + RP(['tilt', 'tiltS'], 'إمالة') + RP(['fix'], 'الثابت') + RP(['slide2'], 'سحاب'));
