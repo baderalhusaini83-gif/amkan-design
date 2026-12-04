@@ -4233,7 +4233,7 @@ function gaPanel() { // for the staff only (never printed): every group's differ
 function renderGlassApp() {
   const rows = gaRows(), G = P.gApp.groups.filter(x => rows.some(r => r.grp === x)), fans = gaFans(), dt = new Date().toLocaleDateString('en-GB');
   const nums = x => [...new Set(rows.filter(r => r.grp === x).map(r => String(inum(r.it))))].sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0) || a.localeCompare(b)).join(' - ');
-  const per = 4, AI = activeItems(), pages = []; for (let k = 0; k < AI.length; k += per) pages.push(AI.slice(k, k + per));
+  const pages = []; // the approval sheet only — the drawing pages (glass of each item) were removed on request
   const card = it => { const rs = rows.filter(r => r.it === it), agg = {}; rs.forEach(r => { const k = cm(r.w) + ' × ' + cm(r.h) + '|' + (r.grp ? r.grp.id : ''); (agg[k] = agg[k] || { r, n: 0 }).n += r.q; });
     return `<div class="gac"><div class="gah"><b>${esc(inum(it))}</b> ${esc(it.name || '')} <small>${it.W} × ${it.H} · العدد ${it.qty || 1}</small></div><div class="gad">${draw(it, { ga: 1, nosub: 1, noguide: true, sky3d: false, uid: 'ga' + it.id })}</div>
       <div class="gas">${Object.entries(agg).map(([k, v]) => `<span dir="ltr" style="text-align:left"><i style="background:${v.r.grp ? v.r.grp.color : '#ccc'}"></i>${k.split('|')[0]} = ${v.n} Ps</span>`).join('')}</div></div>`; };
