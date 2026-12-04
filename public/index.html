@@ -4626,8 +4626,7 @@ const totals = () => quoteCalc();
 // the money lines under a quotation / contract
 const moneyLines = q => [['المجموع', q.sub], q.winDisc ? [`خصم الشبابيك ${+P.winDisc}% (من ${kdw(q.winSub)} د.ك)`, -q.winDisc] : null, q.oldDisc ? [`خصم ${+P.discount}%`, -q.oldDisc] : null, q.amtDisc ? ['خصم', -q.amtDisc] : null, q.tax ? [`ضريبة ${+P.tax}%`, q.tax] : null].filter(Boolean);
 const moneyTools = (id) => { const k = ptOf(P.oh); return `<label style="margin:0">جدول التسعير</label><select id="${id}Oh">${L.overheads.map((o, i) => `<option value="${i}" ${i === k ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}${k < 0 ? `<option value="c" selected>${esc(P.oh.name || 'جدول سابق')}</option>` : ''}</select>
-    <label style="margin:0">ضريبة %</label><input id="${id}Tax" type="number" min="0" max="100" step="any" value="${+P.tax || 0}" style="width:58px">
-    <button type="button" id="${id}More" title="خيارات" style="padding:2px 10px;opacity:.55">⋯</button>`; };
+    <label style="margin:0">ضريبة %</label><input id="${id}Tax" type="number" min="0" max="100" step="any" value="${+P.tax || 0}" style="width:58px">`; }; // the «⋯» options button (windows discount %) was removed — not used
 function bindMoneyTools(id) {
   const on = (q, f) => { const e = $(q); if (e) e.onchange = () => { f(e); save(); render(); }; };
   { const e = $('#' + id + 'Oh'); if (e && !isAdmin()) { e.disabled = true; e.title = 'جدول التسعير يغيره المدير بس'; } }
