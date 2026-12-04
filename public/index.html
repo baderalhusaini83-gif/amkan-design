@@ -4080,6 +4080,8 @@ const gColOfType = t => { t = (t || '').toLowerCase(); return /أسود|black/.t
 const gColHex = n => { const r = GCOLS.find(c => c[0] === n); return r ? r[1] : ''; };
 const gNameSel = (i, v) => { const has = GCOLS.some(c => c[0] === v); return `<select data-gn="${i}" style="width:130px;font-weight:700" dir="ltr">${has ? '' : `<option selected>${esc(v || '')}</option>`}${GCOLS.map(c => `<option ${c[0] === v ? 'selected' : ''} style="background:${c[1]}33">${c[0]}</option>`).join('')}</select>`; };
 const gNextCol = G => (GCOLS.find(c => !G.some(g => g.name === c[0])) || GCOLS[G.length % GCOLS.length])[0];
+// what the customer sees on the approval: the glass itself (outside / inside), never the group's name (that's only the painting reference)
+const gaShow = x => { const g = x.comp ? gCompName(x.comp) : (x.glass || x.name || ''); return g + (/رش رمل/.test(x.name || '') && !/رش رمل/.test(g) ? ' + رش رمل' : ''); };
 const gCompOf = name => { const g = P && P.gApp && (P.gApp.groups || []).find(x => x.comp && x.glass === name); return g ? g.comp : null; };
 function gCatEditor() { const c = gCat();
   return `<details style="margin:8px 0"><summary><b>⚙ ألوان الزجاج وسعره (للمدير)</b> <span class="hint">— سعر واحد للجام على كل القطاعات</span></summary>
@@ -4178,7 +4180,7 @@ function gaChargeBlock() { // on the customer's approval: only the dearer glass,
   const tot = C.reduce((a, d) => a + d.amt, 0);
   return `<table class="gi" style="margin-top:12px"><tr><td colspan="4" style="background:#fdecea;font-weight:700">فرق سعر الزجاج (تغيير الزجاج عن المتفق عليه بالعقد)</td></tr>
     <tr><td><b>المجموعة</b></td><td><b>من</b></td><td><b>إلى</b></td><td><b>المبلغ د.ك</b></td></tr>
-    ${C.map(d => `<tr><td>${esc(d.grp.name)}</td><td dir="ltr">${esc(d.from.join(' + '))}</td><td dir="ltr">${esc(d.to)}</td><td dir="ltr">${kd(d.amt)}</td></tr>`).join('')}
+    ${C.map(d => `<tr><td>${esc(gaShow(d.grp))}</td><td dir="ltr">${esc(d.from.join(' + '))}</td><td dir="ltr">${esc(d.to)}</td><td dir="ltr">${kd(d.amt)}</td></tr>`).join('')}
     <tr><td colspan="3"><b>المجموع المطلوب</b></td><td dir="ltr"><b>${kd(tot)}</b></td></tr></table>`;
 }
 function gaPanel() { // for the staff only (never printed): every group's difference, what was paid, and the proof log
@@ -4217,7 +4219,7 @@ function renderGlassApp() {
     <h1>اعتماد زجاج</h1>
     <table class="gi"><tr><td>التاريخ: <b dir="ltr">${dt}</b></td><td>رقم الملف: <b dir="ltr">${esc(P.fileNo || '')}</b></td></tr><tr><td colspan="2">اسم العميل: <b>${esc(P.client || P.name || '')}</b></td></tr><tr><td colspan="2">العنوان: <b>${esc(P.address || '')}</b></td></tr></table>
     <p style="font-weight:700">بناءً على طلب العميل، تم اعتماد الزجاج التالي:</p>
-    ${G.map((x, i) => `<div class="gag"><b style="background:${x.color}55">${esc(x.name)}${x.comp && x.name !== gCompName(x.comp) ? ` — ${esc(gCompName(x.comp))}` : ''}</b><div style="background:${x.color}33">( ${nums(x)} )</div></div>`).join('')}
+    ${G.map((x, i) => `<div class="gag"><b style="background:${x.color}55">${esc(gaShow(x))}</b><div style="background:${x.color}33">( ${nums(x)} )</div></div>`).join('')}
     ${gaChargeBlock()}
     ${Object.keys(fans).length ? Object.entries(fans).map(([z, n]) => `<p style="background:#fff59d;font-weight:700;padding:2px 8px">يوجد فتحات شفاط مقاس ${z} انش في الشبابيك أرقام ( ${n.join(' - ')} )</p>`).join('') : '<p class="hint">لا يوجد فتحات شفاط.</p>'}
     <div class="gsig"><div>الطرف الأول<br><b>${CO_NAME}</b></div><div>الطرف الثاني (العميل)<br><b>${esc(P.client || '')}</b></div></div>
