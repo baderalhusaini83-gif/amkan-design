@@ -5433,8 +5433,10 @@ function projectDialog(isNew) {
       if (c.project_address != null) { set('addrArea', pa.area); set('addrBlock', pa.block); set('addrStreet', pa.street); set('addrAve', pa.ave); set('addrHouse', pa.house); }
       else { set('addrArea', c.area || c.address); set('addrBlock', c.block); set('addrStreet', c.street); set('addrAve', c.avenue); set('addrHouse', c.house); } // older sales system
       if (ha.area) { set('homeArea', ha.area); set('homeBlock', ha.block); set('homeStreet', ha.street); set('homeAve', ha.ave); set('homeHouse', ha.house); const hs = $('#hmSame'); if (hs) { hs.checked = false; hs.dispatchEvent(new Event('change')); } }
-      const ct = (c.contracts || [])[0]; djPick = { customer_id: c.id, contract_id: ct ? ct.id : null, t: Date.now() };
-      $('#djR').innerHTML = `<p style="color:#2e7d32;margin:6px 0">✓ انربط بـ «${esc(c.name || '')}»${ct ? ' — عقد ' + esc(String(ct.number || ct.id)) : ''}${c.address ? ' · ' + esc(c.address) : ''}. البيانات انعبت تحت.</p>`; };
+      // a new project is a new job: it is never tied to one of the customer's old contracts — when it becomes «عقد»
+      // the sales system makes its own contract for it (a returning customer keeps his old contracts as they are)
+      const nOld = (c.contracts || []).length; djPick = { customer_id: c.id, contract_id: null, t: Date.now() };
+      $('#djR').innerHTML = `<p style="color:#2e7d32;margin:6px 0">✓ انربط بـ «${esc(c.name || '')}»${c.address ? ' · ' + esc(c.address) : ''}. البيانات انعبت تحت.${nOld ? `<br><small style="color:#555">عنده ${nOld} ${nOld === 1 ? 'عقد قديم' : 'عقود قديمة'} — تبقى مثل ما هي، وهالمشروع إذا صار عقد ينسوى له عقد جديد.</small>` : ''}</p>`; };
     const show = (list, head) => { found = list;
       $('#djR').innerHTML = (head || '') + (found.length ? found.map((c, i) => `<div data-dji="${i}" style="padding:6px;border-bottom:1px solid #cfe3f5;cursor:pointer"><b>${esc(c.name || '')}</b> <small dir="ltr">${esc(c.mobile || c.phone || '')}</small>${c.contracts && c.contracts.length ? ` <small class="hint">· ${c.contracts.length} عقد</small>` : ''}${c.address || c.area ? ` <small class="hint">· ${esc(c.address || c.area)}</small>` : ''}</div>`).join('') : '<p class="hint">ما لقيت أحد. تقدر تكتب البيانات بيدك.</p>');
       document.querySelectorAll('[data-dji]').forEach(d => d.onclick = () => fill(found[+d.dataset.dji])); };
