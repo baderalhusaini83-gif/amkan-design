@@ -470,7 +470,10 @@ const ALERT_SIGN_DAYS = 3, Q_SOON = 2;
 const qExpiry = p => { const st = p.qDoc || {}, base = st.date ? Date.parse(st.date + 'T00:00:00') : +st.sent || 0; return base ? base + (+st.valid || 7) * 864e5 : 0; };
 function alertsList() {
   if (!ME) return []; const mgr = ME.role === 'admin', today = dayStr(Date.now()), now = Date.now(), out = [];
-  for (const p of visibleProjects()) { if (!mgr && (p.owner || '') !== (ME.id || '')) continue; const nm = p.client || p.name || '', who = mgr ? p.ownerName || '' : '';
+  for (const p of visibleProjects()) {
+    if (p.designer && p.designer.id === ME.id && !['منتهي', 'خسرنا العميل'].includes(p.status) && now - (p.designer.t || 0) < 7 * 864e5) // a project the execution department gave him this week
+      out.push({ k: 'dz', pid: p.id, lvl: 1, t: p.client || p.name || '', d: 'انعيّن لك' + (p.designer.by ? ' — ' + p.designer.by : ''), who: '' });
+    if (!mgr && (p.owner || '') !== (ME.id || '')) continue; const nm = p.client || p.name || '', who = mgr ? p.ownerName || '' : '';
     try { if (fuOpen(p) && fuNext(p) <= today) { const late = fuDays(fuNext(p)); out.push({ k: 'fu', pid: p.id, lvl: late < 0 ? 2 : 1, t: nm, d: late < 0 ? `متابعة متأخرة ${fuN(-late)}` : 'متابعة اليوم', who }); } } catch (e) {}
     if (p.status === 'طلب تسعير' && (p.items || []).length) { const ex = qExpiry(p); if (ex) { const dl = Math.ceil((ex - now) / 864e5); if (dl <= Q_SOON && dl >= -7) out.push({ k: 'q', pid: p.id, lvl: dl < 0 ? 2 : 1, t: nm, d: dl < 0 ? `انتهت صلاحيته من ${fuN(-dl)}` : dl === 0 ? 'ينتهي اليوم' : dl === 1 ? 'ينتهي باجر' : `ينتهي بعد ${fuN(dl)}`, who }); } }
     for (const x of (p.pdoors || [])) { if (x.signed || !x.printed || x.printed.hash !== pdHash(x)) continue; const dd = Math.floor((now - Date.parse(x.printed.at)) / 864e5); if (dd >= ALERT_SIGN_DAYS) out.push({ k: 'pd', pid: p.id, xid: x.id, lvl: dd >= 7 ? 2 : 1, t: `PD-${x.no}${x.numPlace ? ' (' + x.numPlace + ')' : ''} — ${nm}`, d: `مطبوع من ${fuN(dd)} وما توقّع`, who }); }
@@ -478,7 +481,7 @@ function alertsList() {
   }
   return out.sort((a, b) => b.lvl - a.lvl);
 }
-const AL_K = { fu: ['📞', 'عملاء يبيلهم متابعة'], q: ['⌛', 'عروض أسعار قاربت تنتهي'], pd: ['✍', 'اعتمادات أبواب قواطع ما توقّعت'], st: ['⏳', 'مشاريع معقودة واقفة'] };
+const AL_K = { dz: ['✏', 'مشاريع انعيّنت لك للتصميم'], fu: ['📞', 'عملاء يبيلهم متابعة'], q: ['⌛', 'عروض أسعار قاربت تنتهي'], pd: ['✍', 'اعتمادات أبواب قواطع ما توقّعت'], st: ['⏳', 'مشاريع معقودة واقفة'] };
 async function alertsOpen() {
   const po = await bellList(), al = alertsList();
   const goP = async (a) => { const ok = await openProject(a.pid, { then: () => {
@@ -589,7 +592,7 @@ const store = {
 const ROLES = { admin: 'المدير', design: 'قسم التصميم', sales: 'قسم المبيعات', store: 'المشتريات والمخزن', tech: 'الفنيين والتنفيذ', acct: 'المحاسبة', viewer: 'مشاهد فقط' };
 // permission panel (لوحة الصلاحيات): every permission the admin can give, grouped as they appear in the program
 const PERM_G = [
-  ['المشاريع', [['newProject', 'يسوي مشروع جديد'], ['deleteProject', 'يحذف مشروع'], ['seeAll', 'يشوف مشاريع الكل'], ['setStatus', 'يغير حالة المشروع'], ['editContract', 'يعدل المخطط بعد العقد'], ['finalDesign', 'يعتمد «تصميم نهائي»'], ['fileNo', 'يسجل رقم ملف العميل'], ['history', 'يشوف سجل التعديلات'], ['attach', 'يضيف ويحذف المرفقات'], ['importExport', 'استيراد وتصدير']]],
+  ['المشاريع', [['newProject', 'يسوي مشروع جديد'], ['deleteProject', 'يحذف مشروع'], ['seeAll', 'يشوف مشاريع الكل'], ['setStatus', 'يغير حالة المشروع'], ['editContract', 'يعدل المخطط بعد العقد'], ['finalDesign', 'يعتمد «تصميم نهائي»'], ['fileNo', 'يسجل رقم ملف العميل'], ['history', 'يشوف سجل التعديلات'], ['attach', 'يضيف ويحذف المرفقات'], ['importExport', 'استيراد وتصدير', ['assignDesigner', 'يعيّن المصمم للمشروع (التنفيذ)']]]],
   ['التصميم', [['design', 'يرسم ويعدل رسوماته'], ['editAll', 'يعدل رسومات الكل'], ['convert', 'تحويل النظام لكل المشروع'], ['printShapes', 'يطبع الأشكال']]],
   ['الأسعار والمبيعات', [['prices', 'يشوف الأسعار والفلوس'], ['cost', 'يشوف التكلفة والربح'], ['quote', 'عرض السعر وطلب التسعير'], ['discount', 'يعطي خصم ويغير جدول الربح'], ['m2Low', 'ينزل سعر المتر (سحاب/كيرتن/فولدنق) عن 120 للمادة اللي بروحها'], ['payments', 'المدفوعات']]],
   ['المستودع والمشتريات', [['store', 'تحسين القص وقائمة الزجاج'], ['po', 'طلبات الشراء'], ['poCost', 'يشوف تكلفة طلبات الشراء'], ['poApprove', 'يعتمد إعادة الطلب والطلبات الإضافية'], ['vendors', 'يدير شركات الموردين']]],
@@ -950,6 +953,26 @@ function salesAddAmt(p) { // price of what was added since the designer handed t
 }
 const salesPaid = p => (p.payments || []).filter(x => p.salesBase && String(x.date || '') >= p.salesBase.date).reduce((a, x) => a + (+x.amount || 0), 0);
 const salesDue = p => Math.max(0, salesAddAmt(p) - salesPaid(p));
+// the execution department picks the project's designer (or «no designer needed»), seeing how busy each one is — like on the measurement request
+async function designerDialog() {
+  if (!P || !SRV.on) return;
+  let ds = []; try { ds = (await api('GET', 'designers')).designers || []; } catch (e) { return amkToast(e.message || 'ما قدرت أجيب المصممين'); }
+  ds.sort((a, b) => a.busy - b.busy || String(a.name).localeCompare(String(b.name), 'ar'));
+  const cur = P.designer ? P.designer.id : P.noDesigner ? '-' : '';
+  const row = d => `<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #e3e8ee"><input type="radio" name="dsgR" value="${esc(d.id)}" ${cur === d.id ? 'checked' : ''}>
+    <b style="flex:1">${esc(d.name)}</b><span class="hint">${d.busy ? d.busy + ' ' + (d.busy === 1 ? 'مشروع شغال' : 'مشاريع شغالة') : 'فاضي'}</span></label>`;
+  const log = (P.dlog || []).slice(-6).reverse().map(x => `<li><small>${new Date(x.t).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })} — ${esc(x.by)}: ${x.none ? 'ما يحتاج مصمم' : 'عيّن ' + esc(x.name || '')}</small></li>`).join('');
+  winDlg('مصمم المشروع — ' + (P.name || ''), `<p class="hint" style="margin-top:0">اختار المصمم اللي يشتغل على هالمشروع (الأقل شغل فوق)، أو «ما يحتاج مصمم».</p>
+    ${ds.length ? ds.map(row).join('') : '<p class="hint">ما في موظفين بقسم التصميم.</p>'}
+    <label style="display:flex;align-items:center;gap:8px;padding:8px 4px"><input type="radio" name="dsgR" value="-" ${cur === '-' ? 'checked' : ''}><b>ما يحتاج مصمم</b></label>
+    ${log ? `<details style="margin-top:6px"><summary class="hint">السجل</summary><ul style="margin:4px 0;padding-inline-start:18px">${log}</ul></details>` : ''}`,
+    async () => { const v = (document.querySelector('#dlg input[name=dsgR]:checked') || {}).value; if (!v) { amkToast('اختار مصمم أو «ما يحتاج مصمم»'); return false; }
+      try { const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/designer', v === '-' ? { none: 1 } : { designer: v });
+        for (const k of ['designer', 'noDesigner', 'dlog']) { if (r.project[k]) P[k] = r.project[k]; else delete P[k]; }
+        const all = store.get('amkan.projects', {}); if (all[P.id]) { for (const k of ['designer', 'noDesigner', 'dlog']) { if (P[k]) all[P.id][k] = P[k]; else delete all[P.id][k]; } }
+        amkToast(P.designer ? 'انعيّن ' + P.designer.name + ' مصمم للمشروع' : 'المشروع ما يحتاج مصمم'); render(); }
+      catch (e) { amkToast(e.message || 'ما انحفظ'); return false; } }, { ok: 'حفظ' });
+}
 async function shareDialog() {
   let people = []; try { people = await USERS.people(); } catch (e) { return winDlg('المشاركة', `<p>${esc(e.message)}</p>`); }
   const sh = (P.shared || []).slice(), others = people.filter(u => u.id !== P.owner && u.id !== (ME && !P.owner ? ME.id : ''));
@@ -5215,6 +5238,8 @@ const SI = {
   pay: '<ellipse cx="12" cy="6" rx="8" ry="3" fill="#ddd" stroke="#888"/><path d="M4 6v10c0 1.7 3.6 3 8 3s8-1.3 8-3V6" fill="#eee" stroke="#888"/><circle cx="17" cy="17" r="5" fill="#fff" stroke="#888"/><path d="M17 14v6" stroke="#888"/>',
   close: '<path d="M4 4h10v16H4z" fill="#fff" stroke="#888"/><path d="M14 12h7M18 9l3 3-3 3" fill="none" stroke="#888" stroke-width="1.6"/>',
   recent: '<rect x="4" y="8" width="11" height="11" fill="#1f6fd0"/><rect x="13" y="4" width="7" height="6" fill="#4fa0f0"/>',
+  // the project's designer (execution department): a person with a pencil
+  dsg: '<circle cx="9" cy="7" r="3.6" fill="#cfe6fb" stroke="#1f5fa8" stroke-width="1.3"/><path d="M2.5 21c0-4.2 3-6.8 6.5-6.8 1.6 0 3 .5 4.1 1.4" fill="none" stroke="#1f5fa8" stroke-width="1.4"/><path d="M13 21l.7-3 6-6 2.3 2.3-6 6z" fill="#ffd36b" stroke="#b07800"/>',
   share: '<circle cx="18" cy="5.5" r="2.8" fill="#1f6fd0"/><circle cx="6" cy="12" r="2.8" fill="#1f6fd0"/><circle cx="18" cy="18.5" r="2.8" fill="#1f6fd0"/><path d="M8.5 10.8l7-4M8.5 13.2l7 4" stroke="#5a9e2f" stroke-width="1.8"/>',
   follow: '<path d="M6 3h3l1.5 4-2 1.2a11 11 0 0 0 5.3 5.3l1.2-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z" fill="none" stroke="#e65100" stroke-width="1.8"/>',
   site: '<path d="M3 17l14-14 4 4-14 14H3z" fill="none" stroke="#1f6fd0" stroke-width="1.8"/><path d="M13 7l2 2M10 10l2 2M7 13l2 2" stroke="#1f6fd0" stroke-width="1.6"/>',
@@ -5322,6 +5347,7 @@ function bindActs() {
     if (a === 'clients') return clientsList();
     if (a === 'hist') return historyDialog();
     if (a === 'share') return shareDialog();
+    if (a === 'dsg') return designerDialog();
     if (a === 'att') { projView = 'att'; return render(); }
     if (a === 'reports') { projView = 'rep'; tab = 'project'; return render(); }
     if (a === 'dash') { projView = 'dash'; tab = 'project'; return render(); }
@@ -5905,7 +5931,7 @@ function renderReports() {
 }
 function renderProject() {
   $('#ribbon').innerHTML = simpleRibbon([
-    ['المشروع الحالي', [...(can('newProject') ? [['pnew', 'الجديد']] : []), ['pedit', 'التعديل'], ...(canEditP(P) ? [['site', 'قياس الموقع']] : []), ...(can('history') ? [['hist', 'سجل التعديلات']] : []), ['att', 'المرفقات'], ...(canShareP(P) ? [['share', 'مشاركة']] : []), ...(can('convert') && canEditP(P) ? [['conv', 'تحويل النظام']] : []), ...(can('prices') && can('payments') ? [['pay', 'المدفوعات']] : []), ['close', 'اغلاق']]],
+    ['المشروع الحالي', [...(can('newProject') ? [['pnew', 'الجديد']] : []), ['pedit', 'التعديل'], ...(canEditP(P) ? [['site', 'قياس الموقع']] : []), ...(can('history') ? [['hist', 'سجل التعديلات']] : []), ['att', 'المرفقات'], ...(canShareP(P) ? [['share', 'مشاركة']] : []), ...(can('assignDesigner') ? [['dsg', P && P.designer ? 'المصمم: ' + P.designer.name : P && P.noDesigner ? 'بدون مصمم' : 'المصمم']] : []), ...(can('convert') && canEditP(P) ? [['conv', 'تحويل النظام']] : []), ...(can('prices') && can('payments') ? [['pay', 'المدفوعات']] : []), ['close', 'اغلاق']]],
     ['قائمة المشاريع', [['recent', 'المشاريع الأخيرة', 1], ['plist', 'قائمة المشاريع'], ['clients', 'العملاء الفعليين'], ['follow', (n => n ? `المتابعة (${n})` : 'المتابعة')((() => { try { return visibleProjects().filter(followDue).length; } catch (e) { return 0; } })())], ['reports', 'التقارير'], ...(ME && (ME.role === 'admin' || (can('seeAll') && can('prices'))) ? [['dash', 'لوحة المدير']] : [])]],
     ...(can('importExport') ? [['التوزيع', [['imp', 'استيراد'], ['exp', 'تصدير']]]] : []),
     ...(can('backup') ? [['البنك المعلوماتي', [['backup', 'نسخ احتياطي'], ['restore', 'استعادة النظام/ريستور']]]] : []),

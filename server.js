@@ -272,13 +272,20 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
     let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
     if (!sees(me, p)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
     // the file is read again after the request body has arrived: another save may have landed while it was uploading (no lost purchase orders / contacts)
     const fresh = () => { p = readJSON(projFile(id), null) || p; };
+    if (lk[2] === 'designer' && req.method === 'POST') { // the execution department picks the project's designer (or «no designer needed»), like on the measurement request in the sales system
+      if (!can(me, 'assignDesigner')) return send(res, 403, { error: 'تعيين المصمم للموظف التنفيذي' });
+      const b = await body(req); fresh(); const who = me.name || me.username, now = Date.now(), log = Array.isArray(p.dlog) ? p.dlog.slice(-99) : [];
+      if (b.none) { p.noDesigner = { by: who, t: now }; delete p.designer; log.push({ t: now, by: who, none: 1 }); }
+      else { const u = users().find(x => x.id === b.designer && x.role === 'design'); if (!u) return send(res, 400, { error: 'اختار مصمم من قسم التصميم' });
+        p.designer = { id: u.id, name: u.name || u.username, by: who, t: now }; delete p.noDesigner; log.push({ t: now, by: who, to: u.id, name: u.name || u.username }); }
+      p.dlog = log; writeJSON(projFile(id), p); return send(res, 200, { ok: 1, project: forUser(me, p) }); }
     if (lk[2] === 'fu') { // follow-up contact log: saved on its own, no project lock needed, nothing else in the project changes
       if (req.method !== 'POST' || !edits(me, p)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
       const b = await body(req); fresh(); const by = me.name || me.username, KINDS = ['call', 'wa', 'visit', 'show', 'mail'], RES = ['nr', 'think', 'disc', 'chg', 'cmp', 'later', 'hot', 'won', 'lost'];
@@ -355,6 +362,7 @@ async function apiRoute(req, res, route) {
       // Every send carries a version number (the sales system ignores an older one that arrives late), and its result is kept on the project
       // (djSync: ok / when / error) so a failed send is visible and is sent again with the next save.
       if (old && old.djSync) p.djSync = old.djSync; else delete p.djSync; // only the server writes this
+      for (const k of ['designer', 'noDesigner', 'dlog']) if (old && old[k]) p[k] = old[k]; else delete p[k]; // set only through «المصمم» (execution department)
       if (old && old.djV) p.djV = old.djV; else delete p.djV;
       const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []) || (old.paci || '') !== (p.paci || '') || (old.address || '') !== (p.address || ''));
       if (relink) p.djV = (p.djV || 0) + 1;
@@ -410,6 +418,10 @@ async function apiRoute(req, res, route) {
     const hit = projEntries().map(c => c.p).find(p => p.id !== self && String(p.paci || '').trim() === n && p.status !== 'خسرنا العميل'
       && !((who && p.dj && String(p.dj.customer_id) === who) || (mob && String(p.mobile || '').replace(/\D/g, '') === mob.replace(/\D/g, ''))));
     return send(res, 200, hit ? { ok: 0, number: hit.number || '' } : { ok: 1 }); } // only the project number: the other customer's name is not this user's to see
+  if (route === 'designers' && req.method === 'GET') { // the design department and how busy each one is (projects assigned and not finished)
+    if (!can(me, 'assignDesigner')) return send(res, 403, { error: 'تعيين المصمم للموظف التنفيذي' });
+    const busy = {}; for (const c of projEntries()) { const d = c.p.designer; if (d && d.id && !['منتهي', 'خسرنا العميل'].includes(c.p.status)) busy[d.id] = (busy[d.id] || 0) + 1; }
+    return send(res, 200, { designers: users().filter(u => u.role === 'design').map(u => ({ id: u.id, name: u.name || u.username, busy: busy[u.id] || 0 })) }); }
   if (route === 'people' && req.method === 'GET') return send(res, 200, { people: users().map(u => ({ id: u.id, name: u.name, username: u.username, role: u.role })) }); // names only, for sharing a project
   if (route === 'users' && req.method === 'GET') { if (!can(me, 'users')) return send(res, 403, { error: 'للمدير بس' }); return send(res, 200, { users: users().map(pub) }); }
   m = /^users\/(.+)$/.exec(route);
