@@ -3674,10 +3674,10 @@ const pdOpen = (id, tpl) => { const L2 = pdList(), r = id ? L2.find(z => z.id ==
   const x = r ? JSON.parse(JSON.stringify(r)) : tpl ? Object.assign(JSON.parse(JSON.stringify(tpl)), { id: null, no: null, numPlace: '', wd: '', ht: '', fixH: '', size: '', notes: '', pdf: null, pdfName: '', signed: null, printed: null, history: null, by: '', date: '' }) : { profile: pdProfile() };
   PDW = { id: r ? r.id : null, x, s: pdSplit(x), des: x.design || '', auto: new Set(), dirty: !!tpl }; };
 // «ارفعها لطلب القياس»: the doors go back to the measurement request they were opened from (partition door approvals there, with their PDF)
-async function pdSend() { const L2 = pdList(); if (!L2.length) return amkToast('ما فيه أبواب — سو «باب جديد» أول');
+async function pdSend() { const L2 = pdList(); if (!L2.length) return amkToast('ما فيه أبواب — سو «باب جديد» أول'); await pdLoad().catch(() => {});
   const F = { dir: 'door_opening_direction', opening: 'opening_side', steel: 'steel_decorative_handle', lock: 'lock_type', place: 'installation_place', handle: 'normal_handle', cylinder: 'cylinder_type', closer: 'door_closer', filling: 'filling_type', profile: 'profile_type', glass: 'glass_type', leaves: 'number_of_leaves' };
   const doors = L2.map(d => { const fields = {}; for (const k in F) if (d[k]) fields[F[k]] = { code: d[k], ar: k === 'dir' ? ((pdDir(d[k]) || {}).ar || '').trim() : (pdLbl(k, d[k]).split(' / ')[0] || '') };
-    return { id: d.id, sales_id: d.sales && d.sales.id, location: d.location, below: d.below, color: d.color, numPlace: d.numPlace, design: d.design, fields,
+    return { id: d.id, sales_id: d.sales && d.sales.id, location: d.location, below: d.below, color: d.color, numPlace: d.numPlace, design: d.design, fields, pic: pdImg(d.design, d.dir) || '',
       notes: ['PD-' + d.no, pdDir(d.dir) ? 'الاتجاه: ' + pdDir(d.dir).ar.trim() : '', pdSizeTxt(d), d.notes || ''].filter(Boolean).join(' — ') }; });
   amkToast('… يرفع ' + doors.length + ' باب', 'info');
   try { const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/pdsend', { mr: P.pdMr || null, doors });
