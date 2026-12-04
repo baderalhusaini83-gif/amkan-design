@@ -307,7 +307,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend|gasend)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
     let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
@@ -322,6 +322,10 @@ async function apiRoute(req, res, route) {
         p.designer = { id: u.id, name: u.name || u.username, by: who, t: now }; delete p.noDesigner; log.push({ t: now, by: who, to: u.id, name: u.name || u.username }); }
       p.dlog = log; if (DJ_ON && p.dj && p.dj.customer_id) p.djV = (p.djV || 0) + 1; writeJSON(projFile(id), p); if (DJ_ON && p.dj && p.dj.customer_id) djLink(req, me, p); // → the measurement request in the sales system
       return send(res, 200, { ok: 1, project: forUser(me, p) }); }
+    if (lk[2] === 'gasend' && req.method === 'POST') { // the glass approval sheet → a PDF on the measurement request in the sales system
+      if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
+      const b = await body(req); const r = await djCall(req, 'glass/upload/', { method: 'POST', timeout: 90000, body: { project_id: p.id, mr: b.mr || null, html: String(b.html || '').slice(0, 3000000) } });
+      return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'pdsend' && req.method === 'POST') { // «أبواب القواطع» → partition door approvals on the measurement request in the sales system
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       const b = await body(req); const doors = Array.isArray(b.doors) ? b.doors.slice(0, 60) : [];

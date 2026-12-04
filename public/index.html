@@ -4247,7 +4247,7 @@ function renderGlassApp() {
     .gas{display:flex;flex-direction:column;gap:2px;padding:4px 10px;border-top:1px solid #e3e6eb;font-size:12.5px;font-weight:700}.gas i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-left:6px;vertical-align:-1px}
     @media print{.gap{box-shadow:none;margin:0;width:100%;min-height:0;break-after:page;padding:8mm 10mm}}
   </style>
-  <div class="tools noprint"><button id="gaG">🎨 مجموعات الزجاج</button><label style="margin:0">نص الإقرار</label><input id="gaAck" value="${esc(overrides.gAck || GA_ACK)}" style="width:380px"><button id="gaAckR" title="رجّع النص الأصلي">↺</button><span class="hint">لوّن الجامات من التصميم ← «اعتماد الزجاج». المقاسات بالسنتيمتر وتنحسب من تخصيم الزجاج للنظام.</span></div>
+  <div class="tools noprint"><button id="gaG">🎨 مجموعات الزجاج</button>${SRV.on && SRV.ssoUser && P.dj && P.dj.customer_id ? '<button id="gaSend" class="gr" title="يسوي PDF من ورقة الاعتماد وينحط بملفات الزجاج المعتمدة على طلب رفع القياسات">📤 ارفع الاعتماد لطلب القياس</button>' : ''}<label style="margin:0">نص الإقرار</label><input id="gaAck" value="${esc(overrides.gAck || GA_ACK)}" style="width:380px"><button id="gaAckR" title="رجّع النص الأصلي">↺</button><span class="hint">لوّن الجامات من التصميم ← «اعتماد الزجاج». المقاسات بالسنتيمتر وتنحسب من تخصيم الزجاج للنظام.</span></div>
   ${gaPanel()}
   <div class="gap"><div class="hd"><div><b>${CO_NAME}</b><small dir="ltr">${CO_EN}</small></div><img src="logo.jpg" alt="امكان"></div>
     <h1>اعتماد زجاج</h1>
@@ -4261,6 +4261,17 @@ function renderGlassApp() {
   ${pages.map(pg => `<div class="gap"><div class="hd"><div><b>اعتماد زجاج — الرسومات</b><small>${esc(P.client || P.name || '')} · ملف ${esc(P.fileNo || '')}</small></div><img src="logo.jpg" alt="امكان"></div><div class="gagrid" style="margin-top:10px">${pg.map(card).join('')}</div>
     <p style="font-size:11.5px;margin-top:10px">تعتبر هذه القياسات تفصيلية، وفي حال وجود أي فروقات بالسقف أو الرخام يتم تعبئتها بالسيليكون. في حال وجود زجاج قياسه أكثر من متر مربع قد يكون هناك اهتزاز. يتم الالتزام بجميع الرسومات حسب المخطط، وفي حال التغيير سيتم احتساب تكلفة إضافية.</p><div class="gsig"><div>توقيع العميل</div><div>المصمم</div></div></div>`).join('')}`;
   $('#gaG').onclick = gaGroupsDialog;
+  if ($('#gaSend')) $('#gaSend').onclick = async () => { const b = $('#gaSend'), sheet = document.querySelector('#main .gap'); if (!sheet) return;
+    if (!(P.gApp && (P.gApp.groups || []).some(g => g.glass))) return amkToast('سو مجموعات الزجاج أول');
+    b.disabled = true; b.textContent = '… يرفع';
+    try { const c = sheet.cloneNode(true); let logo = '';
+      try { const bl = await (await fetch('logo.jpg')).blob(); logo = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(bl); }); } catch (e) {}
+      c.querySelectorAll('img').forEach(i => { if (logo && /logo/.test(i.getAttribute('src') || '')) i.setAttribute('src', logo); });
+      const css = (document.querySelector('#main style') || {}).textContent || '';
+      const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>@page{size:A4;margin:8mm}body{margin:0}${css}.gap{box-shadow:none!important;margin:0!important;width:auto!important;min-height:0!important}</style></head><body>${c.outerHTML}</body></html>`;
+      const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/gasend', { mr: P.pdMr || null, html });
+      amkToast('✓ انرفع الاعتماد PDF على طلب القياس ' + (r.mr || '') + ' — بعدها «اعتماد نهائي» من هناك', 'ok'); }
+    catch (e) { amkToast('ما انرفع: ' + (e.message || 'خطأ')); } finally { b.disabled = false; b.textContent = '📤 ارفع الاعتماد لطلب القياس'; } };
   if ($('#gaPay')) $('#gaPay').onclick = () => payDialog('glass');
   $('#gaAck').onchange = () => { const v = $('#gaAck').value.trim(); if (v && v !== GA_ACK.replace(/\n/g, ' ')) overrides.gAck = v; else delete overrides.gAck; store.set('amkan.over', overrides); render(); };
   $('#gaAckR').onclick = () => { delete overrides.gAck; store.set('amkan.over', overrides); render(); };
