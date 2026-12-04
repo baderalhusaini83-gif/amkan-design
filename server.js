@@ -61,7 +61,7 @@ const SSO_ONLY = process.env.SSO_ONLY === '1'; // no local PIN logins (except th
 const DJ_ROLE = { admin: 'admin', manager: 'admin', design: 'design', designer: 'design', sales: 'sales', store: 'store', purchasing: 'store', tech: 'tech', acct: 'acct', viewer: 'viewer' };
 async function djCall(req, p, o = {}) {
   if (!DJ_ON) return null;
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), o.timeout || 6000);
   try { const r = await fetch(DJ + p, { method: o.method || 'GET', signal: c.signal, headers: Object.assign({ Cookie: req.headers.cookie || '', 'X-Amkan-Key': DJ_KEY, Accept: 'application/json' }, o.body ? { 'Content-Type': 'application/json' } : {}), body: o.body ? JSON.stringify(o.body) : undefined });
     return { status: r.status, json: r.status < 500 ? await r.json().catch(() => null) : null }; } catch (e) { return { status: 502, json: null }; } finally { clearTimeout(t); }
 }
@@ -278,7 +278,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
     let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
@@ -292,6 +292,13 @@ async function apiRoute(req, res, route) {
       else { const u = users().find(x => x.id === b.designer && x.role === 'design'); if (!u) return send(res, 400, { error: 'اختار مصمم من قسم التصميم' });
         p.designer = { id: u.id, name: u.name || u.username, by: who, t: now }; delete p.noDesigner; log.push({ t: now, by: who, to: u.id, name: u.name || u.username }); }
       p.dlog = log; writeJSON(projFile(id), p); return send(res, 200, { ok: 1, project: forUser(me, p) }); }
+    if (lk[2] === 'glassreq' && req.method === 'POST') { // «طلب الزجاج للمصنع» → a glass request in the sales system, on the project's measurement request
+      if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
+      if (!(edits(me, p) || can(me, 'store') || can(me, 'po'))) return send(res, 403, { error: 'ما عندك صلاحية ترسل طلب الزجاج' });
+      const b = await body(req), blocks = Array.isArray(b.blocks) ? b.blocks.slice(0, 50) : [];
+      const r = await djCall(req, 'glass-request/', { method: 'POST', timeout: 30000, body: { project_id: p.id, no: String(b.no || '').slice(0, 40), company: String(b.company || '').slice(0, 255), blocks } });
+      if (!r) return send(res, 502, { error: 'نظام المبيعات ما رد — جرّب بعد شوي' });
+      return send(res, r.status, r.json || { error: 'HTTP ' + r.status }); }
     if (lk[2] === 'fu') { // follow-up contact log: saved on its own, no project lock needed, nothing else in the project changes
       if (req.method !== 'POST' || !edits(me, p)) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
       const b = await body(req); fresh(); const by = me.name || me.username, KINDS = ['call', 'wa', 'visit', 'show', 'mail'], RES = ['nr', 'think', 'disc', 'chg', 'cmp', 'later', 'hot', 'won', 'lost'];
