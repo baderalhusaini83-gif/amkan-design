@@ -5547,8 +5547,16 @@ async function djAutoLink() { // a printed quotation must reach the sales system
   try { save(); await Promise.resolve(SAVE.inf[P.id]).catch(() => {}); const r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/djauto', {}); P.dj = r.dj; const all = MEM['amkan.projects'] || {}; if (all[P.id]) all[P.id].dj = r.dj; save();
     amkToast((r.dj.auto === 'made' ? '✓ انضاف العميل «' : '✓ انربط بالعميل «') + (r.dj.customer || '') + '» بنظام المبيعات — عرض السعر يوصل قائمة عروض الأسعار هناك', 'ok'); }
   catch (e) { amkToast('عرض السعر ما وصل نظام المبيعات: ' + (e.message || 'خطأ') + ' — اربط العميل من نافذة المشروع'); } finally { djAutoBusy = false; } }
-function doPrint() {
+function doPrint(o = {}) {
   if (['contract', 'gApp'].includes(printView) && djNeedLink(doPrint)) return;
+  // printing the contract of a project that is not a contract yet: the sales system only gets a contract when the project becomes «عقد»
+  if (printView === 'contract' && P && !ACTIVE_ST.includes(P.status) && !o.only && canEditP(P)) {
+    winDlg('المشروع للحين «' + (P.status || 'طلب تسعير') + '»', `<p>العقد يوصل نظام المبيعات (ويتقفل المخطط عليه) بس لما تصير حالة المشروع <b>«عقد»</b>.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="cvGo" class="gr">✓ حوّل المشروع لعقد</button><button type="button" id="cvOnly">اطبع بس (مسودة)</button></div>`, null, { ok: 'إغلاق' });
+    $('#cvOnly').onclick = () => { $('#dlg').close(); doPrint({ only: 1 }); };
+    $('#cvGo').onclick = () => { $('#dlg').close(); projectDialog(false); setTimeout(() => { const s2 = $('#dlg [data-pf="status"]'); if (s2) { s2.value = 'عقد'; s2.dispatchEvent(new Event('change', { bubbles: true })); s2.style.outline = '2px solid #2e7d32'; s2.scrollIntoView({ block: 'center' }); }
+      amkToast('اختار «عقد» واضغط «حفظ» — بعدها اطبع العقد، ويوصل نظام المبيعات', 'info'); }, 120); };
+    return; }
   if (printView === 'quote' && SRV.on && SRV.ssoUser && P && !(P.dj && P.dj.customer_id)) { if (!String(P.client || '').trim()) { if (djNeedLink(doPrint)) return; } else djAutoLink(); }
   // a quotation / contract needs its template first: say so and open the template box instead of printing a page without one
   if (P && (printView === 'quote' || printView === 'contract')) { const st = printView === 'quote' ? P.qDoc || {} : P.cDoc || {};
