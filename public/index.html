@@ -2233,7 +2233,8 @@ function applyTool(it, path, pt) {
 
 // sliding + fixed on top: type the fixed height once; the sliding part gets the rest of the height
 // decorative bars inside the glass: columns × rows, or rays for an arched pane
-const glassGap = name => +((String(name || '').match(/\+\s*(\d+(?:\.\d+)?)\s*mm\s*\+/i) || [])[1] || 0); // air gap of a double glazing, 0 = single glass
+const glassGap = name => { const m = +((String(name || '').match(/\+\s*(\d+(?:\.\d+)?)\s*mm\s*\+/i) || [])[1] || 0); if (m) return m; // air gap of a double glazing, 0 = single glass
+  const g = (L.glasses || []).find(x => x.name === name && !x._alias) || (L.glasses || []).find(x => x.name === name); return g && +g.layers === 2 ? 20 : 0; }; // a glass named by its colour only (BLACK…): «دبل» in the glass list = double
 function decoDialog(it, path, upd) {
   if ((lib.sys[it.sys] || {}).type === 'Frameless' || !glassGap(it.glass)) {
     return winDlg('ديكور داخل الجام', `<p style="margin:4px 0">الزجاج هنا <b>مفرد</b> (${esc(it.glass || '')}) — الديكور يدخل بس في فراغ الزجاج المزدوج.</p><p class="hint">غيّر الزجاج لزجاج مزدوج (مثلاً 6+20+6) عشان تقدر تضيف ديكور.</p>`, null);
@@ -6998,7 +6999,7 @@ function addDeco(L) {
 (() => { let q = 0; const fit = () => { q = 0; if (innerWidth > 760) return; const PW = { sheet: 820, fhp: 1123 }; document.querySelectorAll('.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp').forEach(s => { const w = (s.parentElement && s.parentElement.clientWidth) || innerWidth, n = s.classList.contains('sheet') ? PW.sheet : s.classList.contains('fhp') ? PW.fhp : 794; s.style.setProperty('--fz', Math.min(1, Math.max(.25, (w - 8) / n)).toFixed(3)); }); };
   const go = () => { if (!q) q = requestAnimationFrame(fit); }; addEventListener('resize', go); try { new MutationObserver(go).observe(document.getElementById('main'), { childList: true, subtree: true }); } catch (e) {} })();
 document.getElementById('fPrint').onclick = () => doPrint();
-window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
+window.__amk = () => ({ P, cur, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();
