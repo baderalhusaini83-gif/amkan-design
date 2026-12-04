@@ -69,7 +69,9 @@ async function djCall(req, p, o = {}) {
 function djLink(req, me, p) {
   const v = p.djV || 0, body = { project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', total: can(me, 'prices') && p.contract && p.contract.net != null ? p.contract.net : null,
     // the priced quote and the contract: the sales system makes its quotation / draft contract from them (only for who prices and quotes)
-    qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null };
+    qs: can(me, 'prices') && can(me, 'quote') && p.qs ? { sub: p.qs.sub, net: p.qs.net, lines: p.qs.lines } : null, contract: can(me, 'prices') && p.contract && p.contract.net != null ? { net: p.contract.net } : null,
+    // who the owner shared the drawing with (sales-system accounts): the sales system gives them this customer and project there too
+    shared: (Array.isArray(p.shared) ? p.shared : []).map(x => { const uu = users().find(z => z.id === x.id); return uu && /^dj:\d+$/.test(uu.ext || '') ? { id: +uu.ext.slice(3), level: x.level } : null; }).filter(Boolean) };
   return djCall(req, 'projects/link/', { method: 'POST', body }).then(r => {
     const ok = !!r && (r.status === 200 || r.status === 409); // 409 = the sales system already has a newer version
     const cur = readJSON(projFile(p.id), null); if (!cur || (cur.djV || 0) !== v) return; // a newer send owns the result
@@ -81,7 +83,8 @@ function ssoUser(d) { // find or create the local user that mirrors a Django acc
   const all = users(), ext = 'dj:' + d.id; let u = all.find(x => x.ext === ext) || all.find(x => !x.ext && x.username === String(d.username));
   const role = DJ_ROLE[String(d.role || '').toLowerCase()] || (d.is_superuser ? 'admin' : 'sales');
   if (!u) { u = { id: 'u' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), perms: {} }; all.push(u); }
-  Object.assign(u, { ext, username: String(d.username), name: d.name || d.username, role, sso: 1, perms: d.perms && typeof d.perms === 'object' ? d.perms : (u.perms || {}) }); saveUsers(all); return u; // department and permissions come from the sales system's «صلاحيات التصميم» page
+  Object.assign(u, { ext, username: String(d.username), name: d.name || d.username, role, sso: 1, perms: d.perms && typeof d.perms === 'object' ? d.perms : (u.perms || {}),
+    djShared: d.shared_projects && typeof d.shared_projects === 'object' ? d.shared_projects : (u.djShared || {}) }); /* djShared: design projects shared with him from the sales system (or mirrored from here) */ saveUsers(all); return u; // department and permissions come from the sales system's «صلاحيات التصميم» page
 }
 const fails = {}; // failed logins per address and per user name (a 4-digit PIN needs this lock)
 const pinOk = v => /^\d{4}$/.test(String(v || ''));
@@ -115,7 +118,8 @@ function projEntries() { const out = [];
   return out; }
 function allProjects() { return projEntries().map(c => JSON.parse(JSON.stringify(c.p))); }
 const owns = (u, p) => !p.owner || p.owner === u.id;
-const shareOf = (u, p) => (Array.isArray(p.shared) ? p.shared : []).find(x => x.id === u.id); // colleagues the owner shared the project with
+const shareOf = (u, p) => (Array.isArray(p.shared) ? p.shared : []).find(x => x.id === u.id) // colleagues the owner shared the project with
+  || (u.djShared && u.djShared[p.id] ? { id: u.id, name: u.name, level: u.djShared[p.id] === 'view' ? 'view' : 'edit', fromSales: 1 } : undefined); // … or shared with him from the sales system's project page
 const sees = (u, p) => owns(u, p) || can(u, 'seeAll') || !!shareOf(u, p);
 const limited = (u, p) => !owns(u, p) && !can(u, 'editAll') && u.role !== 'admin' && (shareOf(u, p) || {}).level === 'sales' && !!p.salesBase; // sales colleague after the design: fittings only
 const edits = (u, p) => owns(u, p) || can(u, 'editAll') || (shareOf(u, p) || {}).level === 'edit' || limited(u, p);
@@ -209,7 +213,7 @@ async function apiRoute(req, res, route) {
   { const tk = (req.headers.authorization || '').slice(7), ss = sessions[tk]; // signed out of / disabled in the sales system → out here too (checked every 5 minutes)
     if (ss && ss.sso && Date.now() - (ss.chk || 0) > 5 * 60 * 1000) { const r = await djCall(req, 'me/');
       if (r && r.status !== 502 && (r.status !== 200 || !r.json || r.json.is_active === false || 'dj:' + r.json.id !== me.ext)) { delete sessions[tk]; writeJSON(SESS_F, sessions); return send(res, 401, { error: 'سجل دخول من جديد' }); }
-      ssoUser(r.json); ss.chk = Date.now(); } } // a change made on the sales system's permissions page reaches here within 5 minutes
+      if (r && r.status === 200 && r.json) ssoUser(r.json); ss.chk = Date.now(); } } // a change made on the sales system's permissions page reaches here within 5 minutes
   // customers and contracts from the sales system — Django applies its own permissions to the forwarded cookie
   if (route === 'dj/customers' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams.get('q') || ''; const r = await djCall(req, 'customers/?q=' + encodeURIComponent(q)); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
   m0 = /^dj\/customers\/([^/]+)$/.exec(route);
@@ -349,7 +353,7 @@ async function apiRoute(req, res, route) {
       // (djSync: ok / when / error) so a failed send is visible and is sent again with the next save.
       if (old && old.djSync) p.djSync = old.djSync; else delete p.djSync; // only the server writes this
       if (old && old.djV) p.djV = old.djV; else delete p.djV;
-      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract);
+      const relink = DJ_ON && p.dj && p.dj.customer_id && (!old || !old.dj || old.status !== p.status || JSON.stringify((old.contract || {}).net ?? null) !== JSON.stringify((p.contract || {}).net ?? null) || (old.name || '') !== (p.name || '') || (old.djSync && !old.djSync.ok) || ((old.qs || {}).k || '') !== ((p.qs || {}).k || '') || !!old.contract !== !!p.contract || JSON.stringify(old.shared || []) !== JSON.stringify(p.shared || []));
       if (relink) p.djV = (p.djV || 0) + 1;
       writeJSON(projFile(id), p);
       if (relink) djLink(req, me, p);
