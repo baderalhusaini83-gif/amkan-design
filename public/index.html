@@ -178,7 +178,8 @@ dialog.wd::backdrop{background:#0000}
 .wb{padding:10px 14px 4px;direction:rtl;max-height:calc(92vh - 80px);overflow:auto}
 .wb hr{border:0;border-top:1px solid #d0d0d0;margin:10px -6px}
 .fr{display:grid;grid-template-columns:88px minmax(0,1fr) 20px;align-items:center;gap:6px;margin:7px 0}
-.fr>label{text-align:end;white-space:nowrap;color:#000}
+.fr>label{text-align:end;color:#000;line-height:1.25;overflow-wrap:anywhere} /* a long label wraps instead of running over its box */
+dialog.wd.proj{width:min(96vw,600px)}dialog.wd.proj .fr{grid-template-columns:minmax(110px,170px) minmax(0,1fr) 20px}
 .fr .q{width:16px;height:16px;border-radius:50%;background:#6aa9e0;color:#fff;font-size:11px;text-align:center;line-height:16px;font-weight:700}
 .fr input.s{width:120px}
 .wf{display:flex;gap:14px;justify-content:center;padding:10px 12px 12px;direction:ltr}
@@ -2406,7 +2407,7 @@ function bindFigure(it, upd) {
 
 // ---------- Windows-style dialogs ----------
 function winDlg(title, body, onOk, o = {}) {
-  const d = $('#dlg'); d.className = 'wd' + (o.wide ? ' wide' : '');
+  const d = $('#dlg'); d.className = 'wd' + (o.wide ? ' wide' : '') + (o.cls ? ' ' + o.cls : '');
   $('#dlgBody').innerHTML = `<div class="wt"><span class="wi"></span><span>${esc(title)}</span><span class="grow"></span><button class="wx" data-x aria-label="اغلاق">✕</button></div><div class="wb">${body}</div><div class="wf">${onOk ? `<button id="wOk">${o.ok || 'التصديق'}</button>` : ''}<button data-x>${onOk ? 'الغاء' : 'اغلاق'}</button></div>`;
   if (!d.open) d.showModal();
   d.querySelectorAll('[data-x]').forEach(b => b.onclick = () => d.close());
@@ -5421,7 +5422,7 @@ function projectDialog(isNew) {
       if (djPick) { p.dj = djPick; const pid = p.id; setTimeout(() => api('POST', 'dj/link', { project: pid, customer_id: djPick.customer_id, contract_id: djPick.contract_id || null }).catch(() => {}), 1500); }
       if (isNew) { p.items = []; if (LOCK.id) lockRelease(); P = p; cur = 0; hist.length = 0; redo.length = 0; save(); if (SRV.on) { LOCK.id = p.id; lockBeat(); } tab = 'design'; render(); setTimeout(newItemFlow, 30); }
       else { save(); render(); }
-    });
+    }, { cls: 'proj' }); // the project window: wider, with room for its long labels and the customer's earlier projects
   if ($('#hmSame')) $('#hmSame').onchange = e => { $('#hmBox').style.display = e.target.checked ? 'none' : ''; };
   { const stS = $('#dlg [data-pf="status"]'); if (stS) stS.addEventListener('change', () => { const on = ACTIVE_ST.includes(stS.value); $('#hmWrap').style.display = on ? '' : 'none'; if (on) $('#hmWrap').scrollIntoView({ block: 'nearest' }); }); }
   if ($('#djGo')) { let found = [];
