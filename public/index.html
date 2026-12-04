@@ -95,6 +95,8 @@ html.embed #tabs button.on,html.embed #tabs button[aria-selected=true]{box-shado
 .rwarn{position:absolute;right:8px;top:6px;max-width:70%;background:#fdecea;border:1px solid #e57373;color:#b71c1c;padding:3px 10px;direction:rtl;font-size:12.5px;border-radius:3px;white-space:normal;z-index:3}
 .hintbar{position:absolute;left:8px;bottom:6px;background:#ffffe1;border:1px solid #c8c8a0;padding:2px 8px;direction:rtl;font-size:11.5px;pointer-events:none}
 /* phones and small tablets: one row of tools that slides sideways (the drawing keeps the screen), a header that slides too, and 16px fields so iPhone does not zoom in on every tap */
+#fPrint{display:none}
+@media(max-width:760px){body.tPrint #fPrint{display:block;position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;padding:11px 18px;border:0;border-radius:24px;background:#1f5fa8;color:#fff;font:600 15px/1.2 inherit;box-shadow:0 3px 12px rgba(0,0,0,.25)}} /* on phones the print button sits at the far end of the sliding ribbon, off the screen: keep one in reach */
 @media(max-width:760px){#ribbon{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;min-height:0;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}#ribbon::-webkit-scrollbar{display:none}
   .rb button{height:54px}.rb .pr{height:54px}.rg>small{font-size:9.5px;line-height:13px}
   .tbar{overflow-x:auto;scrollbar-width:none;gap:4px;padding:0 4px}.tbar>*{flex-shrink:0}.tbar>.grow{flex-shrink:1;min-width:4px}.ib{width:30px;height:30px}.robadge{max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tbar::-webkit-scrollbar{display:none}.tbar #ttl{max-width:38vw;overflow:hidden;text-overflow:ellipsis}#who{display:none}#bAsk{padding:0 7px!important}
@@ -234,6 +236,7 @@ svg [style*="var(--sym)"]{filter:drop-shadow(0 0 .7px rgba(255,255,255,.95)) dro
 <nav id="tabs" role="tablist"><button data-t="project">المشروع</button><button data-t="design">التصميم</button><button data-t="print">الطبع</button><button data-t="store">مستودع</button><button data-t="settings">الاعدادات</button><button data-t="help">الدليل</button></nav>
 <div id="ribbon" class="noprint"></div>
 <main id="main"></main>
+<button id="fPrint" class="noprint" type="button" title="طباعة / PDF">🖨 طباعة / PDF</button>
 </div>
 <input id="fIwd" type="file" accept=".iwd" multiple hidden>
 <input id="fJson" type="file" accept=".json,.amkan" hidden>
@@ -4357,7 +4360,7 @@ function renderShapes() {
     @media print{.shp{box-shadow:none;margin:0;width:100%;height:296mm;padding:9mm 10mm 6mm;break-after:page;page:shp;overflow:hidden}.shc{break-inside:avoid}@page shp{size:A4;margin:0}}
   </style><div class="tools noprint"><label style="margin:0">اسم اللي طبع</label><input id="shBy" value="${esc(P.printedBy || (ME && ME.name) || '')}" style="width:180px">
     <label style="margin:0">نص الإقرار</label><input id="shAck" value="${esc(overrides.shAck || SH_ACK)}" style="width:420px"><button id="shAckR" title="رجّع النص الأصلي">↺</button>
-    <span class="hint">بدون أسعار. اضغط «طباعة / PDF» فوق.</span></div>` + pages.map((pg, p) => `<div class="shp">
+    <span class="hint">بدون أسعار. اضغط «طباعة / PDF».</span></div>` + pages.map((pg, p) => `<div class="shp">
     <div class="shhd"><div class="co"><b>${CO_NAME}</b><small>${CO_EN}</small></div><img src="logo.jpg" alt="امكان"></div><div class="shbar"></div>
     <div class="shti"><h1>مخطط الأشكال<small>Elevation drawings</small></h1>
       <div class="shinf"><i>العميل</i><b>${esc(P.client || P.name || '')}${P.nameEn ? ` <small dir="ltr" style="font-weight:400">${esc(P.nameEn)}</small>` : ''}</b>${P.fileNo ? `<i>رقم الملف</i><b dir="ltr">${esc(P.fileNo)}</b>` : ''}<i>المشروع</i><b>${esc(P.name || '')}${P.number ? ` <small dir="ltr" style="font-weight:400">#${esc(P.number)}</small>` : ''}</b><i>التاريخ</i><b dir="ltr">${dt}</b><i>العنوان</i><b>${esc(P.address || '')}</b><i>عدد القطع</i><b>${AI.length} بند / ${totQ} قطعة</b></div></div>
@@ -4541,7 +4544,7 @@ function renderQuoteDoc() {
   if (!TPLS) { $('#main').innerHTML = '<p class="hint" style="padding:20px">جاري تحميل القوالب…</p>'; loadTpls().then(() => { if (tab === 'print' && printView === 'quote') render(); }); return; }
   const st = P.qDoc = P.qDoc || {}, tpl = TPLS.find(t => t.id === st.tpl), qc = totals(), { rows, sub, net } = qc, day = st.date || isoDay(Date.now()); st._total = net;
   const n2 = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); // KD: 3 decimals
-  $('#main').innerHTML = DQ_CSS + `<div class="tools noprint" style="width:min(100%,794px);margin:0 auto 8px">${moneyTools('q')}<span class="hint">للطباعة أو PDF: زر «طباعة / PDF» فوق</span></div>
+  $('#main').innerHTML = DQ_CSS + `<div class="tools noprint" style="width:min(100%,794px);margin:0 auto 8px">${moneyTools('q')}<span class="hint">للطباعة أو PDF: زر «طباعة / PDF»</span></div>
   ${docEditor('q', tpl, st)}
   <div class="dq" dir="${isEN() ? 'ltr' : 'rtl'}">${head('عرض سعر', 'QUOTATION', [['رقم عرض السعر', docNo('Q', day)], ['تاريخ الإصدار', day], ['صلاحية العرض حتى', addDays(day, st.valid || 7)]])}
     ${st.bank ? `<div class="dqpre" style="margin-top:0"><b>السادة / ${esc(st.bankName || 'البنك')} المحترمين</b><br>تحية طيبة وبعد،<br>نفيدكم بأن السيد/ <b>${esc(P.client || '')}</b>${P.civil ? '، حامل البطاقة المدنية رقم <b>' + esc(P.civil) + '</b>' : ''}، قد تقدم إلينا بطلب عرض سعر لتوريد وتركيب أعمال الألمنيوم لمشروعه الكائن في ${esc(P.address || '')}${P.paci ? ' (الرقم الآلي ' + esc(P.paci) + ')' : ''}، وعليه نرفق لكم عرض السعر التالي بقيمة إجمالية <b>${kdw(net)} د.ك</b> (${tafqeet(net)}).</div>` : ''}
@@ -6501,6 +6504,7 @@ let rendering = false, renderAgain = false, holdRender = false, heldRender = fal
 document.addEventListener('pointerdown', ev => { const a = document.activeElement; if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a !== ev.target && !(a.closest && a.closest('dialog'))) holdRender = true; }, true);
 document.addEventListener('pointerup', () => { if (holdRender) setTimeout(() => { holdRender = false; if (heldRender) { heldRender = false; render(); } }, 0); }, true);
 function render() {
+  document.body.classList.toggle('tPrint', tab === 'print');
   document.body.classList.toggle('noset', !!ME && !can('settings')); // hides the «save as default for everyone» boxes from who can't save settings
   if (P && salesLim(P) && (!limOK || limOK.ref !== P)) limOK = { id: P.id, ref: P, items: JSON.stringify(P.items) }; // limited editing: the state as opened is the reference
   if (holdRender) { heldRender = true; return; }
@@ -6692,6 +6696,7 @@ function addDeco(L) {
 // phones: shrink each printed page to the screen width (the page keeps its A4 layout); printing is not affected
 (() => { let q = 0; const fit = () => { q = 0; if (innerWidth > 760) return; const PW = { sheet: 820, fhp: 1123 }; document.querySelectorAll('.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp').forEach(s => { const w = (s.parentElement && s.parentElement.clientWidth) || innerWidth, n = s.classList.contains('sheet') ? PW.sheet : s.classList.contains('fhp') ? PW.fhp : 794; s.style.setProperty('--fz', Math.min(1, Math.max(.25, (w - 8) / n)).toFixed(3)); }); };
   const go = () => { if (!q) q = requestAnimationFrame(fit); }; addEventListener('resize', go); try { new MutationObserver(go).observe(document.getElementById('main'), { childList: true, subtree: true }); } catch (e) {} })();
+document.getElementById('fPrint').onclick = () => doPrint();
 window.__amk = () => ({ P, cur, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog });
 async function boot() {
   await detectServer();
