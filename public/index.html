@@ -2816,7 +2816,7 @@ const pdiPrice = (p, t) => +pdiCfg()[`p_${pdiGroup(p)}_${t}`] || 0;
 const pdiType = p => (PDI_TYPES.find(t => t[0] === p.type) || PDI_TYPES[0]);
 const pdiDirCode = p => `${p.fb === 'frame' ? 'frame' : 'kaab'}_${pdiType(p)[0]}_${p.side === 'l' ? 'l' : 'r'}${p.fix ? '_fix' : ''}`;
 const pdiProfName = p => pdL1 ? pdL1('profile', pdiProf(p)) : pdiProf(p);
-const pdiTxt = p => [pdiProfName(p), pdiType(p)[1] + (p.side === 'l' ? ' يسار' : ' يمين'), p.fix ? 'مع ثابت فوق' : '', p.fb === 'frame' ? 'فريم كامل' : 'كعب', p.opening === 'outward' ? 'يفتح للخارج' : 'يفتح للداخل', p.location === 'exterior' ? 'خارجي' : 'داخلي'].filter(Boolean).join(' · ');
+const pdiTxt = p => [pdiProfName(p), pdiType(p)[1] + (p.side === 'l' ? ' يسار' : ' يمين'), p.fix ? 'مع ثابت فوق' : '', p.fb === 'frame' ? 'فريم كامل' : 'كعب'].filter(Boolean).join(' · ');
 function pdiSale(it) { const p = it.pivot || {}, leaf = pdiPrice(p, pdiType(p)[0]), fx = p.fix ? pdiPrice(p, 'fix') : 0, t = leaf + fx;
   return { profile: 0, glass: 0, acc: 0, total: t, ex: { v: fx, lines: fx ? [['ثابت فوق', fx]] : [] }, raw: t, gross: t, disc: 0, rate: 0, min: 0, minUp: false, low: false, lifted: false, leaf, fx }; }
 const pdiDesign = p => p.design ? `${p.design} ${(PD_DESIGNS.find(z => z[0] === p.design) || [])[1] || ''}`.trim() : 'الموديل يتحدد بالاعتماد';
@@ -2853,10 +2853,11 @@ function pdiVec(p, W, H) {
   for (const L of leaves) { const lx = L.x, lw = L.w;
     g += `<rect x="${lx}" y="${LY}" width="${lw}" height="${LH}" fill="${AL}" stroke="${ALd}" stroke-width="${ln * 1.2}"/>`;
     g += fill(lx + sw, LY + sw, lw - 2 * sw, LH - sw * (p.fb === 'frame' ? 2 : 2.6));
-    // swing (dashed): from the lock side to the hinge side — hinges on the outer jamb of each leaf
-    const hingeRight = leaves.length === 1 ? right : L === leaves[0] ? false : true, hx = hingeRight ? lx + lw : lx, ox = hingeRight ? lx : lx + lw;
-    g += `<polyline points="${ox},${LY + sw} ${hx},${LY + LH / 2} ${ox},${LY + LH - sw}" fill="none" stroke="#1f5fa8" stroke-width="${ln * 1.3}" stroke-dasharray="${U / 70} ${U / 110}" ${p.opening === 'outward' ? 'stroke-opacity=".55"' : ''}/>`;
-    if (L.main || leaves.length === 1) { const hx2 = hingeRight ? lx + sw * 1.6 : lx + lw - sw * 1.6, hy = LY + LH * .52;
+    // door symbol like the app's (and iWinDoor's) doors: from the top and bottom hinges across to the handle edge, down past the handle — not the window triangle
+    const hingeRight = leaves.length === 1 ? right : L === leaves[0] ? false : true, ex = hingeRight ? lx + lw : lx, ox2 = hingeRight ? lx + sw * .4 : lx + lw - sw * .4;
+    const hyD = Math.min(LY + LH - sw * 2, Math.max(LY + sw * 2, LY + LH - 1050)), yT = LY + LH * .24, yB = LY + LH * .83, a1 = Math.max(LY + LH * .3, hyD - LH * .15), a2 = Math.min(LY + LH * .78, hyD + LH * .15);
+    g += `<path d="M${ex} ${yT}L${ox2} ${a1}V${a2}L${ex} ${yB}" fill="none" stroke="#2b2f33" stroke-width="${ln * 1.6}" stroke-linejoin="miter"/>`;
+    if (L.main || leaves.length === 1) { const hx2 = hingeRight ? lx + sw * 1.6 : lx + lw - sw * 1.6, hy = hyD;
       g += `<rect x="${hx2 - U / 160}" y="${hy - U / 22}" width="${U / 80}" height="${U / 11}" rx="${U / 300}" fill="#2b2f33"/><rect x="${hingeRight ? hx2 - U / 160 : hx2 - U / 16}" y="${hy - U / 22}" width="${U / 16}" height="${U / 90}" rx="${U / 400}" fill="#2b2f33"/>`; } }
   if (p.fb !== 'frame') g += `<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="${ALd}" stroke-width="${ln * 3}"/>`;
   return g; }
@@ -2942,13 +2943,12 @@ function pdItemDialog(base, onOk) {
     fr('الاتجاه', seg('pdiS', p.side, [['r', 'يمين'], ['l', 'يسار']])) +
     fr('ثابت فوق', `<label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input id="pdiFx" type="checkbox" ${p.fix ? 'checked' : ''}> مع ثابت فوق${SP ? ` <small class="hint" data-pdip="fix"></small>` : ''}</label>`) +
     fr('من الأسفل', seg('pdiFb', p.fb, [['kaab', 'كعب'], ['frame', 'فريم كامل']])) +
-    fr('جهة الفتح', seg('pdiO', p.opening, [['inward', 'للداخل'], ['outward', 'للخارج']])) +
-    fr('الموقع', seg('pdiL', p.location, [['interior', 'داخلي'], ['exterior', 'خارجي']])) +
     fr('الطول × العرض (ملم)', `<span style="display:flex;gap:6px;align-items:center">${num('pdiH', it.H, 'الطول')} × ${num('pdiW', it.W, 'العرض')}</span>`) +
     fr('اللون', `<input id="pdiC" value="${esc(p.color || '')}" placeholder="مثلاً: RAL 9005 أسود">`) +
     fr('المكان / الاسم', `<input id="pdiN" value="${esc(it.name || '')}" placeholder="مثلاً: غرفة النوم 1">`) +
     fr('العدد', num('pdiQ', it.qty || 1)) +
     `</div><div style="width:190px;text-align:center"><div id="pdiPic" style="height:260px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fafafa"></div><small class="hint" id="pdiPicT"></small></div></div>` +
+    (edit ? `<div style="margin-top:8px"><button type="button" id="pdiDel" style="color:#c62828;border-color:#e0a0a0">🗑 حذف الباب</button></div>` : '') +
     `<div id="pdiTot" style="${SP ? '' : 'display:none;'}margin-top:8px;padding:8px 10px;background:#f4f7fb;border-radius:8px;font-size:13.5px"></div><p id="pdiWarn" style="color:#c62828;margin:6px 0 0;font-size:13px"></p>`,
     () => {
       const v = q => +($(q).value || 0);
@@ -2957,7 +2957,7 @@ function pdItemDialog(base, onOk) {
       if (!it.pivot.design) delete it.pivot.design; if (!it.pivot.color) delete it.pivot.color; if (!it.pivot.fix) delete it.pivot.fix;
       if (!it.num) it.num = nextNum(it); if (!it.name) it.name = 'باب قواطع ' + it.num; onOk(it);
     });
-  const trial = () => Object.assign({}, it, { W: +$('#pdiW').value || 0, H: +$('#pdiH').value || 0, pivot: Object.assign({}, p, { profile: $('#pdiPr').value, design: $('#pdiDes').value, type: r('pdiT') || 'single', side: r('pdiS') || 'r', fix: $('#pdiFx').checked ? 1 : 0, fb: r('pdiFb') || 'kaab', opening: r('pdiO') || 'inward', location: r('pdiL') || 'interior', color: $('#pdiC').value.trim() }) });
+  const trial = () => Object.assign({}, it, { W: +$('#pdiW').value || 0, H: +$('#pdiH').value || 0, pivot: Object.assign({}, p, { profile: $('#pdiPr').value, design: $('#pdiDes').value, type: r('pdiT') || 'single', side: r('pdiS') || 'r', fix: $('#pdiFx').checked ? 1 : 0, fb: r('pdiFb') || 'kaab', opening: p.opening || 'inward', location: p.location || 'interior', color: $('#pdiC').value.trim() }) });
   const upd = () => { const t = trial(), s0 = pdiSale(t), q = Math.max(1, +$('#pdiQ').value || 1);
     document.querySelectorAll('#dlg [data-pdip]').forEach(e => { const v = pdiPrice(t.pivot, e.dataset.pdip); e.textContent = (e.dataset.pdip === 'fix' ? '+' : '') + kdw(v) + (e.dataset.pdip === 'fix' ? ' د.ك' : ''); });
     $('#pdiTot').innerHTML = `${esc(pdiType(t.pivot)[1])} <b>${kdw(s0.leaf)} د.ك</b>${s0.fx ? ` + ثابت فوق <b>${kdw(s0.fx)} د.ك</b>` : ''} = <b>${kdw(s0.total)} د.ك</b> للباب${q > 1 ? ` × ${q} = <b>${kdw(s0.total * q)} د.ك</b>` : ''}${!s0.leaf ? '<br><small style="color:#8a5a00">سعر هالنوع لهالقطاع ما انحط — المدير يحطه من «قواعد أسعار البيع ← أبواب القواطع»</small>' : ''}`;
@@ -2965,6 +2965,7 @@ function pdItemDialog(base, onOk) {
     $('#pdiPic').innerHTML = im ? `<img src="${im}" style="max-width:100%;max-height:100%">` : `<span class="hint">${t.pivot.design ? '…' : 'اختار الموديل'}</span>`;
     $('#pdiPicT').textContent = t.pivot.design ? pdiDesign(t.pivot) : ''; };
   document.querySelectorAll('#dlg input, #dlg select').forEach(e => { e.addEventListener('change', upd); e.addEventListener('input', upd); });
+  if ($('#pdiDel')) $('#pdiDel').onclick = () => { const i = P.items.findIndex(x => x.id === it.id); if (i < 0) return; $('#dlg').close(); cur = i; setTimeout(() => { if ($('#bDel')) $('#bDel').click(); else if (confirm('تحذف باب القواطع؟')) { P.items.splice(i, 1); cur = Math.max(0, Math.min(cur, P.items.length - 1)); save(); render(); } }, 60); };
   upd(); if (!PD_PICS) pdLoad().then(() => { if ($('#pdiPic')) upd(); });
 }
 function pivotDialog(base, onOk) {
