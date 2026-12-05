@@ -2060,6 +2060,7 @@ const TI = {
   fcRen: '<path d="M4 20l4-1 11-11-3-3L5 16z" fill="#e8f6ff" stroke="#3a8fd0"/>',
   fcDel: '<path d="M6 7h12l-1 13H7zM9 7V4h6v3M4 7h16" fill="none" stroke="#d02020" stroke-width="1.6"/>',
   i3d: '<path d="M5 7l7-3 7 3v10l-7 3-7-3z" fill="#e8f6ff" stroke="#3a8fd0"/><path d="M5 7l7 3 7-3M12 10v10" fill="none" stroke="#3a8fd0"/><text x="12" y="16" font-size="5.5" text-anchor="middle" fill="#a03c00" font-weight="700">3D</text>',
+  f3d: '<path d="M5 7l7-3 7 3v10l-7 3-7-3z" fill="#e8f6ff" stroke="#3a8fd0"/><path d="M5 7l7 3 7-3M12 10v10" fill="none" stroke="#3a8fd0"/><text x="12" y="16" font-size="5.5" text-anchor="middle" fill="#a03c00" font-weight="700">3D</text>',
   frost: '<rect x="3" y="3" width="18" height="18" fill="#eef1f4" stroke="#3a8fd0"/><g fill="#8a97a3"><circle cx="7" cy="7" r=".9"/><circle cx="12" cy="9" r=".9"/><circle cx="17" cy="7" r=".9"/><circle cx="9" cy="13" r=".9"/><circle cx="15" cy="14" r=".9"/><circle cx="7" cy="18" r=".9"/><circle cx="12" cy="17" r=".9"/><circle cx="17" cy="18" r=".9"/></g>',
   frostAll: '<rect x="2" y="3" width="9" height="18" fill="#eef1f4" stroke="#3a8fd0"/><rect x="13" y="3" width="9" height="18" fill="#eef1f4" stroke="#3a8fd0"/><g fill="#8a97a3"><circle cx="5" cy="7" r=".9"/><circle cx="8" cy="12" r=".9"/><circle cx="5" cy="17" r=".9"/><circle cx="16" cy="7" r=".9"/><circle cx="19" cy="12" r=".9"/><circle cx="16" cy="17" r=".9"/></g>',
   fanM: '<rect x="3" y="3" width="18" height="18" fill="#e8f6ff" stroke="#3a8fd0"/><circle cx="12" cy="10" r="5.5" fill="#fff" stroke="#30363c" stroke-width="1.2"/><path d="M12 10l3-3M12 10l3 3M12 10l-3 3M12 10l-3-3" stroke="#30363c" stroke-width="1.1"/>',
@@ -2159,7 +2160,7 @@ function slIco(code, size) {
 function designRibbon(sliding, cw) {
   const d = sliding ? 'disabled title="غير متاح بنظام السحاب"' : '';
   let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('fac', 'واجهة مكسّرة') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('pdoor', 'باب قواطع') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]);
-  { const ci = P && P.items[cur]; if (ci && !ci.cornerG && !ci.sky) h += GRP('العرض', RB('i3d', view.i3d ? 'رسم 2D' : 'منظور 3D') + RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); else h += GRP('العرض', RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); if (ci && ci.cornerG) h += GRP('زاوية L', RB('c3d', view.c3d === 0 ? 'منظور 3D' : 'رسم الوجه') + RB('cFace', 'الوجه الثاني') + RB('cEdit', 'المقاسات')); if (ci && ci.facG) h += GRP('واجهة مكسّرة', RB('facEdit', 'الأضلاع والمقاسات') + RB('facPlan', view.fplan === 0 ? 'إظهار المخطط' : 'إخفاء المخطط')); }
+  { const ci = P && P.items[cur]; if (ci && !ci.cornerG && !ci.sky) h += GRP('العرض', RB('i3d', view.i3d ? 'رسم 2D' : 'منظور 3D') + RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); else h += GRP('العرض', RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); if (ci && ci.cornerG) h += GRP('زاوية L', RB('c3d', view.c3d === 0 ? 'منظور 3D' : 'رسم الوجه') + RB('cFace', 'الوجه الثاني') + RB('cEdit', 'المقاسات')); if (ci && ci.facG) h += GRP('واجهة مكسّرة', RB('f3d', view.f3d ? 'رسم الضلع' : 'منظور 3D') + RB('facEdit', 'الأضلاع والمقاسات') + RB('facPlan', view.fplan === 0 ? 'إظهار المخطط' : 'إخفاء المخطط')); }
   h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>` + RB('hAll', 'عرضي على الكل'));
   h += GRP('لوحة', `<div class="g2">${RS('g22') + RS('v3') + RS('g33') + RS('h3')}</div>`);
   h += GRP('ديكور', RB('deco', 'ديكور داخل الجام') + RB('fanM', 'فتحة شفاط'));
@@ -3406,7 +3407,7 @@ function renderDesign() {
         const hioSel = sn0 && /SL ?38T|lift/i.test((s || {}).name || '') ? `<label>جهة المسكة</label><select id="iHIO">${[['', 'داخل وخارج'], ['out', 'خارج'], ['in', 'داخل']].map(([k, t]) => `<option value="${k}" ${(sn0.hio || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>` : '';
         return lhsSel + hioSel + `<label>الضلف</label><select id="iN">${[2, 3].concat(sn === 4 ? [4] : []).map(n => `<option ${sn === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`; })() : ''}</span></div>
   <div class="list">${P.items.map((x, i) => `<div class="it ${i === cur ? 'on' : ''} ${multiSel.has(x.id) ? 'msel' : ''} ${x.hold ? 'held' : ''}" data-i="${i}"><div class="tx"><span>${esc(x.num || i + 1)}${(() => { try { return checkRules(x, calc(x)).length ? ' <b style="color:#d81b1b" title="فيها تحذير من أساسيات الرسم">⚠</b>' : ''; } catch (e) { return ''; } })()}${!x.hold && ioNeed(x) && !(x.ioSet && x.open) ? ' <b class="iomiss" style="display:inline-block;min-width:14px;height:14px;line-height:14px;border-radius:50%;background:#f0a020;color:#fff;font-size:10px;text-align:center" title="ما انحدد التركيب واتجاه الفتح">!</b>' : ''}</span><span>${x.W} * ${x.H}</span><span>${x.qty}&nbsp;&nbsp;العدد</span>${x.hold ? '<span class="hb">هولد</span>' : ''}${x.wait ? '<span class="hb" style="background:#ff9800" title="' + esc(x.wait.why || '') + '">⏸ متوقفة</span>' : ''}</div><div class="th">${mini(x)}</div><button class="go" data-go="${i}" title="بيانات المادة">»</button></div>`).join('')}</div>
-  <div class="fig ${tool !== 'sel' ? 'armed' : ''} ${tool === 'del' ? 'delm' : ''}" id="fig">${it.facG && view.fplan !== 0 ? facPlanBox(it) : ''}${it.cornerG && view.c3d !== 0 && corner3d(it) ? corner3d(it) : !it.cornerG && view.i3d && !it.sky && !it.pivot && !it.plise ? item3d(it) : `<div class="zw" style="transform:scale(${zoom})">${draw(it, dOpts(badMap))}</div>`}
+  <div class="fig ${tool !== 'sel' ? 'armed' : ''} ${tool === 'del' ? 'delm' : ''}" id="fig">${it.facG && view.fplan !== 0 && !view.f3d ? facPlanBox(it) : ''}${it.facG && view.f3d && fac3d(it) ? fac3d(it) : it.cornerG && view.c3d !== 0 && corner3d(it) ? corner3d(it) : !it.cornerG && view.i3d && !it.sky && !it.pivot && !it.plise ? item3d(it) : `<div class="zw" style="transform:scale(${zoom})">${draw(it, dOpts(badMap))}</div>`}
     ${ioNeed(it) ? `<div title="منظر من فوق: مكان الإطار على الجدار واتجاه الفتح" style="position:absolute;left:8px;top:8px;background:#fff;border:1px solid ${it.ioSet && it.open ? '#90caf9' : '#e53935'};border-radius:6px;padding:2px 6px;z-index:3;text-align:center;font-size:11.5px">${ioPlan(it, 150)}<div style="font-weight:700;color:${it.ioSet && it.open ? '#0d47a1' : '#c62828'}">${esc(ioTxt(it))}</div>${P.ioApp && P.ioApp.sig[it.id] !== undefined && P.ioApp.sig[it.id] !== ioSig(it) ? '<div style="color:#c62828;font-weight:700">⚠ تغيّر بعد توقيع العميل</div>' : ''}</div>` : ''}
     ${it.curve ? `<div style="position:absolute;right:8px;top:8px;background:#e8f4fd;border:1px solid #90caf9;color:#0d47a1;border-radius:6px;padding:4px 8px;font-size:12.5px;z-index:3;display:flex;gap:6px;align-items:center"><svg width="46" height="18" viewBox="0 0 46 18"><path d="M3 15Q23 -3 43 15" fill="none" stroke="#1565c0" stroke-width="3"/></svg>كيرف — الوتر ${it.curve.chord} · العمق ${it.curve.depth} · R ${it.curve.R} · المفرود ${it.W}</div>` : ''}
     ${it.note ? `<div class="itnote" data-tool="note" title="اضغط عشان تعدلها" style="position:absolute;left:8px;bottom:8px;max-width:45%;background:#fff8c4;border:1px solid #e0b84a;color:#5a3d00;border-radius:6px;padding:4px 8px;font-size:12.5px;cursor:pointer;z-index:3;white-space:pre-wrap">📝 ${esc(it.note)}</div>` : ''}
@@ -3461,6 +3462,25 @@ function facPlanBox(it) { return `<div class="facBox noprint" style="position:ab
   <div style="font-size:11.5px;color:#555;display:flex;justify-content:space-between"><b>المخطط من فوق — ${esc((it.name || '').split(' — ')[0] || 'واجهة مكسّرة')}</b><span>اضغط على أي ضلع</span></div>
   <div style="height:175px">${facPlanSvg(it.facG, { sel: it.id, click: 1 })}</div></div>`; }
 document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.facBox [data-facgo]'); if (!t) return; const i = P.items.findIndex(x => x.id === t.dataset.facgo); if (i >= 0) { cur = i; selC = null; selM = null; render(); } });
+// the stepped facade in 3D: every side stands on its line of the plan (real sizes), turned with the mouse like the L corner
+function fac3d(it) {
+  const I = facItems(it.facG); if (I.length < 2) return null;
+  const L2 = facPts(I.map(x => ({ w: x.W })), I[0].facStart).map((l, k) => Object.assign(l, { w: +I[k].W })); // real lengths (not the sketch)
+  let x = 0, y = 0; L2.forEach(l => { l.x1 = x; l.y1 = y; x += l.dx * l.w; y += l.dy * l.w; });
+  const xs = L2.flatMap(l => [l.x1, l.x1 + l.dx * l.w]), ys = L2.flatMap(l => [l.y1, l.y1 + l.dy * l.w]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1), Hm = Math.max(...I.map(z => +z.H || 0), 1);
+  const k = Math.min(560 / span, 340 / Hm), H = Math.round(Hm * k), pw = Math.max(4, Math.round(50 * k)), sh = shadeOf(I[0]) || ['#8f99a3', '#b9c2ca'];
+  const faces = L2.map((l, n) => { const z = I[n], w = Math.round(l.w * k), h = Math.round((+z.H || 0) * k), on = z === it, ang = Math.atan2(-l.dy, l.dx) * 180 / Math.PI;
+    return `<div data-cface="${P.items.indexOf(z)}" style="position:absolute;left:0;top:${-h / 2}px;width:${w}px;height:${h}px;transform-origin:left center;transform:translate3d(${Math.round((l.x1 - cx) * k)}px,0,${Math.round((l.y1 - cy) * k)}px) rotateY(${ang}deg);outline:${on ? '3px solid var(--sym,#ff6a00)' : '1px solid rgba(0,0,0,.25)'};outline-offset:-3px;transform-style:preserve-3d">${face2(z)}
+      <div style="position:absolute;top:-22px;left:50%;transform:translateX(-50%);font:700 12px Tahoma,Arial;color:${on ? '#ff6a00' : '#1d5f93'};white-space:nowrap;pointer-events:none">${esc(z.num || '')}</div></div>`; }).join('');
+  const posts = L2.slice(1).map(l => `<div style="position:absolute;left:${-pw / 2}px;top:${-H / 2 - 2}px;width:${pw}px;height:${H + 4}px;background:${sh[0]};transform:translate3d(${Math.round((l.x1 - cx) * k)}px,0,${Math.round((l.y1 - cy) * k)}px) rotateY(${Math.atan2(-l.dy, l.dx) * 180 / Math.PI - 45}deg);pointer-events:none"></div>`).join(''); // the post where the facade turns
+  const floor = `<div style="position:absolute;left:${-span * k / 2 - 40}px;top:${H / 2 + 2}px;width:${span * k + 80}px;height:${span * k + 80}px;transform-origin:center top;transform:rotateX(90deg) translateY(${-(span * k + 80) / 2}px);background:radial-gradient(#0000001a,#0000 70%);pointer-events:none"></div>`;
+  return `<div class="c3d" data-fac="1" style="position:relative;min-height:100%;height:100%;display:flex;justify-content:center;align-items:center;perspective:${Math.round(Math.max(H, span * k) * 3.2)}px;cursor:grab;touch-action:none;user-select:none">
+    <div class="c3g" dir="ltr" style="position:relative;width:0;height:0;transform-style:preserve-3d">${floor}${faces}${posts}</div>
+    <div class="c3lbl" style="position:absolute;bottom:44px;left:50%;transform:translateX(-50%);padding:5px 14px;border-radius:14px;font-weight:700;font-size:13px;color:#fff;background:#1d5f93;pointer-events:none;z-index:2;white-space:nowrap"></div>
+    <div style="position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:3">${[['l', '⟲'], ['in', 'من داخل'], ['out', 'من برا'], ['r', '⟳']].map(([k2, t]) => `<button type="button" data-c3v="${k2}" style="padding:4px 10px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--card,#fff);cursor:pointer;font:inherit;font-size:12px">${t}</button>`).join('')}</div>
+    <div class="hintbar">اسحب بالماوس عشان تلف الواجهة وتشوفها من كل الجهات · اضغط على أي ضلع عشان تقسمه وتعدله</div></div>`;
+}
 function facDialog(it) {
   const g0 = it && it.facG, I = g0 ? facItems(g0) : [], last = P.items[cur] || {};
   const sysOpt = sysList().filter(x => x.type !== 'Pipes' && x.type !== 'Folding' && x.type !== 'Frameless'), cs = (I[0] || last).sys;
@@ -3484,7 +3504,7 @@ function facDialog(it) {
         if (x.sys !== sys) { x.sys = sys; x.tree = { t: 'fix' }; }
         Object.assign(x, { W: Math.round(+r.w), H, facG: g, facI: i, facStart: st, num: base + String.fromCharCode(65 + i), name: nm + ' — الضلع ' + (i + 1) }); if (i) x.facTurn = r.turn === 'L' ? 'L' : 'R'; else delete x.facTurn;
         if (first < 0) first = P.items.indexOf(x); });
-      cur = it ? Math.max(0, P.items.indexOf(it)) : first; if (cur < 0) cur = first; selC = null; selM = null; tool = 'sel'; view.fplan = 1; store.set('amkan.view', view); save(); render(); }, { wide: true });
+      cur = it ? Math.max(0, P.items.indexOf(it)) : first; if (cur < 0) cur = first; selC = null; selM = null; tool = 'sel'; view.fplan = 1; if (!it) { view.f3d = 1; view.c3dYaw = null; view.c3dPitch = null; } store.set('amkan.view', view); save(); render(); }, { wide: true });
   const rd = () => { document.querySelectorAll('#fcRows tr').forEach((tr, i) => { const w = tr.querySelector('[data-w]'), t = tr.querySelector('[data-t]'); rows[i].w = +w.value || 0; if (t) rows[i].turn = t.value; }); };
   const prev = () => { const H = +$('#fcH').value || 0; $('#fcPrev').innerHTML = facPlanSvgOf(rows.map((r, i) => ({ w: r.w, h: H, turn: r.turn, num: String(i + 1) })), $('#fcSt').value); };
   const draw2 = () => { $('#fcRows').innerHTML = rows.map((r, i) => `<tr><td style="text-align:center"><b>${i + 1}</b></td><td>${i ? `<select data-t>${[['R', '↱ يمين'], ['L', '↰ يسار']].map(([k, t]) => `<option value="${k}" ${r.turn === k ? 'selected' : ''}>${t}</option>`).join('')}</select>` : '<span class="hint">البداية</span>'}</td>
@@ -4253,7 +4273,7 @@ function newItemFlow() { const last = P.items[cur] || P.items[P.items.length - 1
 function bindDesign(it) {
   const upd = () => { save(); render(); };
   { const st = document.querySelector('.c3d'), gr = st && st.querySelector('.c3g'); if (st && gr) { // corner 3D: drag to turn, click a face to edit it
-    const ci = P.items[cur], single = !!st.dataset.single, inn = !single && !!((ci && ci.cornerSide === 'B' ? cornerMate(ci) : ci) || {}).cornerIn, y0 = single ? -25 : inn ? 45 : -45; let yaw = view.c3dYaw != null ? +view.c3dYaw : y0, pitch = view.c3dPitch != null ? +view.c3dPitch : -12, d0 = null;
+    const ci = P.items[cur], single = !!st.dataset.single || !!st.dataset.fac, inn = !single && !!((ci && ci.cornerSide === 'B' ? cornerMate(ci) : ci) || {}).cornerIn, y0 = st.dataset.fac ? -35 : single ? -25 : inn ? 45 : -45; let yaw = view.c3dYaw != null ? +view.c3dYaw : y0, pitch = view.c3dPitch != null ? +view.c3dPitch : st.dataset.fac ? -32 : -12, d0 = null;
     const lb = st.querySelector('.c3lbl'), apply = () => { gr.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`; if (lb) { const out = Math.cos((yaw - y0) * Math.PI / 180) < 0; /* the drawing face is the inside: turned round = outside */ lb.textContent = out ? 'المنظور من الخارج · OUTSIDE VIEW' : 'المنظور من الداخل · INSIDE VIEW'; lb.style.background = out ? '#1d5f93' : '#8a4b08'; } }; keep = () => { view.c3dYaw = Math.round(yaw); view.c3dPitch = Math.round(pitch); store.set('amkan.view', view); };
     apply();
     st.querySelectorAll('[data-c3v]').forEach(bt => bt.onclick = ev => { ev.stopPropagation(); const v = bt.dataset.c3v; if (v === 'in') { yaw = y0; pitch = -12; } else if (v === 'out') { yaw = y0 + 180; pitch = -12; } else yaw += v === 'l' ? -30 : 30; gr.style.transition = 'transform .45s'; apply(); setTimeout(() => { gr.style.transition = ''; }, 480); keep(); });
@@ -4262,7 +4282,7 @@ function bindDesign(it) {
     st.onpointerup = ev => { if (!d0) return; const moved = d0.moved; d0 = null; st.style.cursor = 'grab'; try { st.releasePointerCapture(ev.pointerId); } catch (e) {}
       if (moved) return keep();
       const el = document.elementFromPoint(ev.clientX, ev.clientY); const f = el && el.closest && el.closest('[data-cface]');
-      if (f) { cur = +f.dataset.cface; selC = null; selM = null; if (single) view.i3d = 0; else view.c3d = 0; store.set('amkan.view', view); render(); } };
+      if (f) { cur = +f.dataset.cface; selC = null; selM = null; if (st.dataset.fac) view.f3d = 0; else if (single) view.i3d = 0; else view.c3d = 0; store.set('amkan.view', view); render(); } };
     st.onclick = ev => ev.stopPropagation(); } }
   document.querySelectorAll('.it').forEach(e => e.onclick = ev => {
     if (ev.target.closest('.go')) return;
@@ -4303,6 +4323,7 @@ function bindDesign(it) {
     if (k === 'corner') return cornerDialog(null);
     if (k === 'fac') return facDialog(null);
     if (k === 'facEdit') return facDialog(it);
+    if (k === 'f3d') { view.f3d = view.f3d ? 0 : 1; view.c3dYaw = null; view.c3dPitch = null; store.set('amkan.view', view); return render(); }
     if (k === 'facPlan') { view.fplan = view.fplan === 0 ? 1 : 0; store.set('amkan.view', view); return render(); }
     if (k === 'cEdit') return cornerDialog(it);
     if (k === 'pdoors') { view.pdoors = 1; view.facade = 0; view.plan = 0; store.set('amkan.view', view); return render(); }
