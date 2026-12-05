@@ -3465,7 +3465,7 @@ document.addEventListener('click', e => { const t = e.target.closest && e.target
 // the stepped facade in 3D: every side stands on its line of the plan (real sizes), turned with the mouse like the L corner
 function fac3d(it) {
   const I = facItems(it.facG); if (I.length < 2) return null;
-  const L2 = facPts(I.map(x => ({ w: x.W })), I[0].facStart).map((l, k) => Object.assign(l, { w: +I[k].W })); // real lengths (not the sketch)
+  const L2 = facPts(I.map(x => ({ w: x.W, turn: x.facTurn })), I[0].facStart).map((l, k) => Object.assign(l, { w: +I[k].W })); // real lengths (not the sketch)
   let x = 0, y = 0; L2.forEach(l => { l.x1 = x; l.y1 = y; x += l.dx * l.w; y += l.dy * l.w; });
   const xs = L2.flatMap(l => [l.x1, l.x1 + l.dx * l.w]), ys = L2.flatMap(l => [l.y1, l.y1 + l.dy * l.w]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1), Hm = Math.max(...I.map(z => +z.H || 0), 1);
@@ -4273,7 +4273,7 @@ function newItemFlow() { const last = P.items[cur] || P.items[P.items.length - 1
 function bindDesign(it) {
   const upd = () => { save(); render(); };
   { const st = document.querySelector('.c3d'), gr = st && st.querySelector('.c3g'); if (st && gr) { // corner 3D: drag to turn, click a face to edit it
-    const ci = P.items[cur], single = !!st.dataset.single || !!st.dataset.fac, inn = !single && !!((ci && ci.cornerSide === 'B' ? cornerMate(ci) : ci) || {}).cornerIn, y0 = st.dataset.fac ? -35 : single ? -25 : inn ? 45 : -45; let yaw = view.c3dYaw != null ? +view.c3dYaw : y0, pitch = view.c3dPitch != null ? +view.c3dPitch : st.dataset.fac ? -32 : -12, d0 = null;
+    const ci = P.items[cur], single = !!st.dataset.single || !!st.dataset.fac, inn = !single && !!((ci && ci.cornerSide === 'B' ? cornerMate(ci) : ci) || {}).cornerIn, y0 = st.dataset.fac ? 30 : single ? -25 : inn ? 45 : -45; let yaw = view.c3dYaw != null ? +view.c3dYaw : y0, pitch = view.c3dPitch != null ? +view.c3dPitch : st.dataset.fac ? -32 : -12, d0 = null;
     const lb = st.querySelector('.c3lbl'), apply = () => { gr.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`; if (lb) { const out = Math.cos((yaw - y0) * Math.PI / 180) < 0; /* the drawing face is the inside: turned round = outside */ lb.textContent = out ? 'المنظور من الخارج · OUTSIDE VIEW' : 'المنظور من الداخل · INSIDE VIEW'; lb.style.background = out ? '#1d5f93' : '#8a4b08'; } }; keep = () => { view.c3dYaw = Math.round(yaw); view.c3dPitch = Math.round(pitch); store.set('amkan.view', view); };
     apply();
     st.querySelectorAll('[data-c3v]').forEach(bt => bt.onclick = ev => { ev.stopPropagation(); const v = bt.dataset.c3v; if (v === 'in') { yaw = y0; pitch = -12; } else if (v === 'out') { yaw = y0 + 180; pitch = -12; } else yaw += v === 'l' ? -30 : 30; gr.style.transition = 'transform .45s'; apply(); setTimeout(() => { gr.style.transition = ''; }, 480); keep(); });
