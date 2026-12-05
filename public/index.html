@@ -1036,12 +1036,12 @@ const contractLocked = p => !!(p && p.contract && ACTIVE_ST.includes(p.status) &
 // the priced quote the sales system keeps (one line per item, and the totals). Worked out again only when the drawing,
 // the price terms or the name change — the sales system makes its quotation from it, and its contract when the project becomes «عقد»
 function qsKeep() {
-  let k; try { k = JSON.stringify([P.items, moneyOf(P), P.name || '', P.number || '', (P.qDoc || {}).date || '', (P.qDoc || {}).valid || 7]); } catch (e) { return; }
+  let k; try { k = JSON.stringify(['cats', P.items, moneyOf(P), P.name || '', P.number || '', (P.qDoc || {}).date || '', (P.qDoc || {}).valid || 7]); } catch (e) { return; }
   let h = 5381; for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0; k = k.length + '.' + (h >>> 0).toString(36);
   if (P.qs && P.qs.k === k) return;
   const q = quoteCalc();
-  const lines = q.rows.map(x => { const it = x.it, sk = it.sky, sz = sk ? `${sk.L}×${sk.W}` : `${it.W}×${it.H}`, n = +it.qty || 1;
-    return `${it.num || ''} ${it.name || ''} — ${sz}${n > 1 ? ' ×' + n : ''} — ${kdw(x.u)} د.ك${n > 1 ? ' (المجموع ' + kdw(x.line) + ')' : ''}`.replace(/\s+/g, ' ').trim(); });
+  // the sales system shows the quantities by kind only (like «كميات حسب النوع» on the quotation) — the drawings and prices stay in the design program
+  const lines = catRows(false).map(r => `${r.name}: ${r.n} ${r.unit}`);
   P.qs = { k, t: Date.now(), sub: q.sub, net: q.net, lines, date: (P.qDoc || {}).date || '', valid: +(P.qDoc || {}).valid || 7 }; // the printed quotation's date and validity: the sales system's expiry follows them
 }
 // the drawing changed after the contract (by someone allowed to): put it back as signed, or approve it — the contract takes the new drawing and price,
