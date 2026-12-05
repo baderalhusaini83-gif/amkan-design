@@ -83,7 +83,7 @@ const lettersOut = p => (Array.isArray(p.letters) ? p.letters : []).slice(-60).m
   rows: (L.rows || []).filter(r => r && r.on).map(r => ({ num: r.num, name: r.name, size: r.size, qty: r.qty, what: r.what, when: r.when })) }));
 function djLink(req, me, p) {
   const dOut = designerOut(p), dT = dOut ? (p.designer || p.noDesigner).t : null;
-  const v = p.djV || 0, body = { designer: dOut, letters: lettersOut(p), project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', glass: glassNames(p),
+  const v = p.djV || 0, body = { designer: dOut, letters: lettersOut(p), project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, sales_project_id: p.dj.sales_project_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', glass: glassNames(p),
     // the glass difference charged at the glass approval: an addendum on the contract there (only for who sees prices)
     // drawing changes approved after the contract («اعتمد التعديل كملحق»): each one is an addendum there
     changes: can(me, 'prices') && p.contract && Array.isArray(p.contract.revs) ? p.contract.revs.filter(r => r && r.key && r.amt != null).map(r => ({ key: String(r.key), amt: +r.amt || 0, why: String(r.why || '').slice(0, 300), by: String(r.by || '').slice(0, 80), from: r.from, to: r.to })) : null,
@@ -262,7 +262,7 @@ async function apiRoute(req, res, route) {
   if (route === 'logout') { const t = (req.headers.authorization || '').slice(7); delete sessions[t]; writeJSON(SESS_F, sessions); return send(res, 200, { ok: 1 }); }
   if (route === 'dj/link' && req.method === 'POST') { // tell the sales system that a design project belongs to its customer/contract (shows a link back on the customer record)
     const b = await body(req), p = readJSON(path.join(PROJ, String(b.project || '').replace(/[^\w-]/g, '') + '.json'), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
-    const r = await djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || p.title || '', customer_id: b.customer_id || null, contract_id: b.contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') ? (b.total || null) : null } });
+    const r = await djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || p.title || '', customer_id: b.customer_id || null, contract_id: b.contract_id || null, sales_project_id: b.sales_project_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') ? (b.total || null) : null } });
     return send(res, r ? r.status : 404, r ? r.json || {} : { error: 'sso off' }); }
   if (route === 'me') { const ss = sessions[(req.headers.authorization || '').slice(7)]; return send(res, 200, { user: pub(me), sso: ss && ss.sso ? 1 : 0 }); }
   if (route === 'me/password' && req.method === 'POST') { // a user changes their own PIN: old one + new one
