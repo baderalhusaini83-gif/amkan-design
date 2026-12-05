@@ -4963,12 +4963,13 @@ function quoteCalc() {
 const totals = () => quoteCalc();
 // the money lines under a quotation / contract
 const moneyLines = q => [...(q.fee ? [['المجموع', q.itemsSub], [`رسوم إضافية للزجاج (${q.fees.map(r => r[0]).join(' + ')}) — ${q.m2.toFixed(2)} م² × ${kd(q.feeRate)}`, q.fee]] : []), [q.fee ? 'المجموع بعد الرسوم' : 'المجموع', q.sub], q.winDisc ? [`خصم الشبابيك ${+P.winDisc}% (من ${kdw(q.winSub)} د.ك)`, -q.winDisc] : null, q.oldDisc ? [`خصم ${+P.discount}%`, -q.oldDisc] : null, q.amtDisc ? ['خصم', -q.amtDisc] : null, q.tax ? [`ضريبة ${+P.tax}%`, q.tax] : null].filter(Boolean);
-const moneyTools = (id) => { const k = ptOf(P.oh); return (!isAdmin() ? `<label style="margin:0">جدول التسعير</label><b title="جدول التسعير يغيره المدير بس" style="padding:3px 8px;border:1px solid var(--line,#ccd);border-radius:6px;background:#f4f5f8">🔒 ${esc((P.oh || {}).name || PT_DEF_NAME)}</b>` : `<label style="margin:0">جدول التسعير</label><select id="${id}Oh">${L.overheads.map((o, i) => `<option value="${i}" ${i === k ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}${k < 0 ? `<option value="c" selected>${esc(P.oh.name || 'جدول سابق')}</option>` : ''}</select>`) + `
+const canPickPT = () => isAdmin() || can('discount'); // sales choose between the manager's price tables; only the manager edits a table's percentages
+const moneyTools = (id) => { const k = ptOf(P.oh); return `<label style="margin:0">جدول التسعير</label><select id="${id}Oh">${L.overheads.map((o, i) => `<option value="${i}" ${i === k ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}${k < 0 ? `<option value="c" selected>${esc(P.oh.name || 'جدول سابق')}</option>` : ''}</select>
     <label style="margin:0">ضريبة %</label><input id="${id}Tax" type="number" min="0" max="100" step="any" value="${+P.tax || 0}" style="width:58px">`; }; // the «⋯» options button (windows discount %) was removed — not used
 function bindMoneyTools(id) {
   const on = (q, f) => { const e = $(q); if (e) e.onchange = () => { f(e); save(); render(); }; };
-  { const e = $('#' + id + 'Oh'); if (e && !isAdmin()) { e.disabled = true; e.title = 'جدول التسعير يغيره المدير بس'; } }
-  on('#' + id + 'Oh', e => { if (!isAdmin()) return; if (e.value !== 'c') { const o = L.overheads[+e.value]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; } });
+  { const e = $('#' + id + 'Oh'); if (e && !canPickPT()) { e.disabled = true; e.title = 'ما عندك صلاحية تغيير جدول التسعير'; } }
+  on('#' + id + 'Oh', e => { if (!canPickPT()) return; if (e.value !== 'c') { const o = L.overheads[+e.value]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; } });
   if ($('#' + id + 'GFee')) $('#' + id + 'GFee').onclick = gFeeDialog;
   on('#' + id + 'Tax', e => { const v = Math.max(0, Math.min(100, +e.value || 0)); if (v) P.tax = v; else delete P.tax; });
   // the window discount sits behind ⋯ so it is not on the screen the customer is looking at
@@ -6542,9 +6543,10 @@ function renderRequest() {
 }
 function rebindRequest() {
   if (!can('discount')) document.querySelectorAll('#rD').forEach(e => e.disabled = true);
-  if (!isAdmin()) document.querySelectorAll('#rOh,[data-oh]').forEach(e => { e.disabled = true; e.title = 'جدول التسعير يغيره المدير بس'; });
+  if (!canPickPT()) document.querySelectorAll('#rOh').forEach(e => { e.disabled = true; e.title = 'ما عندك صلاحية تغيير جدول التسعير'; });
+  if (!isAdmin()) document.querySelectorAll('[data-oh]').forEach(e => { e.disabled = true; e.title = 'نِسَب الجدول يعدلها المدير بس'; });
   document.querySelectorAll('[data-rk]').forEach(e => e.onchange = () => { P.saved = P.saved || {}; const v = parseFloat(e.value); if (isNaN(v)) delete P.saved[e.dataset.rk]; else P.saved[e.dataset.rk] = v; save(); render(); });
-  $('#rOh').onchange = e => { if (!isAdmin()) return; if (e.target.value !== 'c') { const o = L.overheads[+e.target.value]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; P.ohOk = Date.now(); save(); render(); } };
+  $('#rOh').onchange = e => { if (!canPickPT()) return; if (e.target.value !== 'c') { const o = L.overheads[+e.target.value]; P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; P.ohOk = Date.now(); save(); render(); } };
   document.querySelectorAll('[data-oh]').forEach(e => e.onchange = () => { if (!isAdmin()) return; P.oh = Object.assign({}, P.oh, { [e.dataset.oh]: +e.value || 0, name: 'مخصص' }); save(); render(); });
   if ($('#rMt')) { if (!isAdmin()) $('#rMt').disabled = true; $('#rMt').onchange = e => { if (!isAdmin()) return; const v = +e.target.value; if (v >= 0) { overrides.iwMeter = v; store.set('amkan.over', overrides); render(); } }; }
   $('#rD').onchange = e => { P.discount = Math.max(0, Math.min(100, +e.target.value || 0)); save(); render(); };
@@ -6553,10 +6555,12 @@ function rebindRequest() {
 function ohGate() {
   if (priceMode() !== 'iwin' || !P || P.ohOk || P.contract || !canEditP(P) || !['quote', 'contract', 'compare', 'draft'].includes(printView) || !can('prices')) return false;
   // the company prices every quotation on «جدول لعرض سعر»: set it by itself instead of asking (the manager can still change a project's table)
+  // a table already chosen for this project (by sales or the manager) stays — only a new project gets the default
+  if (P.oh && P.oh.name && L.overheads.some(o => o.name === P.oh.name)) { P.ohOk = Date.now(); save(); return false; }
   { const q = L.overheads.find(o => /لعرض\s*سعر/.test(o.name || '')) || L.overheads.find(o => /عرض\s*سعر/.test(o.name || ''));
     if (q) { P.oh = { name: q.name, profile: q.profile, glass: q.glass, acc: q.acc }; P.ohOk = Date.now(); save(); return false; } }
-  // only the manager picks a table; anyone else keeps the project's table (or the first one) without being asked
-  if (!isAdmin()) { if (!P.oh || !P.oh.name) { const o = L.overheads[0]; if (o) P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; } P.ohOk = Date.now(); save(); return false; }
+  // whoever cannot choose a table keeps the project's table (or the first one) without being asked
+  if (!canPickPT()) { if (!P.oh || !P.oh.name) { const o = L.overheads[0]; if (o) P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; } P.ohOk = Date.now(); save(); return false; }
   const cur = Math.max(0, L.overheads.findIndex(o => o.name === (P.oh || {}).name)), want = printView;
   winDlg('اختار جدول السعر', `<p class="hint" style="margin:0 0 8px">قبل لا يطلع السعر أو ينطبع عرض السعر، حدد جدول السعر لهالمشروع (مثل «طلب تسعير» في iWinDoor). السعر = كل مادة بسعرها × نسبة الجدول.</p>
     <table class="stack"><thead><tr><th></th><th>الجدول</th><th>البروفيل</th><th>الزجاج</th><th>الإكسسوار</th></tr></thead><tbody>${L.overheads.map((o, i) => `<tr><td><input type="radio" name="ohG" value="${i}" ${i === cur ? 'checked' : ''}></td><td>${esc(o.name)}</td><td>${o.profile}%</td><td>${o.glass}%</td><td>${o.acc}%</td></tr>`).join('')}</tbody></table>`,
