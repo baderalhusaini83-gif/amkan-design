@@ -7501,15 +7501,17 @@ async function archiveDialog() {
     <div style="display:flex;gap:6px"><input id="arQ" placeholder="اسم العميل، رقم المشروع، التلفون، المنطقة…" style="flex:1"><button type="button" id="arGo">بحث</button></div>
     <div id="arR" style="margin-top:8px;max-height:55vh;overflow:auto"><p class="hint">يحمّل…</p></div>
     ${ME && ME.role === 'admin' ? `<div style="margin-top:10px;padding:8px;border:1px dashed var(--line);border-radius:8px"><b>للمدير:</b> <button type="button" id="arImp">⬆ استيراد نسخة iWinDoor (.iwb)</button> <small class="hint">الملف يتحوّل بالمتصفح ويرفع على دفعات — ما يدخل قائمة المشاريع</small><div id="arProg" class="hint" style="margin-top:6px"></div></div>` : ''}`, null, { wide: true });
-  const go = async () => { const q = $('#arQ').value.trim(); $('#arR').innerHTML = '<p class="hint">يدوّر…</p>';
-    try { const r = await api('GET', 'archive?q=' + encodeURIComponent(q));
-      $('#arR').innerHTML = `<p class="hint" style="margin:0 0 6px">${r.total ? `${r.found} من ${r.total} مشروع${r.found > r.rows.length ? ` — أول ${r.rows.length}، دقّق البحث` : ''}` : 'الأرشيف فاضي'}</p>`
+  let off = 0; const go = async (o = 0) => { off = Math.max(0, o); const q = $('#arQ').value.trim(); $('#arR').innerHTML = '<p class="hint">يدوّر…</p>';
+    try { const r = await api('GET', 'archive?q=' + encodeURIComponent(q) + '&off=' + off);
+      const pg = r.found > 80 ? `<span style="display:inline-flex;gap:6px;align-items:center;margin-inline-start:10px"><button type="button" id="arPrev" ${off ? '' : 'disabled'}>‹ السابق</button><b>${off + 1}–${Math.min(off + 80, r.found)}</b> من ${r.found}<button type="button" id="arNext" ${off + 80 < r.found ? '' : 'disabled'}>التالي ›</button></span>` : '';
+      $('#arR').innerHTML = `<p class="hint" style="margin:0 0 6px">${r.total ? `${r.found === r.total ? `كل المشاريع: ${r.total}` : `لقيت ${r.found} من ${r.total} مشروع`} — الأحدث أول${pg}` : 'الأرشيف فاضي'}</p>`
         + (r.rows.length ? `<table class="plist nostack" style="width:100%"><thead><tr><th>الرقم</th><th>المشروع</th><th>التلفون</th><th>الموظف</th><th>المواد</th><th>التاريخ</th><th></th></tr></thead><tbody>${r.rows.map(e => `<tr><td dir="ltr">${esc(e.no)}</td><td>${esc(e.name)}</td><td dir="ltr">${esc(e.phone || '')}</td><td>${esc(e.owner || '')}</td><td>${e.n}</td><td dir="ltr">${esc(String(e.t || '').slice(0, 10))}</td><td><button type="button" data-aro="${esc(e.id)}">افتحه</button></td></tr>`).join('')}</tbody></table>` : '');
+      if ($('#arPrev')) $('#arPrev').onclick = () => go(off - 80); if ($('#arNext')) $('#arNext').onclick = () => go(off + 80);
       document.querySelectorAll('[data-aro]').forEach(b => b.onclick = async () => { if (!confirm('ينتقل المشروع من الأرشيف لقائمة المشاريع ويفتح. تكمل؟')) return; b.disabled = true;
         try { const r2 = await api('POST', 'archive/' + encodeURIComponent(b.dataset.aro) + '/open', {}); $('#dlg').close(); await openProject(r2.project); tab = 'design'; render(); }
         catch (e) { b.disabled = false; amkToast('⚠ ' + (e.message || 'ما انفتح'), 'err'); } }); }
     catch (e) { $('#arR').innerHTML = `<p style="color:#c00">${esc(e.message || 'السيرفر ما رد')}</p>`; } };
-  $('#arGo').onclick = go; $('#arQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } }; go();
+  $('#arGo').onclick = () => go(0); $('#arQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(0); } }; go(0);
   if ($('#arImp')) $('#arImp').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.iwb,.zip'; inp.onchange = () => { if (inp.files[0]) iwbImport(inp.files[0], t => { const e = $('#arProg'); if (e) e.innerHTML = t; }).then(go); }; inp.click(); };
 }
 // the .iwb backup is a zip: Projects/*.iwd (gzip XML, one per project) + Technical/Users.iws (who made each project)

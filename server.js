@@ -273,7 +273,7 @@ async function apiRoute(req, res, route) {
     const u = new URL(req.url, 'http://x').searchParams, q = archNorm(u.get('q') || ''), all = can(me, 'seeAll') || me.role === 'admin', mine = all ? null : me.ext || ('id:' + me.id);
     const idx = archIndex(), vis = all ? idx : idx.filter(e => e.ox === mine);
     const hit = (q ? vis.filter(e => e.k.includes(q)) : vis.slice()).sort((x, y) => String(y.t).localeCompare(String(x.t))); // newest first
-    return send(res, 200, { total: vis.length, found: hit.length, rows: hit.slice(0, 80).map(e => ({ id: e.id, no: e.no, name: e.name, client: e.client, phone: e.phone, owner: /^المدير/.test(e.on) ? 'المدير' : e.on, t: e.t, n: e.n })) }); }
+    const off = Math.max(0, Math.min(hit.length, +u.get('off') || 0)); return send(res, 200, { total: vis.length, found: hit.length, off, rows: hit.slice(off, off + 80).map(e => ({ id: e.id, no: e.no, name: e.name, client: e.client, phone: e.phone, owner: /^المدير/.test(e.on) ? 'المدير' : e.on, t: e.t, n: e.n })) }); }
   if (route === 'archive/import' && req.method === 'POST') { // the manager loads an iWinDoor backup (converted in his browser): batches of projects
     if (me.role !== 'admin') return send(res, 403, { error: 'للمدير بس' });
     const b = await body(req), list = Array.isArray(b.projects) ? b.projects.slice(0, 300) : []; let n = 0, same = 0; const idx = archIndex(), have = new Set(idx.map(e => e.src));
