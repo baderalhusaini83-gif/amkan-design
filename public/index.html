@@ -2994,7 +2994,7 @@ function pivotDialog(base, onOk) {
     fr('المكان / الاسم', `<input id="pvN" value="${esc(it.name || '')}" placeholder="مثلاً: المدخل الرئيسي">`) +
     fr('العدد', num('pvQ', it.qty || 1)) +
     (SP ? fr('خصم على هالبند (د.ك لكل باب)', `<input id="pvD" class="s" type="number" min="0" step="1" value="${+p.disc || ''}" placeholder="0" ${canD ? '' : 'disabled title="الخصم يحتاج صلاحية الخصم"'}>`) : '') +
-    `<div id="pvTot" style="${SP ? '' : 'display:none;'}margin-top:8px;padding:8px 10px;background:#f4f7fb;border-radius:8px;font-size:13.5px"></div><p id="pvWarn" style="color:#c62828;margin:6px 0 0;font-size:13px"></p>`,
+    `<div id="pvTot" style="${SP ? '' : 'display:none;'}margin-top:8px;padding:8px 10px;background:#f4f7fb;border-radius:8px;font-size:13.5px"></div><p id="pvWarn" style="color:#c62828;margin:6px 0 0;font-size:13px"></p>` + (edit ? `<div style="margin-top:8px"><button type="button" id="pvDel" style="color:#c62828;border-color:#e0a0a0">🗑 حذف الباب</button></div>` : ''),
     () => {
       const v = q => +($(q).value || 0); rd();
       if (!(v('#pvW') > 0 && v('#pvH') > 0)) { $('#pvWarn').textContent = '⚠ اكتب طول وعرض الباب'; return false; }
@@ -3028,6 +3028,7 @@ function pivotDialog(base, onOk) {
     document.querySelectorAll('#pvCl input,#pvFx input').forEach(e => e.addEventListener('input', tot)); document.querySelectorAll('[data-cld]').forEach(b => b.onclick = () => { rd(); const [k2, i] = b.dataset.cld.split(':'); LST[k2].splice(+i, 1); drawCl(); tot(); }); };
   document.querySelectorAll('[data-ladd]').forEach(b => b.onclick = () => { const k2 = b.dataset.ladd; rd(); LST[k2].push({ W: 0, H: 0 }); drawCl(); tot(); const l = document.querySelectorAll(LID[k2] + ' [data-k="H"]'); if (l.length) l[l.length - 1].focus(); });
   drawCl(); document.querySelectorAll('#dlg input').forEach(e => { e.addEventListener('input', tot); e.addEventListener('change', tot); }); tot();
+  if ($('#pvDel')) $('#pvDel').onclick = () => { const i = P.items.findIndex(x => x.id === it.id); if (i < 0) return; $('#dlg').close(); cur = i; setTimeout(() => { if ($('#bDel')) $('#bDel').click(); else if (confirm('تحذف الباب؟')) { P.items.splice(i, 1); cur = Math.max(0, Math.min(cur, P.items.length - 1)); save(); render(); } }, 60); };
 }
 // flat skylight: the right height for the slope — the low end (cm) + the run × tan(angle), rounded up to the next cm (default 3°: about 5.2 cm per metre so the water runs off the glass)
 const skyAutoCm = () => +overrides.skyAutoCm || 5; // rise in cm per metre of run (company rule: 4–5 cm per metre)
