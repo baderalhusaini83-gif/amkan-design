@@ -83,7 +83,7 @@ const lettersOut = p => (Array.isArray(p.letters) ? p.letters : []).slice(-60).m
   rows: (L.rows || []).filter(r => r && r.on).map(r => ({ num: r.num, name: r.name, size: r.size, qty: r.qty, what: r.what, when: r.when })) }));
 function djLink(req, me, p) {
   const dOut = designerOut(p), dT = dOut ? (p.designer || p.noDesigner).t : null;
-  const v = p.djV || 0, body = { designer: dOut, letters: lettersOut(p), project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, sales_project_id: p.dj.sales_project_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', glass: glassNames(p),
+  const v = p.djV || 0, body = { designer: dOut, letters: lettersOut(p), project_id: p.id, title: p.name || ('المشروع ' + (p.number || '')), customer_id: p.dj.customer_id, contract_id: p.dj.contract_id || null, sales_project_id: p.dj.sales_project_id || null, old_contract_id: p.dj.old_contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, v, number: p.number || '', paci: p.paci || '', address: p.address || '', glass: glassNames(p),
     // the glass difference charged at the glass approval: an addendum on the contract there (only for who sees prices)
     // drawing changes approved after the contract («اعتمد التعديل كملحق»): each one is an addendum there
     changes: can(me, 'prices') && p.contract && Array.isArray(p.contract.revs) ? p.contract.revs.filter(r => r && r.key && r.amt != null).map(r => ({ key: String(r.key), amt: +r.amt || 0, why: String(r.why || '').slice(0, 300), by: String(r.by || '').slice(0, 80), from: r.from, to: r.to })) : null,
@@ -291,7 +291,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { ok: 1, project: np.id }); } }
   if (route === 'dj/link' && req.method === 'POST') { // tell the sales system that a design project belongs to its customer/contract (shows a link back on the customer record)
     const b = await body(req), p = readJSON(path.join(PROJ, String(b.project || '').replace(/[^\w-]/g, '') + '.json'), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
-    const r = await djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || p.title || '', customer_id: b.customer_id || null, contract_id: b.contract_id || null, sales_project_id: b.sales_project_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') ? (b.total || null) : null } });
+    const r = await djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || p.title || '', customer_id: b.customer_id || null, contract_id: b.contract_id || null, sales_project_id: b.sales_project_id || null, old_contract_id: b.old_contract_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') ? (b.total || null) : null } });
     return send(res, r ? r.status : 404, r ? r.json || {} : { error: 'sso off' }); }
   if (route === 'me') { const ss = sessions[(req.headers.authorization || '').slice(7)]; return send(res, 200, { user: pub(me), sso: ss && ss.sso ? 1 : 0 }); }
   if (route === 'me/password' && req.method === 'POST') { // a user changes their own PIN: old one + new one
@@ -341,7 +341,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend|gasend|gstate|gapay|qwa|qsave)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend|gasend|gstate|gapay|qwa|qsave|owner)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
     let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
@@ -371,6 +371,12 @@ async function apiRoute(req, res, route) {
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       const b = await body(req); const r = await djCall(req, 'quote/whatsapp/', { method: 'POST', timeout: 120000, body: { project_id: p.id, html: String(b.html || '').slice(0, 15000000) } });
       return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
+    if (lk[2] === 'owner' && req.method === 'POST') { // «تغيير الموظف»: the manager gives the project to another employee
+      if (me.role !== 'admin') return send(res, 403, { error: 'للمدير بس' });
+      const b = await body(req), nu = users().find(x => x.id === String(b.uid || '')); if (!nu) return send(res, 404, { error: 'الموظف مو موجود' });
+      fresh(); const from = p.ownerName || ''; p.owner = nu.id; p.ownerName = nu.name || nu.username; p.updated = Date.now();
+      p.ownerLog = (Array.isArray(p.ownerLog) ? p.ownerLog : []).concat([{ t: Date.now(), by: me.name || me.username, from, to: p.ownerName }]).slice(-50);
+      writeJSON(projFile(p.id), p); return send(res, 200, { ok: 1, owner: p.owner, ownerName: p.ownerName }); }
     if (lk[2] === 'qsave' && req.method === 'POST') { // «إنشاء عرض سعر»: the quotation as it stands → saved in the sales system (PDF + dated copy in the customer's files)
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       const b = await body(req); const r = await djCall(req, 'quote/save/', { method: 'POST', timeout: 120000, body: { project_id: p.id, html: String(b.html || '').slice(0, 15000000), tpl: String(b.tpl || '').slice(0, 40), tpl_name: String(b.tpl_name || '').slice(0, 120) } });
