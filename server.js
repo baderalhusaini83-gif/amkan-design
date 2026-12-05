@@ -137,6 +137,13 @@ function projEntries() { const out = [];
     let c = PCACHE.get(id); if (!c || c.m !== st.mtimeMs || c.n !== st.size) { const p = readJSON(fp, null); if (!p) continue; c = { m: st.mtimeMs, n: st.size, p }; PCACHE.set(id, c); } out.push(c); }
   if (PCACHE.size > out.length) { const live = new Set(out.map(c => c.p.id)); for (const k of PCACHE.keys()) if (!live.has(k)) PCACHE.delete(k); }
   return out; }
+const ARCH = path.join(DATA, 'archive'); try { fs.mkdirSync(ARCH, { recursive: true }); } catch (e) {}
+const ARCH_IDX = path.join(ARCH, '_index.json'); let ARCH_MEM = null;
+const archNorm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْـ]/g, '').replace(/\s+/g, ' ').trim();
+const archEntry = p => { const o = p.iwOwner || {}; return { id: p.id, src: String(p.iwSrc || ''), no: String(p.number || ''), name: String(p.name || ''), client: String(p.client || ''), phone: String(p.phone || p.mobile || ''),
+  ox: o.ext || '', on: o.name || '', t: p.date || '', n: (p.items || []).length, k: archNorm([p.number, p.name, p.client, p.phone, p.mobile, p.address, o.name].join(' ')) }; };
+function archIndex() { if (!ARCH_MEM) ARCH_MEM = readJSON(ARCH_IDX, []); return ARCH_MEM; }
+function archSave(idx) { ARCH_MEM = idx; writeJSON(ARCH_IDX, idx); }
 function allProjects() { return projEntries().map(c => JSON.parse(JSON.stringify(c.p))); }
 const owns = (u, p) => !p.owner || p.owner === u.id;
 const shareOf = (u, p) => (Array.isArray(p.shared) ? p.shared : []).find(x => x.id === u.id) // colleagues the owner shared the project with
@@ -260,6 +267,28 @@ async function apiRoute(req, res, route) {
   if (m0 && req.method === 'GET') { const r = await djCall(req, 'customers/' + encodeURIComponent(m0[1]) + '/'); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
 
   if (route === 'logout') { const t = (req.headers.authorization || '').slice(7); delete sessions[t]; writeJSON(SESS_F, sessions); return send(res, 200, { ok: 1 }); }
+  // ---------- «أرشيف iWinDoor»: the old projects, kept apart (never in the project list, so the list stays light) ----------
+  // each salesman sees his own (by his sales-system account, even before his first login here); the manager and «يشوف كل المشاريع» see all
+  if (route === 'archive' && req.method === 'GET') {
+    const u = new URL(req.url, 'http://x').searchParams, q = archNorm(u.get('q') || ''), all = can(me, 'seeAll') || me.role === 'admin', mine = all ? null : me.ext || ('id:' + me.id);
+    const idx = archIndex(), vis = all ? idx : idx.filter(e => e.ox === mine);
+    const hit = q ? vis.filter(e => e.k.includes(q)) : vis;
+    return send(res, 200, { total: vis.length, found: hit.length, rows: hit.slice(0, 80).map(e => ({ id: e.id, no: e.no, name: e.name, client: e.client, phone: e.phone, owner: e.on, t: e.t, n: e.n })) }); }
+  if (route === 'archive/import' && req.method === 'POST') { // the manager loads an iWinDoor backup (converted in his browser): batches of projects
+    if (me.role !== 'admin') return send(res, 403, { error: 'للمدير بس' });
+    const b = await body(req), list = Array.isArray(b.projects) ? b.projects.slice(0, 300) : []; let n = 0, same = 0; const idx = archIndex(), have = new Set(idx.map(e => e.src));
+    for (const p of list) { if (!p || !Array.isArray(p.items) || !p.items.length) continue; const src = String(p.iwSrc || '').slice(0, 120); if (src && have.has(src)) { same++; continue; }
+      const id = 'a' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'); p.id = id; writeJSON(path.join(ARCH, id + '.json'), p); have.add(src);
+      idx.push(archEntry(p)); n++; }
+    archSave(idx); return send(res, 200, { ok: 1, added: n, same, total: idx.length }); }
+  { const am = /^archive\/([\w-]+)\/open$/.exec(route); if (am && req.method === 'POST') { // take it out of the archive into the project list, to work on it
+    const id = safeId(am[1]), idx = archIndex(), e = id && idx.find(x => x.id === id); if (!e) return send(res, 404, { error: 'مو موجود بالأرشيف' });
+    const all = can(me, 'seeAll') || me.role === 'admin'; if (!all && e.ox !== (me.ext || ('id:' + me.id))) return send(res, 403, { error: 'هالمشروع لموظف ثاني' });
+    const p = readJSON(path.join(ARCH, id + '.json'), null); if (!p) return send(res, 404, { error: 'الملف ناقص' });
+    const ou = users().find(x => x.ext && x.ext === e.ox) || me; // his salesman if he has logged in here, otherwise whoever opened it
+    const np = Object.assign(p, { id: 'p' + Date.now() + crypto.randomBytes(2).toString('hex'), owner: ou.id, ownerName: ou.name || ou.username, updated: Date.now() }); delete np.iwOwner;
+    writeJSON(projFile(np.id), np); try { fs.unlinkSync(path.join(ARCH, id + '.json')); } catch (x) {} archSave(idx.filter(x => x.id !== id));
+    return send(res, 200, { ok: 1, project: np.id }); } }
   if (route === 'dj/link' && req.method === 'POST') { // tell the sales system that a design project belongs to its customer/contract (shows a link back on the customer record)
     const b = await body(req), p = readJSON(path.join(PROJ, String(b.project || '').replace(/[^\w-]/g, '') + '.json'), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
     const r = await djCall(req, 'projects/link/', { method: 'POST', body: { project_id: p.id, title: p.name || p.title || '', customer_id: b.customer_id || null, contract_id: b.contract_id || null, sales_project_id: b.sales_project_id || null, status: p.status || '', url: '/design/#p=' + p.id, total: can(me, 'prices') ? (b.total || null) : null } });

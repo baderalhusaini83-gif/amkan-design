@@ -6175,6 +6175,7 @@ function bindActs() {
     if (a === 'followOld') { projView = 'rep'; tab = 'project'; render(); const go = (n = 0) => { const h = $('#rpFu'); if (h) { h.scrollIntoView({ block: 'start' }); h.style.background = '#fff3e0'; setTimeout(() => h.style.background = '', 1500); } else if (n < 20) setTimeout(() => go(n + 1), 100); }; return go(); }
     if (a === 'site') { projView = 'site'; tab = 'project'; return render(); }
     if (a === 'plist') return openList();
+    if (a === 'arch') return archiveDialog();
     if (a === 'recent') { const all = visibleProjects().slice(0, 10); return menu(b, all.map(p => [p.id, (p.number ? p.number + ' — ' : '') + (p.name || 'بدون اسم')]), id => openProject(id, { then: () => { tab = 'design'; } })); }
     if (a === 'conv') return convertDialog();
     if (a === 'pay') return payDialog();
@@ -6780,7 +6781,7 @@ function renderReports() {
 function renderProject() {
   $('#ribbon').innerHTML = simpleRibbon([
     ['المشروع الحالي', [...(can('newProject') ? [['pnew', 'الجديد']] : []), ['pedit', 'التعديل'], ...(canEditP(P) ? [['site', 'قياس الموقع']] : []), ...(can('history') ? [['hist', 'سجل التعديلات']] : []), ['att', 'المرفقات'], ...(canShareP(P) ? [['share', 'مشاركة']] : []), ...(can('assignDesigner') ? [['dsg', P && P.designer ? 'المصمم: ' + P.designer.name : P && P.noDesigner ? 'بدون مصمم' : 'المصمم']] : []), ...(can('convert') && canEditP(P) ? [['conv', 'تحويل النظام']] : []), ...(can('prices') && can('payments') ? [['pay', 'المدفوعات']] : []), ['close', 'اغلاق']]],
-    ['قائمة المشاريع', [['recent', 'المشاريع الأخيرة', 1], ['plist', 'قائمة المشاريع'], ['clients', 'العملاء الفعليين'], ['follow', (n => n ? `المتابعة (${n})` : 'المتابعة')((() => { try { return visibleProjects().filter(followDue).length; } catch (e) { return 0; } })())], ['reports', 'التقارير'], ...(ME && (ME.role === 'admin' || (can('seeAll') && can('prices'))) ? [['dash', 'لوحة المدير']] : [])]],
+    ['قائمة المشاريع', [['recent', 'المشاريع الأخيرة', 1], ['plist', 'قائمة المشاريع'], ...(SRV.on ? [['arch', '📦 أرشيف iWinDoor']] : []), ['clients', 'العملاء الفعليين'], ['follow', (n => n ? `المتابعة (${n})` : 'المتابعة')((() => { try { return visibleProjects().filter(followDue).length; } catch (e) { return 0; } })())], ['reports', 'التقارير'], ...(ME && (ME.role === 'admin' || (can('seeAll') && can('prices'))) ? [['dash', 'لوحة المدير']] : [])]],
     ...(can('importExport') ? [['التوزيع', [['imp', 'استيراد'], ['exp', 'تصدير']]]] : []),
     ...(can('backup') ? [['البنك المعلوماتي', [['backup', 'نسخ احتياطي'], ['restore', 'استعادة النظام/ريستور']]]] : []),
     ['تسجيل الخروج', [['logout', '']]]], projView === 'att' ? 'att' : projView === 'rep' ? 'reports' : projView === 'dash' ? 'dash' : projView === 'site' ? 'site' : projView === 'fu' ? 'follow' : '');
@@ -7490,6 +7491,61 @@ async function openList() {
   document.querySelectorAll('#dlg [data-del]').forEach(b => b.onclick = () => { const id = b.dataset.del, p = store.get('amkan.projects', {})[id]; winDlg('حذف المشروع', `<p>تبي تحذف المشروع «${esc(p.name || p.number || '')}» نهائياً؟</p>`, () => { const a = store.get('amkan.projects', {}); delete a[id]; store.set('amkan.projects', a); if (id === P.id) { const rest = Object.values(a); P = rest[0] || Object.assign(newProject(), { items: [] }); save(); } render(); setTimeout(openList); }, { ok: 'حذف' }); });
 }
 
+// ---------- «أرشيف iWinDoor»: the old iWinDoor projects, kept apart from the project list (searched, and opened one by one) ----------
+// iWinDoor users → their sales-system accounts (the archive follows them even before their first login here); anyone else → the manager
+const IW_USERS = { 'admin': 1, 'ابوزيد محمد': 9, 'حسان الدخيل': 8, 'م.احمد قنديل': 3, 'محمد عمران': 5, 'محمود الراجحي': 10, 'احمد فوزي': 18, 'طلال الحاج': 6, 'سليمان الدخيل': 7, 'م.درع هلال': 67,
+  'مناور سعود': 12, 'سليم عمر': 27, 'رنا': 22, 'اسعد': 37, 'جاسم': 38, 'يحيا محمد': 77, 'جميل': 11, 'حسين العلي': 61 }, IW_ADMIN = 1;
+const IW_SKIP_SYS = ['d9fdcc7f-bc7f-44b0-b19a-4c06308b615f']; // ASISTAL-TM55: not brought over
+async function archiveDialog() {
+  winDlg('📦 أرشيف iWinDoor', `<p class="hint" style="margin-top:0">مشاريع iWinDoor القديمة — دوّر بالاسم أو الرقم أو التلفون، واضغط «افتحه» عشان ينتقل لقائمة مشاريعك وتشتغل عليه.</p>
+    <div style="display:flex;gap:6px"><input id="arQ" placeholder="اسم العميل، رقم المشروع، التلفون، المنطقة…" style="flex:1"><button type="button" id="arGo">بحث</button></div>
+    <div id="arR" style="margin-top:8px;max-height:55vh;overflow:auto"><p class="hint">يحمّل…</p></div>
+    ${ME && ME.role === 'admin' ? `<div style="margin-top:10px;padding:8px;border:1px dashed var(--line);border-radius:8px"><b>للمدير:</b> <button type="button" id="arImp">⬆ استيراد نسخة iWinDoor (.iwb)</button> <small class="hint">الملف يتحوّل بالمتصفح ويرفع على دفعات — ما يدخل قائمة المشاريع</small><div id="arProg" class="hint" style="margin-top:6px"></div></div>` : ''}`, null, { wide: true });
+  const go = async () => { const q = $('#arQ').value.trim(); $('#arR').innerHTML = '<p class="hint">يدوّر…</p>';
+    try { const r = await api('GET', 'archive?q=' + encodeURIComponent(q));
+      $('#arR').innerHTML = `<p class="hint" style="margin:0 0 6px">${r.total ? `${r.found} من ${r.total} مشروع${r.found > r.rows.length ? ` — أول ${r.rows.length}، دقّق البحث` : ''}` : 'الأرشيف فاضي'}</p>`
+        + (r.rows.length ? `<table class="plist nostack" style="width:100%"><thead><tr><th>الرقم</th><th>المشروع</th><th>التلفون</th><th>الموظف</th><th>المواد</th><th>التاريخ</th><th></th></tr></thead><tbody>${r.rows.map(e => `<tr><td dir="ltr">${esc(e.no)}</td><td>${esc(e.name)}</td><td dir="ltr">${esc(e.phone || '')}</td><td>${esc(e.owner || '')}</td><td>${e.n}</td><td dir="ltr">${esc(String(e.t || '').slice(0, 10))}</td><td><button type="button" data-aro="${esc(e.id)}">افتحه</button></td></tr>`).join('')}</tbody></table>` : '');
+      document.querySelectorAll('[data-aro]').forEach(b => b.onclick = async () => { if (!confirm('ينتقل المشروع من الأرشيف لقائمة المشاريع ويفتح. تكمل؟')) return; b.disabled = true;
+        try { const r2 = await api('POST', 'archive/' + encodeURIComponent(b.dataset.aro) + '/open', {}); $('#dlg').close(); await openProject(r2.project); tab = 'design'; render(); }
+        catch (e) { b.disabled = false; amkToast('⚠ ' + (e.message || 'ما انفتح'), 'err'); } }); }
+    catch (e) { $('#arR').innerHTML = `<p style="color:#c00">${esc(e.message || 'السيرفر ما رد')}</p>`; } };
+  $('#arGo').onclick = go; $('#arQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } }; go();
+  if ($('#arImp')) $('#arImp').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.iwb,.zip'; inp.onchange = () => { if (inp.files[0]) iwbImport(inp.files[0], t => { const e = $('#arProg'); if (e) e.innerHTML = t; }).then(go); }; inp.click(); };
+}
+// the .iwb backup is a zip: Projects/*.iwd (gzip XML, one per project) + Technical/Users.iws (who made each project)
+async function iwbEntries(file) { const buf = await file.arrayBuffer(), dv = new DataView(buf), u8 = new Uint8Array(buf); let e = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('الملف مو نسخة iWinDoor (zip)');
+  const cnt = dv.getUint16(e + 10, true); let o = dv.getUint32(e + 16, true); const out = [], td = new TextDecoder();
+  for (let k = 0; k < cnt; k++) { if (dv.getUint32(o, true) !== 0x02014b50) break; const meth = dv.getUint16(o + 10, true), tm = dv.getUint16(o + 12, true), dt = dv.getUint16(o + 14, true), csz = dv.getUint32(o + 20, true),
+      nl = dv.getUint16(o + 28, true), xl = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true), lo = dv.getUint32(o + 42, true), name = td.decode(u8.subarray(o + 46, o + 46 + nl));
+    const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    out.push({ name, meth, data: u8.subarray(ds, ds + csz), date: new Date(1980 + (dt >> 9), ((dt >> 5) & 15) - 1, dt & 31, tm >> 11, (tm >> 5) & 63) }); o += 46 + nl + xl + cl; }
+  return out; }
+const iwInflate = async (bytes, fmt) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer());
+const iwEntryBytes = en => en.meth === 8 ? iwInflate(en.data, 'deflate-raw') : Promise.resolve(en.data);
+const iwText = async bytes => { const b = bytes[0] === 0x1f && bytes[1] === 0x8b ? await iwInflate(bytes, 'gzip') : bytes; return new TextDecoder().decode(b); };
+const iwGuid = b64 => { try { const b = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); if (b.length !== 16) return ''; const h = [...b].map(x => x.toString(16).padStart(2, '0'));
+  return [h[3] + h[2] + h[1] + h[0], h[5] + h[4], h[7] + h[6], h[8] + h[9], h.slice(10).join('')].join('-'); } catch (e) { return ''; } };
+async function iwbConvert(en, users) { // one iWinDoor project → an archive project (null = nothing to bring)
+  const txt = await iwText(await iwEntryBytes(en)), doc = new DOMParser().parseFromString(txt, 'text/xml'), root = doc.documentElement;
+  if (!root || root.nodeName !== 'Project') return null;
+  const pr = Eng.importProject(lib, doc), items = (pr.items || []).filter(it => !IW_SKIP_SYS.includes(it.sys)); if (!items.length) return null;
+  const A = k => root.getAttribute(k) || '', un = users[iwGuid(A('projectUserID'))] || '', dj = IW_USERS[un.trim().toLowerCase()] || IW_USERS[un.trim()] || IW_ADMIN;
+  const p = Object.assign(newProject(), { name: A('projectName') || pr.name || '', number: A('projectNumber') || pr.number || '', phone: A('projectMobile') || A('projectTelephone') || pr.phone || '', address: A('projectAddress') || pr.address || '',
+    items, saved: pr.saved, source: 'iWinDoor ' + (A('projectNumber') || ''), iwSrc: en.name.split('/').pop().split('$')[1] || en.name, date: localDay(+en.date || Date.now()), desc: A('projectDesc') || '',
+    iwOwner: { ext: 'dj:' + dj, name: un && IW_USERS[un.trim()] ? un : 'المدير' + (un ? ' (كان: ' + un + ')' : '') } });
+  if (pr.oh) p.oh = Object.assign({ name: 'من iWinDoor' }, pr.oh);
+  delete p.owner; delete p.ownerName; return p; }
+async function iwbImport(file, say) {
+  try { say('يقرا الملف…'); const ents = await iwbEntries(file), users = {};
+    const ue = ents.find(e => /Technical\/Users\.iws$/i.test(e.name)); if (ue) { const d = new DOMParser().parseFromString(await iwText(await iwEntryBytes(ue)), 'text/xml'); d.querySelectorAll('clsUser').forEach(u => { users[(u.querySelector('userID') || {}).textContent.toLowerCase()] = (u.querySelector('userName') || {}).textContent || ''; }); }
+    const pe = ents.filter(e => /^Projects\/.+\.iwd$/i.test(e.name)); let batch = [], sent = 0, added = 0, same = 0, skip = 0, bad = 0;
+    const flush = async () => { if (!batch.length) return; const r = await api('POST', 'archive/import', { projects: batch }); added += r.added; same += r.same; sent += batch.length; batch = []; };
+    for (let i = 0; i < pe.length; i++) { try { const p = await iwbConvert(pe[i], users); if (p) batch.push(p); else skip++; } catch (e) { bad++; }
+      if (batch.length >= 60) await flush(); if (i % 50 === 0) say(`⏳ ${i + 1} / ${pe.length} — انضاف ${added}${same ? ` · موجود قبل ${same}` : ''}${skip ? ` · فاضي أو TM55 ${skip}` : ''}${bad ? ` · ما انقرا ${bad}` : ''}`); }
+    await flush(); say(`✅ خلص: انضاف ${added} مشروع للأرشيف${same ? ` · ${same} كانوا موجودين` : ''} · ${skip} فاضي أو كله TM55 · ${bad} ملف ما انقرا`);
+  } catch (e) { say(`<span style="color:#c00">⚠ ${esc(e.message || 'ما قدرت أقرا الملف')}</span>`); } }
 async function importFiles(files) {
   let last = null, n = 0;
   for (const f of files) {
@@ -7640,7 +7696,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && dlg && dlg.open && !(ae && /^(TEXTAREA|BUTTON|A)$/.test(ae.tagName)) && !e.defaultPrevented) { const ok = dlg.querySelector('#wOk'); if (ok && !ok.disabled) { e.preventDefault(); ok.click(); } return; }
   if ((e.key === ' ' || e.code === 'Space') && !typing && !(dlg && dlg.open) && tab === 'design' && lastTool) { const b = document.querySelector(`#ribbon [data-tool="${lastTool}"]`); if (b && !b.disabled) { e.preventDefault(); if (ae && ae.blur) ae.blur(); b.click(); } }
 });
-window.__amk = () => ({ setPV: v => { tab = 'print'; printView = v; render(); }, rc: () => renderContract(), setSrv: (u) => { SRV.on = true; SRV.ssoUser = u; }, checkRules, P, cur, SRV, ov: () => overrides, gaRows, payDialog, gaBeforeEdit, gaAfterEdit, gaLogDiffs, gaDiffs, glassCharge, glassPaid, gaContractItems, GS, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
+window.__amk = () => ({ iwbImport: (f, s) => iwbImport(f, s), archiveDialog: () => archiveDialog(), setPV: v => { tab = 'print'; printView = v; render(); }, rc: () => renderContract(), setSrv: (u) => { SRV.on = true; SRV.ssoUser = u; }, checkRules, P, cur, SRV, ov: () => overrides, gaRows, payDialog, gaBeforeEdit, gaAfterEdit, gaLogDiffs, gaDiffs, glassCharge, glassPaid, gaContractItems, GS, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();
