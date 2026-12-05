@@ -2942,8 +2942,6 @@ function pdItemDialog(base, onOk) {
     fr('الاتجاه', seg('pdiS', p.side, [['r', 'يمين'], ['l', 'يسار']])) +
     fr('ثابت فوق', `<label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input id="pdiFx" type="checkbox" ${p.fix ? 'checked' : ''}> مع ثابت فوق${SP ? ` <small class="hint" data-pdip="fix"></small>` : ''}</label>`) +
     fr('من الأسفل', seg('pdiFb', p.fb, [['kaab', 'كعب'], ['frame', 'فريم كامل']])) +
-    fr('جهة الفتح', seg('pdiO', p.opening, [['inward', 'للداخل'], ['outward', 'للخارج']])) +
-    fr('الموقع', seg('pdiL', p.location, [['interior', 'داخلي'], ['exterior', 'خارجي']])) +
     fr('الطول × العرض (ملم)', `<span style="display:flex;gap:6px;align-items:center">${num('pdiH', it.H, 'الطول')} × ${num('pdiW', it.W, 'العرض')}</span>`) +
     fr('اللون', `<input id="pdiC" value="${esc(p.color || '')}" placeholder="مثلاً: RAL 9005 أسود">`) +
     fr('المكان / الاسم', `<input id="pdiN" value="${esc(it.name || '')}" placeholder="مثلاً: غرفة النوم 1">`) +
@@ -2957,7 +2955,7 @@ function pdItemDialog(base, onOk) {
       if (!it.pivot.design) delete it.pivot.design; if (!it.pivot.color) delete it.pivot.color; if (!it.pivot.fix) delete it.pivot.fix;
       if (!it.num) it.num = nextNum(it); if (!it.name) it.name = 'باب قواطع ' + it.num; onOk(it);
     });
-  const trial = () => Object.assign({}, it, { W: +$('#pdiW').value || 0, H: +$('#pdiH').value || 0, pivot: Object.assign({}, p, { profile: $('#pdiPr').value, design: $('#pdiDes').value, type: r('pdiT') || 'single', side: r('pdiS') || 'r', fix: $('#pdiFx').checked ? 1 : 0, fb: r('pdiFb') || 'kaab', opening: r('pdiO') || 'inward', location: r('pdiL') || 'interior', color: $('#pdiC').value.trim() }) });
+  const trial = () => Object.assign({}, it, { W: +$('#pdiW').value || 0, H: +$('#pdiH').value || 0, pivot: Object.assign({}, p, { profile: $('#pdiPr').value, design: $('#pdiDes').value, type: r('pdiT') || 'single', side: r('pdiS') || 'r', fix: $('#pdiFx').checked ? 1 : 0, fb: r('pdiFb') || 'kaab', color: $('#pdiC').value.trim() }) });
   const upd = () => { const t = trial(), s0 = pdiSale(t), q = Math.max(1, +$('#pdiQ').value || 1);
     document.querySelectorAll('#dlg [data-pdip]').forEach(e => { const v = pdiPrice(t.pivot, e.dataset.pdip); e.textContent = (e.dataset.pdip === 'fix' ? '+' : '') + kdw(v) + (e.dataset.pdip === 'fix' ? ' د.ك' : ''); });
     $('#pdiTot').innerHTML = `${esc(pdiType(t.pivot)[1])} <b>${kdw(s0.leaf)} د.ك</b>${s0.fx ? ` + ثابت فوق <b>${kdw(s0.fx)} د.ك</b>` : ''} = <b>${kdw(s0.total)} د.ك</b> للباب${q > 1 ? ` × ${q} = <b>${kdw(s0.total * q)} د.ك</b>` : ''}${!s0.leaf ? '<br><small style="color:#8a5a00">سعر هالنوع لهالقطاع ما انحط — المدير يحطه من «قواعد أسعار البيع ← أبواب القواطع»</small>' : ''}`;
