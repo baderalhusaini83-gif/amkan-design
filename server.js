@@ -344,7 +344,7 @@ async function apiRoute(req, res, route) {
       return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'qsave' && req.method === 'POST') { // «إنشاء عرض سعر»: the quotation as it stands → saved in the sales system (PDF + dated copy in the customer's files)
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
-      const b = await body(req); const r = await djCall(req, 'quote/save/', { method: 'POST', timeout: 120000, body: { project_id: p.id, html: String(b.html || '').slice(0, 15000000) } });
+      const b = await body(req); const r = await djCall(req, 'quote/save/', { method: 'POST', timeout: 120000, body: { project_id: p.id, html: String(b.html || '').slice(0, 15000000), tpl: String(b.tpl || '').slice(0, 40), tpl_name: String(b.tpl_name || '').slice(0, 120) } });
       return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'pdsend' && req.method === 'POST') { // «أبواب القواطع» → partition door approvals on the measurement request in the sales system
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });

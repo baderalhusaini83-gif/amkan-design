@@ -5955,7 +5955,7 @@ var quoteMake = async function () {
   P.qDoc = P.qDoc || {}; P.qDoc.sent = Date.now(); if (!P.qDoc.date) P.qDoc.date = isoDay(Date.now()); save();
   const html = printHtml(); if (!html) return; const b = $('#qMake'); if (b) b.disabled = true; amkToast('⏳ يحفظ عرض السعر بنظام المبيعات…', 'info');
   try { let r = null; for (let i = 0; i < 8; i++) { await new Promise(ok => setTimeout(ok, i ? 2000 : 1200));
-      try { r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/qsave', { html }); break; } catch (e) { if (e.error !== 'pending' || i === 7) throw e; } }
+      try { r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/qsave', { html, tpl: String(P.qDoc.tpl || ''), tpl_name: ((TPLS || []).find(t => t.id === P.qDoc.tpl) || {}).name || '' }); break; } catch (e) { if (e.error !== 'pending' || i === 7) throw e; } }
     P.qDoc.made = { t: Date.now(), ref: r.quotation || '', net: quoteCalc().net, snet: +r.net || 0, tpl: P.qDoc.tpl }; save(); render();
     winDlg('✅ انحفظ عرض السعر', `<p>عرض السعر <b>${esc(r.quotation || '')}</b> بقيمة <b>${kdw(+r.net || 0)} د.ك</b> انحفظ بنظام المبيعات.</p><p class="hint">ونسخة PDF منه انحفظت بملفات العميل (مجلد «عروض الأسعار») — كل عرض تسويه يبقى محفوظ.</p>`);
   } catch (e) { amkToast('⚠ ما انحفظ: ' + (e.message === 'pending' ? 'نظام المبيعات ما رد — جرب بعد شوي' : e.message), 'err'); } finally { const b2 = $('#qMake'); if (b2) b2.disabled = false; } };
