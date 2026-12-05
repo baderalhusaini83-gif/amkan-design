@@ -4963,7 +4963,7 @@ function quoteCalc() {
 const totals = () => quoteCalc();
 // the money lines under a quotation / contract
 const moneyLines = q => [...(q.fee ? [['المجموع', q.itemsSub], [`رسوم إضافية للزجاج (${q.fees.map(r => r[0]).join(' + ')}) — ${q.m2.toFixed(2)} م² × ${kd(q.feeRate)}`, q.fee]] : []), [q.fee ? 'المجموع بعد الرسوم' : 'المجموع', q.sub], q.winDisc ? [`خصم الشبابيك ${+P.winDisc}% (من ${kdw(q.winSub)} د.ك)`, -q.winDisc] : null, q.oldDisc ? [`خصم ${+P.discount}%`, -q.oldDisc] : null, q.amtDisc ? ['خصم', -q.amtDisc] : null, q.tax ? [`ضريبة ${+P.tax}%`, q.tax] : null].filter(Boolean);
-const moneyTools = (id) => { const k = ptOf(P.oh); return `<label style="margin:0">جدول التسعير</label><select id="${id}Oh">${L.overheads.map((o, i) => `<option value="${i}" ${i === k ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}${k < 0 ? `<option value="c" selected>${esc(P.oh.name || 'جدول سابق')}</option>` : ''}</select>
+const moneyTools = (id) => { const k = ptOf(P.oh); return (!isAdmin() ? `<label style="margin:0">جدول التسعير</label><b title="جدول التسعير يغيره المدير بس" style="padding:3px 8px;border:1px solid var(--line,#ccd);border-radius:6px;background:#f4f5f8">🔒 ${esc((P.oh || {}).name || PT_DEF_NAME)}</b>` : `<label style="margin:0">جدول التسعير</label><select id="${id}Oh">${L.overheads.map((o, i) => `<option value="${i}" ${i === k ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}${k < 0 ? `<option value="c" selected>${esc(P.oh.name || 'جدول سابق')}</option>` : ''}</select>`) + `
     <label style="margin:0">ضريبة %</label><input id="${id}Tax" type="number" min="0" max="100" step="any" value="${+P.tax || 0}" style="width:58px">`; }; // the «⋯» options button (windows discount %) was removed — not used
 function bindMoneyTools(id) {
   const on = (q, f) => { const e = $(q); if (e) e.onchange = () => { f(e); save(); render(); }; };
@@ -6555,6 +6555,8 @@ function ohGate() {
   // the company prices every quotation on «جدول لعرض سعر»: set it by itself instead of asking (the manager can still change a project's table)
   { const q = L.overheads.find(o => /لعرض\s*سعر/.test(o.name || '')) || L.overheads.find(o => /عرض\s*سعر/.test(o.name || ''));
     if (q) { P.oh = { name: q.name, profile: q.profile, glass: q.glass, acc: q.acc }; P.ohOk = Date.now(); save(); return false; } }
+  // only the manager picks a table; anyone else keeps the project's table (or the first one) without being asked
+  if (!isAdmin()) { if (!P.oh || !P.oh.name) { const o = L.overheads[0]; if (o) P.oh = { name: o.name, profile: o.profile, glass: o.glass, acc: o.acc }; } P.ohOk = Date.now(); save(); return false; }
   const cur = Math.max(0, L.overheads.findIndex(o => o.name === (P.oh || {}).name)), want = printView;
   winDlg('اختار جدول السعر', `<p class="hint" style="margin:0 0 8px">قبل لا يطلع السعر أو ينطبع عرض السعر، حدد جدول السعر لهالمشروع (مثل «طلب تسعير» في iWinDoor). السعر = كل مادة بسعرها × نسبة الجدول.</p>
     <table class="stack"><thead><tr><th></th><th>الجدول</th><th>البروفيل</th><th>الزجاج</th><th>الإكسسوار</th></tr></thead><tbody>${L.overheads.map((o, i) => `<tr><td><input type="radio" name="ohG" value="${i}" ${i === cur ? 'checked' : ''}></td><td>${esc(o.name)}</td><td>${o.profile}%</td><td>${o.glass}%</td><td>${o.acc}%</td></tr>`).join('')}</tbody></table>`,
