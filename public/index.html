@@ -2817,12 +2817,47 @@ const pdiSum = it => { const p = it.pivot || {}; return ['باب قواطع', pd
 function pdiDesc(it) { const p = it.pivot || {}, s = pdiSale(it);
   return `${esc(it.name || 'باب قواطع')} — باب قواطع ${esc(pdiDesign(p))} <small>مقاس <bdi>${it.H} × ${it.W}</bdi> ملم</small><br><small>${esc(pdiTxt(p))}${p.color ? ' · اللون ' + esc(p.color) : ''}</small>`
     + (s.fx && can('prices') ? `<br><small>${esc(pdiType(p)[1])} ${kdw(s.leaf)} د.ك + ثابت فوق ${kdw(s.fx)} د.ك</small>` : '') + (it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''); }
+// a clean drawing of the partition door from its choices (frame, transom, leaves by type, filling by model, handle, swing) — used when the approval picture is not loaded
+function pdiVec(p, W, H) {
+  const U = Math.max(W, H), fw = Math.max(45, U * .028), sw = Math.max(38, U * .024), AL = '#8d949b', ALd = '#5f666d', GL = '#cfe6f5', SH = '#c9ced3', ln = U / 650;
+  const nm = (PD_DESIGNS.find(z => z[0] === p.design) || [])[1] || 'جام';
+  let g = `<rect x="0" y="0" width="${W}" height="${H}" fill="${AL}" stroke="${ALd}" stroke-width="${ln * 2}" rx="${U / 400}"/>`;
+  const fixH = p.fix ? Math.min(Math.max(350, H * .17), H * .3) : 0, y0 = fixH ? fixH : fw, bot = p.fb === 'frame' ? fw : 0;
+  if (fixH) { g += `<rect x="${fw}" y="${fw}" width="${W - 2 * fw}" height="${fixH - fw * 1.5}" fill="${GL}" stroke="${ALd}" stroke-width="${ln}"/><line x1="${fw * 1.6}" y1="${fw * 1.6}" x2="${fw * 3.2}" y2="${fw * 1.6 + fw * 1.6}" stroke="#fff" stroke-width="${ln * 2}" stroke-opacity=".8"/>`; g += `<rect x="${fw}" y="${fixH - fw * .5}" width="${W - 2 * fw}" height="${fw}" fill="${AL}" stroke="${ALd}" stroke-width="${ln}"/>`; }
+  const LH = H - y0 - bot - (fixH ? fw * .5 : 0), LY = y0 + (fixH ? fw * .5 : 0), inW = W - 2 * fw;
+  const type = (PDI_TYPES.find(t => t[0] === p.type) || PDI_TYPES[0])[0], fr = type === 'double' ? [.5, .5] : type === '1half' ? [2 / 3, 1 / 3] : type === '1qtr' ? [.8, .2] : [1];
+  const right = p.side !== 'l', order = right ? fr : [...fr].reverse();
+  let x = fw; const leaves = order.map((f, k) => { const w = inW * f, o = { x, w, main: f === Math.max(...fr) && (type !== 'double' || (right ? k === 0 : k === 1)) }; x += w; return o; });
+  const fill = (lx, ly, lw, lh) => { const a = `stroke="${ALd}" stroke-width="${ln}"`, rr = (yy, hh, c) => `<rect x="${lx}" y="${yy}" width="${lw}" height="${hh}" fill="${c}" ${a}/>`, bar = yy => `<rect x="${lx}" y="${yy - sw * .35}" width="${lw}" height="${sw * .7}" fill="${AL}" ${a}/>`;
+    const louv = (yy, hh) => { let o = rr(yy, hh, '#dfe3e6'); for (let t = yy + hh / 14; t < yy + hh; t += hh / 14) o += `<line x1="${lx + lw * .04}" y1="${t}" x2="${lx + lw * .96}" y2="${t - hh / 40}" stroke="${ALd}" stroke-width="${ln * 1.4}"/>`; return o; };
+    const grid = (rows, cols) => { let o = rr(ly, lh, GL); for (let r = 1; r < rows; r++) o += bar(ly + lh * r / rows); for (let c = 1; c < cols; c++) o += `<rect x="${lx + lw * c / cols - sw * .35}" y="${ly}" width="${sw * .7}" height="${lh}" fill="${AL}" ${a}/>`; return o; };
+    if (nm === 'شيت') return rr(ly, lh, SH);
+    if (nm === 'جام مع شيت') return rr(ly, lh * .62, GL) + rr(ly + lh * .62, lh * .38, SH) + bar(ly + lh * .62);
+    if (nm === 'جام مع دومي') return rr(ly, lh * .62, GL) + rr(ly + lh * .62, lh * .38, SH) + bar(ly + lh * .62) + [.72, .82, .92].map(f => `<line x1="${lx + lw * .08}" y1="${ly + lh * f}" x2="${lx + lw * .92}" y2="${ly + lh * f}" stroke="${ALd}" stroke-width="${ln}"/>`).join('');
+    if (nm === 'دومي') return rr(ly, lh, SH) + [.2, .4, .6, .8].map(f => `<line x1="${lx + lw * .08}" y1="${ly + lh * f}" x2="${lx + lw * .92}" y2="${ly + lh * f}" stroke="${ALd}" stroke-width="${ln}"/>`).join('');
+    if (nm === 'دومي مع جام فوق') return rr(ly, lh * .35, GL) + rr(ly + lh * .35, lh * .65, SH) + bar(ly + lh * .35) + [.55, .75].map(f => `<line x1="${lx + lw * .08}" y1="${ly + lh * f}" x2="${lx + lw * .92}" y2="${ly + lh * f}" stroke="${ALd}" stroke-width="${ln}"/>`).join('');
+    if (nm === 'بايبات') { let o = rr(ly, lh, '#f4f6f8'); const n = Math.max(3, Math.round(lw / 120)); for (let c = 1; c < n; c++) o += `<rect x="${lx + lw * c / n - sw * .25}" y="${ly}" width="${sw * .5}" height="${lh}" fill="${AL}" ${a}/>`; return o; }
+    if (nm === 'لوفر') return louv(ly, lh);
+    if (nm === 'لوفر مع شيت تحت') return louv(ly, lh * .62) + rr(ly + lh * .62, lh * .38, SH) + bar(ly + lh * .62);
+    if (nm === 'لوفر مع شيت فوق') return rr(ly, lh * .38, SH) + louv(ly + lh * .38, lh * .62) + bar(ly + lh * .38);
+    if (/3 أعمدة/.test(nm)) return grid(1, 3);
+    if (nm === 'جام قواطع') { const n = +String(p.design || '').slice(-2) || 4; return grid({ 4: 3, 5: 4, 6: 2, 7: 5, 9: 3, 13: 6 }[n] || 3, { 6: 2, 9: 2 }[n] || 1); }
+    return rr(ly, lh, GL) + `<line x1="${lx + lw * .12}" y1="${ly + lh * .08}" x2="${lx + lw * .35}" y2="${ly + lh * .22}" stroke="#fff" stroke-width="${ln * 2.5}" stroke-opacity=".8"/>`; };
+  for (const L of leaves) { const lx = L.x, lw = L.w;
+    g += `<rect x="${lx}" y="${LY}" width="${lw}" height="${LH}" fill="${AL}" stroke="${ALd}" stroke-width="${ln * 1.2}"/>`;
+    g += fill(lx + sw, LY + sw, lw - 2 * sw, LH - sw * (p.fb === 'frame' ? 2 : 2.6));
+    // swing (dashed): from the lock side to the hinge side — hinges on the outer jamb of each leaf
+    const hingeRight = leaves.length === 1 ? right : L === leaves[0] ? false : true, hx = hingeRight ? lx + lw : lx, ox = hingeRight ? lx : lx + lw;
+    g += `<polyline points="${ox},${LY + sw} ${hx},${LY + LH / 2} ${ox},${LY + LH - sw}" fill="none" stroke="#1f5fa8" stroke-width="${ln * 1.3}" stroke-dasharray="${U / 70} ${U / 110}" ${p.opening === 'outward' ? 'stroke-opacity=".55"' : ''}/>`;
+    if (L.main || leaves.length === 1) { const hx2 = hingeRight ? lx + sw * 1.6 : lx + lw - sw * 1.6, hy = LY + LH * .52;
+      g += `<rect x="${hx2 - U / 160}" y="${hy - U / 22}" width="${U / 80}" height="${U / 11}" rx="${U / 300}" fill="#2b2f33"/><rect x="${hingeRight ? hx2 - U / 160 : hx2 - U / 16}" y="${hy - U / 22}" width="${U / 16}" height="${U / 90}" rx="${U / 400}" fill="#2b2f33"/>`; } }
+  if (p.fb !== 'frame') g += `<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="${ALd}" stroke-width="${ln * 3}"/>`;
+  return g; }
 function drawPDI(it, opts = {}) { const p = it.pivot || {}, W = +it.W || 1000, H = +it.H || 2100, U = Math.max(W, H), big = !opts.mini, img = typeof pdImg === 'function' ? pdImg(p.design, pdiDirCode(p)) : '';
-  if (!img && !PD_PICS && typeof pdLoad === 'function') pdLoad().then(() => { if (PD_PICS && typeof render === 'function') render(); });
+  if (!img && p.design && !PD_PICS && typeof pdLoad === 'function') pdLoad().then(() => { if (PD_PICS && typeof render === 'function') render(); });
   const fs = U / 22, pad = big ? U * .12 : U * .03;
-  const body = img ? `<image href="${img}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet"/><rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#999" stroke-width="${U / 600}"/>`
-    : `<rect x="0" y="0" width="${W}" height="${H}" fill="#eef1f4" stroke="#444" stroke-width="${U / 300}"/><text x="${W / 2}" y="${H / 2}" font-size="${fs}" text-anchor="middle" fill="#555" style="font-family:Tahoma">${esc(p.design || 'باب قواطع')}</text>`;
-  const dims = big ? `<text x="${W / 2}" y="${H + U * .07}" font-size="${fs * .9}" text-anchor="middle" fill="#2e3192" style="font-family:Tahoma" direction="ltr">${W}</text><text x="${-U * .04}" y="${H / 2}" font-size="${fs * .9}" text-anchor="middle" fill="#2e3192" style="font-family:Tahoma" direction="ltr" transform="rotate(-90 ${-U * .04} ${H / 2})">${H}</text>` : '';
+  const body = img ? `<image href="${img}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet"/>` : pdiVec(p, W, H);
+  const dims = big ? `<line x1="0" y1="${H + U * .045}" x2="${W}" y2="${H + U * .045}" stroke="#2e3192" stroke-width="${U / 500}"/><text x="${W / 2}" y="${H + U * .045 + fs * 1.1}" font-size="${fs * .9}" text-anchor="middle" fill="#2e3192" style="font-family:Tahoma" direction="ltr">${W}</text><line x1="${-U * .045}" y1="0" x2="${-U * .045}" y2="${H}" stroke="#2e3192" stroke-width="${U / 500}"/><text x="${-U * .045 - fs * .5}" y="${H / 2}" font-size="${fs * .9}" text-anchor="middle" fill="#2e3192" style="font-family:Tahoma" direction="ltr" transform="rotate(-90 ${-U * .045 - fs * .5} ${H / 2})">${H}</text>` : '';
   return `<svg viewBox="${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad + (big ? U * .05 : 0)}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="باب قواطع">${body}${dims}</svg>`; }
 const pdiShm = it => { const p = it.pivot || {}; return `<span><i>المقاس (الطول × العرض)</i><b dir="ltr">${it.H} × ${it.W}</b></span><span><i>الموديل</i><b>${esc(pdiDesign(p))}</b></span><span><i>النوع</i><b>${esc(pdiTxt(p))}</b></span>${p.color ? `<span><i>اللون</i><b>${esc(p.color)}</b></span>` : ''}`; };
 const pvArea = L => (L || []).reduce((a, x) => a + (+x.W || 0) * (+x.H || 0) / 1e6, 0);
