@@ -5136,7 +5136,7 @@ function renderQuoteDoc() {
   if (!TPLS) { $('#main').innerHTML = '<p class="hint" style="padding:20px">جاري تحميل القوالب…</p>'; loadTpls().then(() => { if (tab === 'print' && printView === 'quote') render(); }); return; }
   const st = P.qDoc = P.qDoc || {}, tpl = TPLS.find(t => t.id === st.tpl), qc = totals(), { rows, sub, net } = qc, day = st.date || isoDay(Date.now()); st._total = net;
   const n2 = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); // KD: 3 decimals
-  $('#main').innerHTML = DQ_CSS + `<div class="tools noprint" style="width:min(100%,794px);margin:0 auto 8px">${moneyTools('q')}<span class="hint">للطباعة أو PDF: زر «طباعة / PDF»</span>${SRV.on && SRV.ssoUser && can('quote') && canEditP(P) ? `<button type="button" id="qMake" style="background:#2e7d32;color:#fff;border-color:#1b5e20;white-space:nowrap;font-weight:700">✅ إنشاء عرض سعر</button>${(P.qDoc || {}).made ? `<span class="hint" style="color:#1b5e20">✓ آخر عرض انحفظ بالمبيعات: <b>${esc(P.qDoc.made.ref || '')}</b> — ${new Date(P.qDoc.made.t).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })} — ${kdw(+P.qDoc.made.net || 0)} د.ك</span>` : '<span class="hint" style="color:#8a5a00">عرض السعر للحين ما انحفظ بالمبيعات</span>'}` : ''}${SRV.on && SRV.ssoUser && can('quote') ? '<button type="button" id="qWa" style="background:#25D366;color:#fff;border-color:#1da851;white-space:nowrap">📲 إرسال للعميل واتساب</button>' : ''}</div>
+  $('#main').innerHTML = DQ_CSS + `<div class="tools noprint" style="width:min(100%,794px);margin:0 auto 8px">${moneyTools('q')}<span class="hint">للطباعة أو PDF: زر «طباعة / PDF»</span>${SRV.on && SRV.ssoUser && can('quote') && canEditP(P) ? `<button type="button" id="qMake" style="background:#2e7d32;color:#fff;border-color:#1b5e20;white-space:nowrap;font-weight:700">✅ إنشاء عرض سعر</button>${(P.qDoc || {}).made && quoteNeedsMake() ? `<span class="hint" style="color:#c62828">⚠ عرض السعر تغيّر بعد آخر حفظ (${esc(P.qDoc.made.ref || '')}) — اضغط «إنشاء عرض سعر» من جديد قبل الطباعة</span>` : (P.qDoc || {}).made ? `<span class="hint" style="color:#1b5e20">✓ آخر عرض انحفظ بالمبيعات: <b>${esc(P.qDoc.made.ref || '')}</b> — ${new Date(P.qDoc.made.t).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })} — ${kdw(+P.qDoc.made.net || 0)} د.ك</span>` : '<span class="hint" style="color:#8a5a00">عرض السعر للحين ما انحفظ بالمبيعات — ما ينطبع قبل «إنشاء عرض سعر»</span>'}` : ''}${SRV.on && SRV.ssoUser && can('quote') ? '<button type="button" id="qWa" style="background:#25D366;color:#fff;border-color:#1da851;white-space:nowrap">📲 إرسال للعميل واتساب</button>' : ''}</div>
   ${docEditor('q', tpl, st)}
   <div class="dq" dir="${isEN() ? 'ltr' : 'rtl'}">${head('عرض سعر', 'QUOTATION', [['رقم عرض السعر', docNo('Q', day)], ['تاريخ الإصدار', day], ['صلاحية العرض حتى', addDays(day, st.valid || 7)]])}
     ${st.bank ? `<div class="dqpre" style="margin-top:0"><b>السادة / ${esc(st.bankName || 'البنك')} المحترمين</b><br>تحية طيبة وبعد،<br>نفيدكم بأن السيد/ <b>${esc(P.client || '')}</b>${P.civil ? '، حامل البطاقة المدنية رقم <b>' + esc(P.civil) + '</b>' : ''}، قد تقدم إلينا بطلب عرض سعر لتوريد وتركيب أعمال الألمنيوم لمشروعه الكائن في ${esc(P.address || '')}${P.paci ? ' (الرقم الآلي ' + esc(P.paci) + ')' : ''}، وعليه نرفق لكم عرض السعر التالي بقيمة إجمالية <b>${kdw(net)} د.ك</b> (${tafqeet(net)}).</div>` : ''}
@@ -5156,6 +5156,7 @@ function renderQuoteDoc() {
   if ($('#qWa')) $('#qWa').onclick = async () => { // the same page as «طباعة / PDF» → a PDF on the sales quotation → the customer's WhatsApp
     const st = P.qDoc || {}; if (!(TPLS || []).some(t => t.id === st.tpl)) return amkToast('اختار القالب أول — من «القالب» فوق عرض السعر', 'info');
     if (!(P.dj && P.dj.customer_id)) { if (djNeedLink(() => $('#qWa') && $('#qWa').click())) return; }
+    if (quoteNeedsMake()) return quoteMakeFirst(() => $('#qWa') && $('#qWa').click());
     if (!confirm(`إرسال عرض السعر للعميل «${P.client || P.name || ''}» على الواتساب (ملف PDF)؟`)) return;
     if (canEditP(P)) { P.qDoc = P.qDoc || {}; P.qDoc.sent = Date.now(); if (!P.qDoc.date) P.qDoc.date = isoDay(Date.now()); save(); }
     const html = printHtml(); if (!html) return; const b = $('#qWa'); b.disabled = true; amkToast('⏳ يجهز الـ PDF ويرسله…', 'info');
@@ -5942,6 +5943,12 @@ const contractNeeds = p => { const out = [];
   else if (p.homeSame === true ? !addrFull(p, 'addr') : !addrFull(p, 'home')) out.push(p.homeSame === true ? 'عنوان المشروع كامل (المنطقة، القطعة، الشارع، المنزل) — لأنه نفس عنوان السكن' : 'عنوان السكن كامل (المنطقة، القطعة، الشارع، المنزل)');
   return out; };
 // «إنشاء عرض سعر»: the quotation as it stands is saved in the sales system (PDF on the quotation + a dated copy in the customer's files) — the employee knows it was made
+// a quotation is printed / sent only after «إنشاء عرض سعر» saved it in the sales system — and again after any change (price or template)
+function quoteNeedsMake() { if (!(SRV.on && SRV.ssoUser && P && can('quote') && canEditP(P))) return false; const m = (P.qDoc || {}).made; if (!m) return true;
+  if (Math.abs((+m.net || 0) - (+quoteCalc().net || 0)) > 0.009) return true; return !!(m.tpl && m.tpl !== (P.qDoc || {}).tpl); }
+function quoteMakeFirst(then) { const m = (P.qDoc || {}).made;
+  winDlg('احفظ عرض السعر أول', `<p>${m ? 'عرض السعر تغيّر بعد آخر حفظ (السعر أو القالب).' : 'عرض السعر للحين ما انحفظ بنظام المبيعات.'}</p><p>لازم تضغط <b>«✅ إنشاء عرض سعر»</b> قبل الطباعة أو الإرسال — عشان كل عرض يعطاه العميل يكون محفوظ بالمبيعات.</p>`,
+    async () => { $('#dlg').close(); await quoteMake(); if (!quoteNeedsMake() && then) then(); }, { ok: '✅ إنشاء عرض سعر الحين' }); return false; }
 var quoteMake = async function () {
   const st = P.qDoc || {}; if (!(TPLS || []).some(t => t.id === st.tpl)) { amkToast('اختار القالب أول — من «القالب» فوق عرض السعر، وبعدها «إنشاء عرض سعر»', 'info'); const d = document.querySelector('#main details.dqed'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
   if (!(P.dj && P.dj.customer_id)) { if (djNeedLink(quoteMake)) return; }
@@ -5949,7 +5956,7 @@ var quoteMake = async function () {
   const html = printHtml(); if (!html) return; const b = $('#qMake'); if (b) b.disabled = true; amkToast('⏳ يحفظ عرض السعر بنظام المبيعات…', 'info');
   try { let r = null; for (let i = 0; i < 8; i++) { await new Promise(ok => setTimeout(ok, i ? 2000 : 1200));
       try { r = await api('POST', 'projects/' + encodeURIComponent(P.id) + '/qsave', { html }); break; } catch (e) { if (e.error !== 'pending' || i === 7) throw e; } }
-    P.qDoc.made = { t: Date.now(), ref: r.quotation || '', net: +r.net || quoteCalc().net }; save(); render();
+    P.qDoc.made = { t: Date.now(), ref: r.quotation || '', net: quoteCalc().net, snet: +r.net || 0, tpl: P.qDoc.tpl }; save(); render();
     winDlg('✅ انحفظ عرض السعر', `<p>عرض السعر <b>${esc(r.quotation || '')}</b> بقيمة <b>${kdw(+r.net || 0)} د.ك</b> انحفظ بنظام المبيعات.</p><p class="hint">ونسخة PDF منه انحفظت بملفات العميل (مجلد «عروض الأسعار») — كل عرض تسويه يبقى محفوظ.</p>`);
   } catch (e) { amkToast('⚠ ما انحفظ: ' + (e.message === 'pending' ? 'نظام المبيعات ما رد — جرب بعد شوي' : e.message), 'err'); } finally { const b2 = $('#qMake'); if (b2) b2.disabled = false; } };
 function contractMake() {
@@ -5980,6 +5987,7 @@ function doPrint(o = {}) {
   if (P && (printView === 'quote' || printView === 'contract')) { const st = printView === 'quote' ? P.qDoc || {} : P.cDoc || {};
     if (!(TPLS || []).some(t => t.id === st.tpl)) { amkToast('اختار القالب أول — من «القالب» فوق ' + (printView === 'quote' ? 'عرض السعر' : 'العقد') + '، وبعدها اطبع', 'info');
       const d = document.querySelector('#main details.dqed'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { const q = document.getElementById('dqQ'); if (q) q.focus(); }, 350); } return; } }
+  if (printView === 'quote' && !o.made && quoteNeedsMake()) return quoteMakeFirst(() => doPrint({ made: 1 }));
   if (printView === 'quote' && P && canEditP(P)) { P.qDoc = P.qDoc || {}; P.qDoc.sent = Date.now(); if (!P.qDoc.date) P.qDoc.date = isoDay(Date.now()); save(); setTimeout(() => { try { bellRefresh(); } catch (e) {} }, 300); } /* the quotation's validity runs from the day it was printed */
   let framed = true; try { framed = window.self !== window.top; } catch (e) {}
   if (!framed) return window.print();
