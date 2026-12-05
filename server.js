@@ -342,6 +342,10 @@ async function apiRoute(req, res, route) {
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       const b = await body(req); const r = await djCall(req, 'quote/whatsapp/', { method: 'POST', timeout: 120000, body: { project_id: p.id, html: String(b.html || '').slice(0, 15000000) } });
       return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
+    if (lk[2] === 'qsave' && req.method === 'POST') { // «إنشاء عرض سعر»: the quotation as it stands → saved in the sales system (PDF + dated copy in the customer's files)
+      if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
+      const b = await body(req); const r = await djCall(req, 'quote/save/', { method: 'POST', timeout: 120000, body: { project_id: p.id, html: String(b.html || '').slice(0, 15000000) } });
+      return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
     if (lk[2] === 'pdsend' && req.method === 'POST') { // «أبواب القواطع» → partition door approvals on the measurement request in the sales system
       if (!DJ_ON || !p.dj || !p.dj.customer_id) return send(res, 409, { error: 'اربط المشروع بعميل من نظام المبيعات أول' });
       const b = await body(req); const doors = Array.isArray(b.doors) ? b.doors.slice(0, 60) : [];
