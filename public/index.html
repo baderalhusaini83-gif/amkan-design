@@ -5979,7 +5979,7 @@ function quickContract(o = {}) {
 function doPrint(o = {}) {
   if (['contract', 'gApp'].includes(printView) && djNeedLink(doPrint)) return;
   // printing the contract of a project that is not a contract yet: the sales system only gets a contract when the project becomes «عقد»
-  if (printView === 'contract' && P && !ACTIVE_ST.includes(P.status) && !o.only && canEditP(P)) {
+  if (printView === 'contract' && P && !ACTIVE_ST.includes(P.status) && !o.only && canEditP(P) && !(SRV.on && SRV.ssoUser)) {
     if (!confirm('المشروع للحين «' + (P.status || 'طلب تسعير') + '».\nتبي تحوّله لعقد؟ (يوصل نظام المبيعات ويتقفل المخطط عليه)\n\nموافق = يتحول لعقد ويطبع · إلغاء = يطبع مسودة بس')) return doPrint({ only: 1 });
     return quickContract(); }
   if (printView === 'quote' && SRV.on && SRV.ssoUser && P && !(P.dj && P.dj.customer_id)) { if (!String(P.client || '').trim()) { if (djNeedLink(doPrint)) return; } else djAutoLink(); }
@@ -5988,6 +5988,11 @@ function doPrint(o = {}) {
     if (!(TPLS || []).some(t => t.id === st.tpl)) { amkToast('اختار القالب أول — من «القالب» فوق ' + (printView === 'quote' ? 'عرض السعر' : 'العقد') + '، وبعدها اطبع', 'info');
       const d = document.querySelector('#main details.dqed'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { const q = document.getElementById('dqQ'); if (q) q.focus(); }, 350); } return; } }
   if (printView === 'quote' && !o.made && quoteNeedsMake()) return quoteMakeFirst(() => doPrint({ made: 1 }));
+  // the contract too: printed only after «إنشاء عقد» made it (and sent it to the sales system) — no draft contracts on paper
+  if (printView === 'contract' && P && !P.contract && SRV.on && SRV.ssoUser) {
+    if (!canEditP(P) || !can('quote')) return amkToast('العقد للحين ما انعمل — صاحب المشروع يسويه من «إنشاء عقد»', 'info');
+    return winDlg('أنشئ العقد أول', '<p>العقد للحين ما انعمل.</p><p>لازم تضغط <b>«✅ إنشاء عقد»</b> قبل الطباعة — المشروع يصير «عقد» ويوصل نظام المبيعات، والمخطط يتقفل عليه.</p>',
+      () => { $('#dlg').close(); setTimeout(() => { quickContract({ noPrint: true }); if (P.contract) doPrint({ only: 1 }); }, 50); }, { ok: '✅ إنشاء عقد الحين واطبعه' }); }
   if (printView === 'quote' && P && canEditP(P)) { P.qDoc = P.qDoc || {}; P.qDoc.sent = Date.now(); if (!P.qDoc.date) P.qDoc.date = isoDay(Date.now()); save(); setTimeout(() => { try { bellRefresh(); } catch (e) {} }, 300); } /* the quotation's validity runs from the day it was printed */
   let framed = true; try { framed = window.self !== window.top; } catch (e) {}
   if (!framed) return window.print();
