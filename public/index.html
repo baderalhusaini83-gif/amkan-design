@@ -2815,7 +2815,7 @@ function pdiSale(it) { const c = pdiCfg(), p = it.pivot || {}, leaf = +c['p_' + 
 const pdiDesign = p => p.design ? `${p.design} ${(PD_DESIGNS.find(z => z[0] === p.design) || [])[1] || ''}`.trim() : 'الموديل يتحدد بالاعتماد';
 const pdiSum = it => { const p = it.pivot || {}; return ['باب قواطع', pdiDesign(p), `${it.H} × ${it.W}`, pdiTxt(p), p.color ? 'اللون ' + p.color : ''].filter(Boolean).join(' · '); };
 function pdiDesc(it) { const p = it.pivot || {}, s = pdiSale(it);
-  return `${esc(it.name || 'باب قواطع')} — باب قواطع ${esc(pdiDesign(p))} <small>مقاس <bdi>${it.H} × ${it.W}</bdi> ملم</small><br><small>${esc(pdiTxt(p))}${p.color ? ' · اللون ' + esc(p.color) : ''}</small>`
+  const nm0 = it.name || 'باب قواطع'; return `${esc(nm0)}${/^باب قواطع/.test(nm0) ? '' : ' — باب قواطع'} · ${esc(pdiDesign(p))} <small>مقاس <bdi>${it.H} × ${it.W}</bdi> ملم</small><br><small>${esc(pdiTxt(p))}${p.color ? ' · اللون ' + esc(p.color) : ''}</small>`
     + (s.fx && can('prices') ? `<br><small>${esc(pdiType(p)[1])} ${kdw(s.leaf)} د.ك + ثابت فوق ${kdw(s.fx)} د.ك</small>` : '') + (it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''); }
 // a clean drawing of the partition door from its choices (frame, transom, leaves by type, filling by model, handle, swing) — used when the approval picture is not loaded
 function pdiVec(p, W, H) {
