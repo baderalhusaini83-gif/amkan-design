@@ -7605,6 +7605,15 @@ function addDeco(L) {
 (() => { let q = 0; const fit = () => { q = 0; if (innerWidth > 760) return; const PW = { sheet: 820, fhp: 1123 }; document.querySelectorAll('.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp').forEach(s => { const w = (s.parentElement && s.parentElement.clientWidth) || innerWidth, n = s.classList.contains('sheet') ? PW.sheet : s.classList.contains('fhp') ? PW.fhp : 794; s.style.setProperty('--fz', Math.min(1, Math.max(.25, (w - 8) / n)).toFixed(3)); }); };
   const go = () => { if (!q) q = requestAnimationFrame(fit); }; addEventListener('resize', go); try { new MutationObserver(go).observe(document.getElementById('main'), { childList: true, subtree: true }); } catch (e) {} })();
 document.getElementById('fPrint').onclick = () => doPrint();
+// like iWinDoor / AutoCAD: Space repeats the last ribbon command (a new rectangle, a mullion…), Enter confirms the open window («التصديق»)
+let lastTool = null; const NO_REPEAT = /^(i3d|f3d|c3d|cFace|facPlan|plan|facade|pdoors|fcZin|fcZout|plBack|note|imp)$/;
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#ribbon [data-tool]'); if (b && !NO_REPEAT.test(b.dataset.tool)) lastTool = b.dataset.tool; }, true);
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  const ae = document.activeElement, typing = ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable), dlg = $('#dlg');
+  if (e.key === 'Enter' && dlg && dlg.open && !(ae && /^(TEXTAREA|BUTTON|A)$/.test(ae.tagName)) && !e.defaultPrevented) { const ok = dlg.querySelector('#wOk'); if (ok && !ok.disabled) { e.preventDefault(); ok.click(); } return; }
+  if ((e.key === ' ' || e.code === 'Space') && !typing && !(dlg && dlg.open) && tab === 'design' && lastTool) { const b = document.querySelector(`#ribbon [data-tool="${lastTool}"]`); if (b && !b.disabled) { e.preventDefault(); if (ae && ae.blur) ae.blur(); b.click(); } }
+});
 window.__amk = () => ({ setPV: v => { tab = 'print'; printView = v; render(); }, rc: () => renderContract(), setSrv: (u) => { SRV.on = true; SRV.ssoUser = u; }, checkRules, P, cur, SRV, ov: () => overrides, gaRows, payDialog, gaBeforeEdit, gaAfterEdit, gaLogDiffs, gaDiffs, glassCharge, glassPaid, gaContractItems, GS, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
 async function boot() {
   await detectServer();
