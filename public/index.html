@@ -3471,9 +3471,9 @@ function fac3d(it) {
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1), Hm = Math.max(...I.map(z => +z.H || 0), 1);
   const k = Math.min(560 / span, 340 / Hm), H = Math.round(Hm * k), pw = Math.max(4, Math.round(50 * k)), sh = shadeOf(I[0]) || ['#8f99a3', '#b9c2ca'];
   const faces = L2.map((l, n) => { const z = I[n], w = Math.round(l.w * k), h = Math.round((+z.H || 0) * k), on = z === it, ang = Math.atan2(-l.dy, l.dx) * 180 / Math.PI;
-    return `<div data-cface="${P.items.indexOf(z)}" style="position:absolute;left:0;top:${-h / 2}px;width:${w}px;height:${h}px;transform-origin:left center;transform:translate3d(${Math.round((l.x1 - cx) * k)}px,0,${Math.round((l.y1 - cy) * k)}px) rotateY(${ang}deg);outline:${on ? '3px solid var(--sym,#ff6a00)' : '1px solid rgba(0,0,0,.25)'};outline-offset:-3px;transform-style:preserve-3d">${face2(z)}
+    return `<div data-cface="${P.items.indexOf(z)}" style="position:absolute;left:0;top:${H / 2 - h}px;width:${w}px;height:${h}px;transform-origin:left center;transform:translate3d(${Math.round((l.x1 - cx) * k)}px,0,${Math.round((l.y1 - cy) * k)}px) rotateY(${ang}deg);outline:${on ? '3px solid var(--sym,#ff6a00)' : '1px solid rgba(0,0,0,.25)'};outline-offset:-3px;transform-style:preserve-3d">${face2(z)}
       <div style="position:absolute;top:-22px;left:50%;transform:translateX(-50%);font:700 12px Tahoma,Arial;color:${on ? '#ff6a00' : '#1d5f93'};white-space:nowrap;pointer-events:none">${esc(z.num || '')}</div></div>`; }).join('');
-  const posts = L2.slice(1).map(l => `<div style="position:absolute;left:${-pw / 2}px;top:${-H / 2 - 2}px;width:${pw}px;height:${H + 4}px;background:${sh[0]};transform:translate3d(${Math.round((l.x1 - cx) * k)}px,0,${Math.round((l.y1 - cy) * k)}px) rotateY(${Math.atan2(-l.dy, l.dx) * 180 / Math.PI - 45}deg);pointer-events:none"></div>`).join(''); // the post where the facade turns
+  const posts = L2.slice(1).map((l, n) => { const hh = Math.round(Math.max(+I[n].H || 0, +I[n + 1].H || 0) * k); return `<div style="position:absolute;left:${-pw / 2}px;top:${H / 2 - hh - 2}px;width:${pw}px;height:${hh + 4}px;background:${sh[0]};transform:translate3d(${Math.round((l.x1 - cx) * k)}px,0,${Math.round((l.y1 - cy) * k)}px) rotateY(${Math.atan2(-l.dy, l.dx) * 180 / Math.PI - 45}deg);pointer-events:none"></div>`; }).join(''); // the post where the facade turns
   const floor = `<div style="position:absolute;left:${-span * k / 2 - 40}px;top:${H / 2 + 2}px;width:${span * k + 80}px;height:${span * k + 80}px;transform-origin:center top;transform:rotateX(90deg) translateY(${-(span * k + 80) / 2}px);background:radial-gradient(#0000001a,#0000 70%);pointer-events:none"></div>`;
   return `<div class="c3d" data-fac="1" style="position:relative;min-height:100%;height:100%;display:flex;justify-content:center;align-items:center;perspective:${Math.round(Math.max(H, span * k) * 3.2)}px;cursor:grab;touch-action:none;user-select:none">
     <div class="c3g" dir="ltr" style="position:relative;width:0;height:0;transform-style:preserve-3d">${floor}${faces}${posts}</div>
@@ -3484,16 +3484,16 @@ function fac3d(it) {
 function facDialog(it) {
   const g0 = it && it.facG, I = g0 ? facItems(g0) : [], last = P.items[cur] || {};
   const sysOpt = sysList().filter(x => x.type !== 'Pipes' && x.type !== 'Folding' && x.type !== 'Frameless'), cs = (I[0] || last).sys;
-  let rows = I.length ? I.map(x => ({ w: x.W, turn: x.facTurn || 'R', id: x.id })) : [{ w: 1000 }, { w: 1400, turn: 'L' }, { w: 1300, turn: 'R' }, { w: 6200, turn: 'L' }];
+  let rows = I.length ? I.map(x => ({ w: x.W, h: x.H, turn: x.facTurn || 'R', id: x.id })) : [{ w: 1000, h: 4550 }, { w: 1400, h: 4550, turn: 'L' }, { w: 1300, h: 4550, turn: 'R' }, { w: 6200, h: 4550, turn: 'L' }];
   const nm0 = I.length ? (I[0].name || '').split(' — ')[0] : '';
   winDlg(it ? 'واجهة مكسّرة — الأضلاع والمقاسات' : 'واجهة مكسّرة جديدة (مخطط من فوق)', `<p class="hint" style="margin-top:0">ارسمها مثل الورقة: كل ضلع عرضه، ولفّة الواجهة قبله (يمين أو يسار وانت ماشي على الواجهة). كل ضلع يصير مادة تقسمها وتسعّرها عادي، والمخطط يطلع جنب الرسمة وبالطباعة.</p>` +
     fr('النظام', `<select id="fcSys">${sysOpt.map(x => `<option value="${x.id}" ${x.id === cs ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`) +
-    fr('الارتفاع (ملم)', `<input id="fcH" type="number" min="100" value="${I.length ? I[0].H : 4550}">`) + fr('الاسم / المكان', `<input id="fcN" value="${esc(nm0)}" placeholder="مثلاً: واجهة الدرج">`) +
+    fr('الارتفاع للكل (ملم)', `<input id="fcH" type="number" min="100" value="${I.length ? I[0].H : 4550}">`, 'يعبّي ارتفاع كل الأضلاع — وتقدر تغيّر ارتفاع أي ضلع بروحه بالجدول') + fr('الاسم / المكان', `<input id="fcN" value="${esc(nm0)}" placeholder="مثلاً: واجهة الدرج">`) +
     fr('أول ضلع', `<select id="fcSt"><option value="S" ${(I[0] || { facStart: 'S' }).facStart === 'S' ? 'selected' : ''}>عمودي (من فوق لتحت)</option><option value="E" ${(I[0] || {}).facStart === 'E' ? 'selected' : ''}>أفقي</option></select>`) +
-    `<div style="display:grid;grid-template-columns:1fr 250px;gap:10px;align-items:start"><div><table class="nostack" style="width:100%;border-collapse:collapse"><thead><tr><th>#</th><th>اللفّة قبله</th><th>العرض (ملم)</th><th></th></tr></thead><tbody id="fcRows"></tbody></table>
+    `<div style="display:grid;grid-template-columns:1fr 250px;gap:10px;align-items:start"><div><table class="nostack" style="width:100%;border-collapse:collapse"><thead><tr><th>#</th><th>اللفّة قبله</th><th>العرض (ملم)</th><th>الارتفاع (ملم)</th><th></th></tr></thead><tbody id="fcRows"></tbody></table>
     <button type="button" id="fcAdd" style="margin-top:6px">+ ضلع</button></div><div id="fcPrev" style="height:230px;border:1px solid var(--line);border-radius:8px;background:#fff"></div></div><p id="fcWarn" style="color:#c62828;margin:6px 0 0"></p>`,
     () => { rd(); const H = Math.round(+$('#fcH').value || 0), sys = $('#fcSys').value, nm = $('#fcN').value.trim() || 'واجهة مكسّرة', st = $('#fcSt').value;
-      if (H < 100) { $('#fcWarn').textContent = '⚠ اكتب الارتفاع'; return false; } if (rows.length < 2 || rows.some(r => !(+r.w >= 50))) { $('#fcWarn').textContent = '⚠ لازم ضلعين على الأقل، وكل ضلع له عرض'; return false; }
+      if (rows.length < 2 || rows.some(r => !(+r.w >= 50) || !(+r.h >= 100))) { $('#fcWarn').textContent = '⚠ لازم ضلعين على الأقل، وكل ضلع له عرض وارتفاع'; return false; }
       const gone = I.filter(x => !rows.some(r => r.id === x.id)); if (gone.length && !confirm(`بتنحذف ${gone.length} من أضلاع الواجهة (${gone.map(x => x.num).join('، ')}) مع تقسيمها. تكمل؟`)) return false;
       if (I.length) snap(I[0]);
       const g = g0 || 'f' + Date.now().toString(36), base = I.length ? String(I[0].num || '').replace(/[A-Z]$/, '') : nextNum({});
@@ -3502,17 +3502,17 @@ function facDialog(it) {
       rows.forEach((r, i) => { let x = r.id && P.items.find(y => y.id === r.id);
         if (!x) { x = Object.assign(blankItem(), { sys, color: last.color || L.settings.defColorID, shade: last.shade || 'RAL 9005', glass: last.glass || L.settings.defGlassName, tree: { t: 'fix' } }); P.items.push(x); }
         if (x.sys !== sys) { x.sys = sys; x.tree = { t: 'fix' }; }
-        Object.assign(x, { W: Math.round(+r.w), H, facG: g, facI: i, facStart: st, num: base + String.fromCharCode(65 + i), name: nm + ' — الضلع ' + (i + 1) }); if (i) x.facTurn = r.turn === 'L' ? 'L' : 'R'; else delete x.facTurn;
+        Object.assign(x, { W: Math.round(+r.w), H: Math.round(+r.h), facG: g, facI: i, facStart: st, num: base + String.fromCharCode(65 + i), name: nm + ' — الضلع ' + (i + 1) }); if (i) x.facTurn = r.turn === 'L' ? 'L' : 'R'; else delete x.facTurn;
         if (first < 0) first = P.items.indexOf(x); });
       cur = it ? Math.max(0, P.items.indexOf(it)) : first; if (cur < 0) cur = first; selC = null; selM = null; tool = 'sel'; view.fplan = 1; if (!it) { view.f3d = 1; view.c3dYaw = null; view.c3dPitch = null; } store.set('amkan.view', view); save(); render(); }, { wide: true });
-  const rd = () => { document.querySelectorAll('#fcRows tr').forEach((tr, i) => { const w = tr.querySelector('[data-w]'), t = tr.querySelector('[data-t]'); rows[i].w = +w.value || 0; if (t) rows[i].turn = t.value; }); };
-  const prev = () => { const H = +$('#fcH').value || 0; $('#fcPrev').innerHTML = facPlanSvgOf(rows.map((r, i) => ({ w: r.w, h: H, turn: r.turn, num: String(i + 1) })), $('#fcSt').value); };
+  const rd = () => { document.querySelectorAll('#fcRows tr').forEach((tr, i) => { const w = tr.querySelector('[data-w]'), t = tr.querySelector('[data-t]'); rows[i].w = +w.value || 0; rows[i].h = +tr.querySelector('[data-h]').value || 0; if (t) rows[i].turn = t.value; }); };
+  const prev = () => { $('#fcPrev').innerHTML = facPlanSvgOf(rows.map((r, i) => ({ w: r.w, h: r.h, turn: r.turn, num: String(i + 1) })), $('#fcSt').value); };
   const draw2 = () => { $('#fcRows').innerHTML = rows.map((r, i) => `<tr><td style="text-align:center"><b>${i + 1}</b></td><td>${i ? `<select data-t>${[['R', '↱ يمين'], ['L', '↰ يسار']].map(([k, t]) => `<option value="${k}" ${r.turn === k ? 'selected' : ''}>${t}</option>`).join('')}</select>` : '<span class="hint">البداية</span>'}</td>
-      <td><input data-w type="number" min="50" value="${r.w ? Math.round(r.w) : ''}" style="width:110px"></td><td>${rows.length > 2 ? `<button type="button" data-rm="${i}" title="حذف الضلع" style="color:#c62828">✕</button>` : ''}</td></tr>`).join('');
+      <td><input data-w type="number" min="50" value="${r.w ? Math.round(r.w) : ''}" style="width:100px"></td><td><input data-h type="number" min="100" value="${r.h ? Math.round(r.h) : ''}" style="width:100px"></td><td>${rows.length > 2 ? `<button type="button" data-rm="${i}" title="حذف الضلع" style="color:#c62828">✕</button>` : ''}</td></tr>`).join('');
     document.querySelectorAll('#fcRows input,#fcRows select').forEach(e => { e.addEventListener('input', () => { rd(); prev(); }); e.addEventListener('change', () => { rd(); prev(); }); });
     document.querySelectorAll('#fcRows [data-rm]').forEach(b => b.onclick = () => { rd(); rows.splice(+b.dataset.rm, 1); draw2(); }); prev(); };
-  $('#fcAdd').onclick = () => { rd(); const lt = rows[rows.length - 1] || {}; rows.push({ w: 1000, turn: lt.turn === 'L' ? 'R' : 'L' }); draw2(); };
-  ['#fcH', '#fcSt'].forEach(q => { $(q).addEventListener('input', prev); $(q).addEventListener('change', prev); });
+  $('#fcAdd').onclick = () => { rd(); const lt = rows[rows.length - 1] || {}; rows.push({ w: 1000, h: +$('#fcH').value || lt.h || 0, turn: lt.turn === 'L' ? 'R' : 'L' }); draw2(); };
+  $('#fcSt').addEventListener('change', prev); $('#fcH').addEventListener('input', () => { rd(); const v = +$('#fcH').value || 0; if (v >= 100) { rows.forEach(r => { r.h = v; }); draw2(); setTimeout(() => $('#fcH').focus()); } });
   draw2();
 }
 function cornerDialog(it) {
