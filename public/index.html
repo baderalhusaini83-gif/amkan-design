@@ -932,7 +932,7 @@ function fixAdds(it, r) { const a = [];
 // item numbers: next = biggest number + 1; held items (hold) stay in the list but are left out of totals and printing
 // curtain wall, skylight, pipes and folding have their own letter series (CW1, SKY1, PIPE1, FOLD1…) outside the normal 1, 2, 3 numbering
 // one rule for every new item: windows and sliding share the W series (W1, W2…), doors D1…, and each special kind its own letters; old plain numbers stay as they were
-const NUM_PFX = { win: 'W', slide: 'W', door: 'D', cw: 'CW', fl: 'FL', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', pivot: 'PV', box: 'BOX' };
+const NUM_PFX = { win: 'W', slide: 'W', door: 'D', cw: 'CW', fl: 'FL', sky: 'SKY', pipe: 'PIPE', fold: 'FOLD', plise: 'PL', pivot: 'PV', pdoor: 'PD', box: 'BOX' };
 // an automatic W/D number follows the item when its kind changes (a window gets a door leaf → D3); a number typed by hand or an old plain number is never touched
 function fixNumSeries(it) { const m = /^(W|D)(\d+)$/.exec(String(it.num || '')), pf = numPfx(it); if (!m || m[1] === pf || !['W', 'D'].includes(pf) || it.numHand) return; const was = it.num, nn = nextNum(it); it.num = nn; if (isDefName(it.name, was)) it.name = defName(it, nn); }
 const defName = (it, n) => (itemCat(it) === 'slide' ? 'سحاب ' : 'المادة ') + n, isDefName = (nm, n) => nm === 'المادة ' + n || nm === 'سحاب ' + n;
@@ -2039,6 +2039,7 @@ const TI = {
   deco: '<rect x="3" y="3" width="18" height="18" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.4"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#fff" stroke-width="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#9aa1a8" stroke-width=".5"/>',
   skyTop: '<rect x="3" y="3" width="18" height="18" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.6"/><path d="M3 3L21 21M21 3L3 21" stroke="#4a4f55" stroke-width="1.2"/>',
   sky3d: '<path d="M3 9L12 4L21 9L12 14Z" fill="#cfe7f7" stroke="#4a4f55" stroke-width="1.3"/><path d="M3 9L12 20L21 9M12 14V20" fill="none" stroke="#4a4f55" stroke-width="1.3"/><path d="M12 23v-2" stroke="#e07b00" stroke-width="2"/>',
+  pdoor: '<rect x="5" y="2" width="14" height="20" fill="#eef1f4" stroke="#4a4f55" stroke-width="1.5"/><rect x="8" y="5" width="8" height="6" fill="#9fd3f0" stroke="#4a4f55" stroke-width=".8"/><rect x="8" y="13" width="8" height="6" fill="#c9ced3" stroke="#4a4f55" stroke-width=".8"/><circle cx="16.5" cy="12" r="1" fill="#4a4f55"/>',
   pivot: '<rect x="6" y="2" width="12" height="20" fill="#e9dcc6" stroke="#4a4f55" stroke-width="1.5"/><path d="M9 2v20" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="2 1.5"/><circle cx="9" cy="20" r="1.4" fill="#c0392b"/><rect x="15" y="8" width="1.4" height="8" fill="#333"/>',
   plise: '<rect x="3" y="3" width="18" height="18" fill="none" stroke="#555" stroke-width="1.6"/><path d="M5 4v16M7 4v16M9 4v16M11 4v16" stroke="#8d9096" stroke-width="1.2"/><rect x="12" y="4" width="2.2" height="16" fill="#555"/><path d="M5 9h7M5 15h7" stroke="#555" stroke-width=".7" stroke-dasharray="1 1"/>',
   sky: '<path d="M2 19L12 6L22 19z" fill="#bfe3fa" stroke="#3a8fd0" stroke-width="1.3"/><path d="M12 6V19M7 12.5l1.5 6.5M17 12.5l-1.5 6.5" stroke="#3a8fd0" stroke-width=".9"/><circle cx="19" cy="4.5" r="2.2" fill="#f5b400"/>',
@@ -2156,7 +2157,7 @@ function slIco(code, size) {
 }
 function designRibbon(sliding, cw) {
   const d = sliding ? 'disabled title="غير متاح بنظام السحاب"' : '';
-  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]);
+  let h = GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('pdoor', 'باب قواطع') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]);
   { const ci = P && P.items[cur]; if (ci && !ci.cornerG && !ci.sky) h += GRP('العرض', RB('i3d', view.i3d ? 'رسم 2D' : 'منظور 3D') + RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); else h += GRP('العرض', RB('facade', 'الواجهات') + RB('plan', 'مخطط البيت') + RB('pdoors', 'أبواب القواطع')); if (ci && ci.cornerG) h += GRP('زاوية L', RB('c3d', view.c3d === 0 ? 'منظور 3D' : 'رسم الوجه') + RB('cFace', 'الوجه الثاني') + RB('cEdit', 'المقاسات')); }
   h += GRP('موليون', `<div class="g2" style="grid-template-columns:auto auto auto">${RS('vm') + RS('hm') + RS('egv', 'ev') + RS('vg', 'v') + RS('hg', 'h') + RS('egh', 'eh')}</div>` + RB('hAll', 'عرضي على الكل'));
   h += GRP('لوحة', `<div class="g2">${RS('g22') + RS('v3') + RS('g33') + RS('h3')}</div>`);
@@ -2797,11 +2798,36 @@ const PIVOT_DEF = Object.assign({ clad: 150, x_hid: 100, x_out: 35, x_lock: 100 
 const pivotCfg = () => Object.assign({}, PIVOT_DEF, OVR().pivot || {});
 // size limits (أقصى طول / أقصى عرض للدرفة, ملم; 0 = بدون حد) — the manager edits them in «قواعد أسعار البيع»
 const pvLim = kk => { const c = pivotCfg(), h = +c['h_' + kk[0]], w = +c['w_' + kk[0]]; return { h: h >= 0 ? h : kk[4], w: w >= 0 ? w : kk[5] }; };
+const isPDI = it => !!(it && it.pivot && it.pivot.kind === 'pd');
 const pvKind = it => { const k = (it.pivot || {}).kind; return PV_KINDS.find(x => x[0] === k) || PV_KINDS[0]; };
-const pvName = it => pvKind(it)[1];
+const pvName = it => isPDI(it) ? 'باب قواطع' : pvKind(it)[1];
+// ======================= باب قواطع as a design item: it.pivot = { kind: 'pd', design, type, side, fix, fb, location, opening, color } =======================
+// priced by the leaf type (all designs one price) + a fixed panel above; the manager's prices live in «قواعد أسعار البيع». After the contract the
+// partition door approvals (أبواب القواطع) are filled from these items, so nothing is typed twice.
+const PDI_TYPES = [['single', 'درفة'], ['double', 'درفتين'], ['1half', 'درفة ونص'], ['1qtr', 'درفة وربع']];
+const PDI_DEF = { p_single: 0, p_double: 0, p_1half: 0, p_1qtr: 0, p_fix: 75 };
+const pdiCfg = () => Object.assign({}, PDI_DEF, OVR().pdoor || {});
+const pdiType = p => (PDI_TYPES.find(t => t[0] === p.type) || PDI_TYPES[0]);
+const pdiDirCode = p => `${p.fb === 'frame' ? 'frame' : 'kaab'}_${pdiType(p)[0]}_${p.side === 'l' ? 'l' : 'r'}${p.fix ? '_fix' : ''}`;
+const pdiTxt = p => [pdiType(p)[1] + (p.side === 'l' ? ' يسار' : ' يمين'), p.fix ? 'مع ثابت فوق' : '', p.fb === 'frame' ? 'فريم كامل' : 'كعب', p.opening === 'outward' ? 'يفتح للخارج' : 'يفتح للداخل', p.location === 'exterior' ? 'خارجي' : 'داخلي'].filter(Boolean).join(' · ');
+function pdiSale(it) { const c = pdiCfg(), p = it.pivot || {}, leaf = +c['p_' + pdiType(p)[0]] || 0, fx = p.fix ? +c.p_fix || 0 : 0, t = leaf + fx;
+  return { profile: 0, glass: 0, acc: 0, total: t, ex: { v: fx, lines: fx ? [['ثابت فوق', fx]] : [] }, raw: t, gross: t, disc: 0, rate: 0, min: 0, minUp: false, low: false, lifted: false, leaf, fx }; }
+const pdiDesign = p => p.design ? `${p.design} ${(PD_DESIGNS.find(z => z[0] === p.design) || [])[1] || ''}`.trim() : 'الموديل يتحدد بالاعتماد';
+const pdiSum = it => { const p = it.pivot || {}; return ['باب قواطع', pdiDesign(p), `${it.H} × ${it.W}`, pdiTxt(p), p.color ? 'اللون ' + p.color : ''].filter(Boolean).join(' · '); };
+function pdiDesc(it) { const p = it.pivot || {}, s = pdiSale(it);
+  return `${esc(it.name || 'باب قواطع')} — باب قواطع ${esc(pdiDesign(p))} <small>مقاس <bdi>${it.H} × ${it.W}</bdi> ملم</small><br><small>${esc(pdiTxt(p))}${p.color ? ' · اللون ' + esc(p.color) : ''}</small>`
+    + (s.fx && can('prices') ? `<br><small>${esc(pdiType(p)[1])} ${kdw(s.leaf)} د.ك + ثابت فوق ${kdw(s.fx)} د.ك</small>` : '') + (it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''); }
+function drawPDI(it, opts = {}) { const p = it.pivot || {}, W = +it.W || 1000, H = +it.H || 2100, U = Math.max(W, H), big = !opts.mini, img = typeof pdImg === 'function' ? pdImg(p.design, pdiDirCode(p)) : '';
+  if (!img && !PD_PICS && typeof pdLoad === 'function') pdLoad().then(() => { if (PD_PICS && typeof render === 'function') render(); });
+  const fs = U / 22, pad = big ? U * .12 : U * .03;
+  const body = img ? `<image href="${img}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet"/><rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#999" stroke-width="${U / 600}"/>`
+    : `<rect x="0" y="0" width="${W}" height="${H}" fill="#eef1f4" stroke="#444" stroke-width="${U / 300}"/><text x="${W / 2}" y="${H / 2}" font-size="${fs}" text-anchor="middle" fill="#555" style="font-family:Tahoma">${esc(p.design || 'باب قواطع')}</text>`;
+  const dims = big ? `<text x="${W / 2}" y="${H + U * .07}" font-size="${fs * .9}" text-anchor="middle" fill="#2e3192" style="font-family:Tahoma" direction="ltr">${W}</text><text x="${-U * .04}" y="${H / 2}" font-size="${fs * .9}" text-anchor="middle" fill="#2e3192" style="font-family:Tahoma" direction="ltr" transform="rotate(-90 ${-U * .04} ${H / 2})">${H}</text>` : '';
+  return `<svg viewBox="${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad + (big ? U * .05 : 0)}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="باب قواطع">${body}${dims}</svg>`; }
+const pdiShm = it => { const p = it.pivot || {}; return `<span><i>المقاس (الطول × العرض)</i><b dir="ltr">${it.H} × ${it.W}</b></span><span><i>الموديل</i><b>${esc(pdiDesign(p))}</b></span><span><i>النوع</i><b>${esc(pdiTxt(p))}</b></span>${p.color ? `<span><i>اللون</i><b>${esc(p.color)}</b></span>` : ''}`; };
 const pvArea = L => (L || []).reduce((a, x) => a + (+x.W || 0) * (+x.H || 0) / 1e6, 0);
 const pivotM2 = it => { const p = it.pivot || {}; return { d: (+it.W || 0) * (+it.H || 0) / 1e6, c: pvArea(p.clad), f: pvArea(p.fix) }; }; // the door, its cladding, its fixed panels (ثابت) — the fixed panels sell at the door's m² rate
-function pivotSale(it) { const c = pivotCfg(), k = pvKind(it)[0], p = it.pivot || {}, m = pivotM2(it), rate = +c['r_' + k] || 0, min = +c['m_' + k] || 0;
+function pivotSale(it) { if (isPDI(it)) return pdiSale(it); const c = pivotCfg(), k = pvKind(it)[0], p = it.pivot || {}, m = pivotM2(it), rate = +c['r_' + k] || 0, min = +c['m_' + k] || 0;
   const ex = pvExtra(p, c), raw = Math.round((m.d + m.f) * rate + m.c * (+c.clad || 0) + ex.v), gross = Math.max(raw, min), disc = Math.min(Math.max(0, +p.disc || 0), gross), net = gross - disc, low = !!(min && net < min);
   const t = low && !p.lowOk ? min : net; // a small door sells at the minimum; a discount under it only when approved
   return { profile: 0, glass: 0, acc: 0, total: t, ex, raw, gross, disc: gross - t, rate, min, minUp: raw < min, low: low && !!p.lowOk, lifted: low && !p.lowOk }; }
@@ -2816,16 +2842,16 @@ const pvExtra = (p, c) => { const L = []; // one closer and one triple lock per 
 const pvExTxt = p => [p.kind === 'pivot' ? '' : p.closer === 'hid' ? 'دفاش مخفي' : p.closer === 'out' ? 'دفاش ظاهر' : '', p.kind !== 'pivot' && p.lock3 ? 'قفل ثلاثي' : ''].filter(Boolean).join(' · ');
 const PV_LATER = 'يتم تحديد الديزاين واتجاه الفتح لاحقاً'; // written on every one of these doors: quotation, contract, shapes, draft
 const pvHinge = p => p.kind === 'hidden' ? 'مفصلة مخفية' : p.hinge === 'closer' ? 'مفصلة بدفاش' : 'مفصلة عادية'; // a hidden-hinge door has hidden hinges only
-const pivotSum = it => { const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it);
+const pivotSum = it => { if (isPDI(it)) return pdiSum(it); const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it);
   return [pvName(it), pvLvTxt(it.pivot || {}), `${it.H} × ${it.W}`, (p.fix || []).length ? `ثابت ${m.f.toFixed(2)} م²` : '', (p.clad || []).length ? `تلبيس ${m.c.toFixed(2)} م²` : '', pvHandle(p), pvHinge(p), pvExTxt(p), s.disc && can('prices') ? `خصم ${kdw(s.disc)} د.ك` : '', s.low && can('prices') ? 'بموجب مسودة التسعير' : ''].filter(Boolean).join(' · '); };
-function pivotDesc(it) { const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it), cl = p.clad || [], fx = p.fix || [];
+function pivotDesc(it) { if (isPDI(it)) return pdiDesc(it); const p = it.pivot || {}, m = pivotM2(it), s = pivotSale(it), cl = p.clad || [], fx = p.fix || [];
   return `${esc(it.name || pvName(it))} — ${esc(pvName(it))}${pvLvTxt(p) ? ' ' + pvLvTxt(p) : ''} <small>مقاس <bdi>${it.H} × ${it.W}</bdi> ملم (${m.d.toFixed(2)} م²)</small>`
     + (fx.length ? `<br><small>+ ثابت: ${fx.map(x => `<bdi>${x.H} × ${x.W}</bdi>`).join('، ')} (${m.f.toFixed(2)} م²)</small>` : '')
     + (cl.length ? `<br><small>+ تلبيس: ${cl.map(x => `<bdi>${x.H} × ${x.W}</bdi>`).join('، ')} (${m.c.toFixed(2)} م²)</small>` : '')
     + `<br><small>${esc(pvHandle(p))} · ${esc(pvHinge(p))}${pvExTxt(p) ? ' · ' + esc(pvExTxt(p)) : ''}</small>`
     + `<br><small style="color:#1f3d99"><b>${PV_LATER}</b></small>`
     + (s.disc ? `<br><small>السعر ${kdw(s.gross)} د.ك − خصم ${kdw(s.disc)} د.ك</small>` : '') + (s.low ? `<br><small style="color:#8a5a00"><b>السعر بموجب مسودة التسعير</b></small>` : '') + (it.note ? `<br><small style="color:#8a5a00">📝 ${esc(it.note)}</small>` : ''); }
-function drawPivot(it, opts = {}) {
+function drawPivot(it, opts = {}) { if (isPDI(it)) return drawPDI(it, opts);
   const p = it.pivot || {}, k = pvKind(it)[0], W = +it.W || 1200, H = +it.H || 2700, big = !opts.mini, U = Math.max(W, H), f = Math.min(60, W / 20);
   let g = `<rect x="0" y="0" width="${W}" height="${H}" fill="#e9e4dc" stroke="#444" stroke-width="${U / 300}"/><rect x="${f}" y="${f}" width="${W - 2 * f}" height="${H - f}" fill="#5a4632" fill-opacity=".88"/>`;
   if (k === 'pivot') { const px = f + Math.min(W * .18, 300); g += `<line x1="${px}" y1="${f}" x2="${px}" y2="${H}" stroke="#c0392b" stroke-width="${U / 260}" stroke-dasharray="${U / 60} ${U / 90}"/><circle cx="${px}" cy="${f + U / 80}" r="${U / 70}" fill="#c0392b"/><circle cx="${px}" cy="${H - U / 80}" r="${U / 70}" fill="#c0392b"/>`; }
@@ -2857,6 +2883,45 @@ function drawPivot(it, opts = {}) {
     sx = x0 + w; }
   const pad = big ? U * .14 : U * .03, y0v = Math.min(0, top - (big ? fs * 1.4 : 0)) - (big && side.length ? fs * 1.4 : 0);
   return `<svg viewBox="${-pad} ${y0v - pad} ${sx + 2 * pad} ${H - y0v + 2 * pad + (big ? U * .05 : 0)}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(pvName(it))}">${g}${dims}</svg>`;
+}
+function pdItemDialog(base, onOk) {
+  const edit = !!(base && base.id), it = Object.assign(blankItem(), edit ? base : { W: 1000, H: 2200 });
+  it.tree = { t: 'fix' }; it.glass = '-';
+  const p = Object.assign({ kind: 'pd', type: 'single', side: 'r', fb: 'kaab', opening: 'inward', location: 'interior' }, JSON.parse(JSON.stringify(it.pivot || {}))); p.kind = 'pd';
+  const SP = can('prices'), c = pdiCfg();
+  const seg = (name, cur2, opts) => `<span style="display:flex;gap:6px;flex-wrap:wrap">${opts.map(([v, t]) => `<label style="margin:0;display:flex;gap:4px;align-items:center;color:inherit;border:1px solid var(--line);border-radius:14px;padding:3px 10px;cursor:pointer"><input type="radio" name="${name}" value="${v}" ${String(v) === String(cur2) ? 'checked' : ''}>${t}</label>`).join('')}</span>`;
+  const r = nm => (document.querySelector(`input[name="${nm}"]:checked`) || {}).value;
+  const num = (id, v, ph) => `<input id="${id}" class="s" type="number" inputmode="numeric" min="0" value="${v ? Math.round(v) : ''}" placeholder="${ph || ''}">`;
+  winDlg(edit ? 'تعديل باب القواطع' : 'باب قواطع جديد',
+    `<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:260px">` +
+    fr('الموديل', `<select id="pdiDes"><option value="">— يتحدد بالاعتماد —</option>${PD_DESIGNS.map(([k, n]) => `<option value="${k}" ${p.design === k ? 'selected' : ''}>${k} — ${esc(n)}</option>`).join('')}</select>`) +
+    fr('النوع', seg('pdiT', p.type, PDI_TYPES.map(([k, t]) => [k, t + (SP ? ` <small class="hint">${kdw(+c['p_' + k] || 0)}</small>` : '')]))) +
+    fr('الاتجاه', seg('pdiS', p.side, [['r', 'يمين'], ['l', 'يسار']])) +
+    fr('ثابت فوق', `<label style="margin:0;display:flex;gap:6px;align-items:center;color:inherit"><input id="pdiFx" type="checkbox" ${p.fix ? 'checked' : ''}> مع ثابت فوق${SP ? ` <small class="hint">+${kdw(+c.p_fix || 0)} د.ك</small>` : ''}</label>`) +
+    fr('من الأسفل', seg('pdiFb', p.fb, [['kaab', 'كعب'], ['frame', 'فريم كامل']])) +
+    fr('جهة الفتح', seg('pdiO', p.opening, [['inward', 'للداخل'], ['outward', 'للخارج']])) +
+    fr('الموقع', seg('pdiL', p.location, [['interior', 'داخلي'], ['exterior', 'خارجي']])) +
+    fr('الطول × العرض (ملم)', `<span style="display:flex;gap:6px;align-items:center">${num('pdiH', it.H, 'الطول')} × ${num('pdiW', it.W, 'العرض')}</span>`) +
+    fr('اللون', `<input id="pdiC" value="${esc(p.color || '')}" placeholder="مثلاً: RAL 9005 أسود">`) +
+    fr('المكان / الاسم', `<input id="pdiN" value="${esc(it.name || '')}" placeholder="مثلاً: غرفة النوم 1">`) +
+    fr('العدد', num('pdiQ', it.qty || 1)) +
+    `</div><div style="width:190px;text-align:center"><div id="pdiPic" style="height:260px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fafafa"></div><small class="hint" id="pdiPicT"></small></div></div>` +
+    `<div id="pdiTot" style="${SP ? '' : 'display:none;'}margin-top:8px;padding:8px 10px;background:#f4f7fb;border-radius:8px;font-size:13.5px"></div><p id="pdiWarn" style="color:#c62828;margin:6px 0 0;font-size:13px"></p>`,
+    () => {
+      const v = q => +($(q).value || 0);
+      if (!(v('#pdiW') > 0 && v('#pdiH') > 0)) { $('#pdiWarn').textContent = '⚠ اكتب طول وعرض الباب'; return false; }
+      const t = trial(); it.W = t.W; it.H = t.H; it.qty = Math.max(1, v('#pdiQ') || 1); it.name = $('#pdiN').value.trim(); it.pivot = t.pivot;
+      if (!it.pivot.design) delete it.pivot.design; if (!it.pivot.color) delete it.pivot.color; if (!it.pivot.fix) delete it.pivot.fix;
+      if (!it.num) it.num = nextNum(it); if (!it.name) it.name = 'باب قواطع ' + it.num; onOk(it);
+    });
+  const trial = () => Object.assign({}, it, { W: +$('#pdiW').value || 0, H: +$('#pdiH').value || 0, pivot: Object.assign({}, p, { design: $('#pdiDes').value, type: r('pdiT') || 'single', side: r('pdiS') || 'r', fix: $('#pdiFx').checked ? 1 : 0, fb: r('pdiFb') || 'kaab', opening: r('pdiO') || 'inward', location: r('pdiL') || 'interior', color: $('#pdiC').value.trim() }) });
+  const upd = () => { const t = trial(), s0 = pdiSale(t), q = Math.max(1, +$('#pdiQ').value || 1);
+    $('#pdiTot').innerHTML = `${esc(pdiType(t.pivot)[1])} <b>${kdw(s0.leaf)} د.ك</b>${s0.fx ? ` + ثابت فوق <b>${kdw(s0.fx)} د.ك</b>` : ''} = <b>${kdw(s0.total)} د.ك</b> للباب${q > 1 ? ` × ${q} = <b>${kdw(s0.total * q)} د.ك</b>` : ''}${!s0.leaf ? '<br><small style="color:#8a5a00">سعر هالنوع ما انحط — المدير يحطه من «قواعد أسعار البيع ← أبواب القواطع»</small>' : ''}`;
+    const im = PD_PICS ? pdImg(t.pivot.design, pdiDirCode(t.pivot)) : '';
+    $('#pdiPic').innerHTML = im ? `<img src="${im}" style="max-width:100%;max-height:100%">` : `<span class="hint">${t.pivot.design ? '…' : 'اختار الموديل'}</span>`;
+    $('#pdiPicT').textContent = t.pivot.design ? pdiDesign(t.pivot) : ''; };
+  document.querySelectorAll('#dlg input, #dlg select').forEach(e => { e.addEventListener('change', upd); e.addEventListener('input', upd); });
+  upd(); if (!PD_PICS) pdLoad().then(() => { if ($('#pdiPic')) upd(); });
 }
 function pivotDialog(base, onOk) {
   const edit = !!(base && base.id), it = Object.assign(blankItem(), edit ? base : { W: 1200, H: 2700 });
@@ -3259,7 +3324,7 @@ function renderDesign() {
   const colors = L.colors.filter(c => !s || !s.colors.length || s.colors.some(x => x.id === c.id));
   const totals = activeItems().reduce((a, x) => a + priced(x).sale.total * x.qty, 0);
   if (selC != null && !(() => { try { return nodeAt(it.tree, pathOf(selC)); } catch (e) { return null; } })()) selC = null;
-  $('#ribbon').innerHTML = s && s.type === 'Pipes' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('البايبات', RB('pipeSet', 'الإعدادات') + RB('pDir', (it.pipe || {}).dir === 'H' ? 'خليها عمودي' : 'خليها أفقي') + RB('pKick', 'كعب الباب') + RB('pNoTop', (it.pipe || {}).noTop ? 'رجّع الإطار كامل' : 'فريم جنبين بس') + RB('pPre', 'باب + جانبي + فوق') + RB('pDoorR', 'باب (المسكة يمين)') + RB('pDoorL', 'باب (المسكة يسار)') + RB('pDbl', 'درفتين') + RB('pOneHalf', 'درفة ونص') + RB('pOneQ', 'درفة وربع') + RB('pFlip', 'اقلب الاتجاه') + RB('fix', 'بايبات (بدون باب)')) + GRP('الحشوة', `<div class="g2">${RS('fillSheet') + RS('fillDummy') + RS('fillPipe')}</div>`) + GRP('قواطع', `<div class="g2">${RS('vm') + RS('hm')}</div>`) + GRP('تعديل', `<div class="g2">${RS('del')}</div>`) + GRP('رجوع', RB('undoB', 'تراجع') + RB('redoB', 'إعادة')) : s && s.type === 'Frameless' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فريم ليس', RB('flSet', 'الدرف والمقاسات') + RB('flDed', 'التخصيمات')) : s && s.type === 'Folding' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فولدنق', RB('foldSet', 'عدد الدرف والاتجاه') + RB('foldDed', 'التخصيمات')) + GRP('ديكور', RB('deco', 'ديكور داخل الجام')) + `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;color:#c0392b;font-weight:700;font-size:12.5px;max-width:190px;text-align:center">المسكة الرئيسية تنحط بروحها 👆 اضغط على أي درفة عشان تضيف مسكة إضافية</div>` : it.sky ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('السكاي لايت', RB('skyEdit', 'تعديل المقاسات والشكل') + (it.sky.type === 'flat' ? RB('skyDel', 'مسح قطاع') + RB('skyBack', 'إرجاع قطاع') + RB('skyAll', 'رجّع كل القطاعات') + RB('skyDir', 'لف اتجاه الميلان') : '')) : designRibbon(sliding, s && s.type === 'CurtainWall');
+  $('#ribbon').innerHTML = s && s.type === 'Pipes' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('pdoor', 'باب قواطع') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('البايبات', RB('pipeSet', 'الإعدادات') + RB('pDir', (it.pipe || {}).dir === 'H' ? 'خليها عمودي' : 'خليها أفقي') + RB('pKick', 'كعب الباب') + RB('pNoTop', (it.pipe || {}).noTop ? 'رجّع الإطار كامل' : 'فريم جنبين بس') + RB('pPre', 'باب + جانبي + فوق') + RB('pDoorR', 'باب (المسكة يمين)') + RB('pDoorL', 'باب (المسكة يسار)') + RB('pDbl', 'درفتين') + RB('pOneHalf', 'درفة ونص') + RB('pOneQ', 'درفة وربع') + RB('pFlip', 'اقلب الاتجاه') + RB('fix', 'بايبات (بدون باب)')) + GRP('الحشوة', `<div class="g2">${RS('fillSheet') + RS('fillDummy') + RS('fillPipe')}</div>`) + GRP('قواطع', `<div class="g2">${RS('vm') + RS('hm')}</div>`) + GRP('تعديل', `<div class="g2">${RS('del')}</div>`) + GRP('رجوع', RB('undoB', 'تراجع') + RB('redoB', 'إعادة')) : s && s.type === 'Frameless' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('pdoor', 'باب قواطع') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فريم ليس', RB('flSet', 'الدرف والمقاسات') + RB('flDed', 'التخصيمات')) : s && s.type === 'Folding' ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('pdoor', 'باب قواطع') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('فولدنق', RB('foldSet', 'عدد الدرف والاتجاه') + RB('foldDed', 'التخصيمات')) + GRP('ديكور', RB('deco', 'ديكور داخل الجام')) + `<div class="rg" style="align-items:center;justify-content:center;padding:0 10px;color:#c0392b;font-weight:700;font-size:12.5px;max-width:190px;text-align:center">المسكة الرئيسية تنحط بروحها 👆 اضغط على أي درفة عشان تضيف مسكة إضافية</div>` : it.sky ? GRP('المادة الجديدة', RB('rect', 'مستطيل') + RB('nrect', 'غير مستطيل') + RB('box', 'صندوق') + RB('corner', 'زاوية L') + RB('sky', 'سكاي لايت') + RB('plise', 'منخل بليسيه') + RB('pivot', 'باب محوري / رئيسي') + RB('pdoor', 'باب قواطع') + RB('imp', 'الاستيراد')) + (it0 => it0 ? GRP('ملاحظة', RB('note', it0.note ? 'تعديل الملاحظة' : 'ملاحظة على الرسمة')) : '')(P && P.items[cur]) + GRP('السكاي لايت', RB('skyEdit', 'تعديل المقاسات والشكل') + (it.sky.type === 'flat' ? RB('skyDel', 'مسح قطاع') + RB('skyBack', 'إرجاع قطاع') + RB('skyAll', 'رجّع كل القطاعات') + RB('skyDir', 'لف اتجاه الميلان') : '')) : designRibbon(sliding, s && s.type === 'CurtainWall');
   if (salesLim(P)) { // limited editing: the division / size tools go away
     document.querySelectorAll('#ribbon .rg').forEach(g => { const c = (g.querySelector('small') || {}).textContent || ''; if (/المادة الجديدة|موليون|لوحة|اقتران|الحشوة|البايبات|فريم ليس|السكاي لايت|زاوية L|قواطع|تعديل/.test(c)) g.remove(); });
     document.querySelectorAll('#ribbon [data-tool]').forEach(b => { if (/^(vm|hm|v\d|h\d|ev|eh|egv|egh|vg|hg|g22|g33|hAll|del|eq|eqg|flip|panel|unpanel|flcw|slabs|deco|fill\w+|cwFoldM)$/.test(b.dataset.tool)) b.remove(); });
@@ -3839,11 +3904,12 @@ function pdReasonDlg(e) {
 const pdLeave = go => { if (!PDW || !PDW.dirty) return go(); winDlg('تعديلات ما انحفظت', '<p>في تعديلات على هذا الباب ما انحفظت. تتركها؟</p>', () => { PDW.dirty = false; go(); }, { ok: 'اتركها' }); };
 function renderPDoors() {
   if (!PD_PICS) pdLoad().then(() => { if (view.pdoors && PD_PICS) renderDesign(); });
+  try { if (P.contract && !(PDW && PDW.dirty)) pdFromItems(); } catch (e) {}
   const L2 = pdList();
   if (!PDW || (PDW.id && !L2.find(z => z.id === PDW.id))) pdOpen(L2.length ? L2[0].id : null);
   const nS = L2.filter(z => pdState(z) === 'signed').length;
   $('#ribbon').innerHTML = GRP('أبواب القواطع', RB('pdAdd', 'باب جديد') + RB('pdPrint', 'طباعة الكل') + (SRV.on && SRV.ssoUser && P.dj && P.dj.customer_id ? RB('pdSend', P.pdMr ? 'ارفعها لطلب القياس' : 'ارفعها للمبيعات') : '')) + GRP('رجوع', RB('pdBack', 'رجوع للتصميم'));
-  const item = x => { const im = pdImg(x.design, x.dir), on = PDW.id === x.id; return `<div class="pdli${on ? ' on' : ''}" data-pid="${x.id}">${im ? `<img src="${im}">` : '<span class="ph"></span>'}<div><b>PD-${x.no || ''}</b> ${esc(x.numPlace || '')}<br><small>${esc(x.design || '')} · ${esc(pdDA(pdDir(x.dir)))}${pdSizeTxt(x) ? ' · ' + esc(pdSizeTxt(x)) : ''}</small><br>${pdBadge(x)}</div><button class="pdlp" data-pp="${x.id}" title="طباعة اعتماد هذا الباب">🖨</button></div>`; };
+  const item = x => { const im = pdImg(x.design, x.dir), on = PDW.id === x.id; return `<div class="pdli${on ? ' on' : ''}" data-pid="${x.id}">${im ? `<img src="${im}">` : '<span class="ph"></span>'}<div><b>PD-${x.no || ''}</b> ${esc(x.numPlace || '')}<br><small>${esc(x.design || '')} · ${esc(pdDA(pdDir(x.dir)))}${pdSizeTxt(x) ? ' · ' + esc(pdSizeTxt(x)) : ''}</small><br>${pdBadge(x)}${x.itemChg ? ' <small style="color:#c62828;font-weight:700">⚠ تغيّر بالتصميم — يحتاج توقيع جديد</small>' : x.fromItem ? ' <small class="hint">من التصميم</small>' : ''}</div><button class="pdlp" data-pp="${x.id}" title="طباعة اعتماد هذا الباب">🖨</button></div>`; };
   $('#main').innerHTML = `<style>.pdw{display:grid;grid-template-columns:270px minmax(0,1fr);height:100%;min-height:0}.pdl{border-inline-end:1px solid var(--line);overflow:auto;background:#fafbfc;padding:8px}.pdl h3{margin:4px 2px 8px;display:flex;align-items:center;gap:6px;font-size:14px}
     .pdli{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:6px;cursor:pointer;font-size:12px;line-height:1.5}.pdli.on{border-color:#1d5f93;box-shadow:0 0 0 2px #1d5f9333}.pdli img,.pdli .ph{height:58px;width:38px;object-fit:contain;flex:none;background:#f2f2f2;border-radius:4px}.pdli small{color:#666}.pdli>div{flex:1;min-width:0}.pdlp{flex:none;align-self:flex-start;padding:3px 6px}
     .pde{overflow:auto;padding:10px 14px}.pdhd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.pdhd h2{margin:0;font-size:17px}.pdhd .sp{flex:1}.pdhd button{padding:5px 10px}.pdhd .pri{background:#1d5f93;color:#fff;border-color:#1d5f93}
@@ -3863,6 +3929,15 @@ function renderPDoors() {
   document.querySelectorAll('[data-pid]').forEach(e => e.onclick = () => { if (e.dataset.pid === PDW.id) return; pdLeave(() => { pdOpen(e.dataset.pid); render(); }); });
   pdEditor();
 }
+// after the contract: every «باب قواطع» item (each piece of its quantity) gets its partition door approval, filled from the item; unsigned ones follow later item edits
+function pdFromItems() { if (!P || !P.contract || !Array.isArray(P.items)) return 0; const L2 = pdList(); let n = 0;
+  for (const it of activeItems().filter(isPDI)) { const p = it.pivot || {}, q = Math.max(1, +it.qty || 1);
+    const vals = k => ({ location: p.location || 'interior', below: p.fb === 'frame' ? 'frame' : 'kaab', opening: p.opening || 'inward', dir: pdiDirCode(p), design: p.design || '', color: p.color || '', wd: +it.W || '', ht: +it.H || '', numPlace: (it.name || '') + (q > 1 ? ` (${k + 1})` : '') });
+    for (let k = 0; k < q; k++) { const key = it.id + '#' + k, ex = L2.find(z => z.fromItem === key), v = vals(k);
+      if (!ex) { L2.push(Object.assign({ id: 'pd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), no: pdNewNo(L2), fromItem: key, profile: pdProfile(), by: 'من التصميم', date: localDay(Date.now()) }, v)); n++; continue; }
+      if (pdState(ex) === 'signed') { const d = Object.keys(v).filter(f => f !== 'numPlace' && String(ex[f] ?? '') !== String(v[f] ?? '')); if (d.length && !ex.itemChg) { ex.itemChg = 1; n++; } else if (!d.length && ex.itemChg) { delete ex.itemChg; n++; } continue; }
+      const d = Object.keys(v).filter(f => String(ex[f] ?? '') !== String(v[f] ?? '')); if (d.length) { Object.assign(ex, v); n++; } } }
+  if (n) save(); return n; }
 function pdEditor() {
   const L2 = pdList(), W = PDW, x = W.x, s = W.s, rec = W.id ? L2.find(z => z.id === W.id) : null, locked = pdLocked(rec), st = rec ? pdState(rec) : 'draft';
   const chips = (id, list, v) => `<span class="pdch" data-g="${id}">${list.map(([k, a]) => `<button type="button" data-v="${k}" class="${String(k) === String(v) ? 'on' : ''}">${a}</button>`).join('')}</span>`;
@@ -4088,7 +4163,7 @@ function bindDesign(it) {
     if (ev.shiftKey) { const a = Math.min(cur, +e.dataset.i), b = Math.max(cur, +e.dataset.i); multiSel = new Set(P.items.slice(a, b + 1).map(y => y.id)); return render(); }
     multiSel.clear(); cur = +e.dataset.i; selC = null; selM = null; render();
   });
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { cur = +b.dataset.go; const x = P.items[cur]; render(); (x.sky ? skyDialog : x.pivot ? pivotDialog : x.plise ? pliseDialog : x.shape && x.shape.type ? shapeDialog : itemDialog)(x, n => { const nW = n.W, nH = n.H; snap(x); n.W = x.W; n.H = x.H; Object.assign(x, n); resize(x, nW, nH); upd(); }); });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { cur = +b.dataset.go; const x = P.items[cur]; render(); (x.sky ? skyDialog : x.pivot ? (isPDI(x) ? pdItemDialog : pivotDialog) : x.plise ? pliseDialog : x.shape && x.shape.type ? shapeDialog : itemDialog)(x, n => { const nW = n.W, nH = n.H; snap(x); n.W = x.W; n.H = x.H; Object.assign(x, n); resize(x, nW, nH); upd(); }); });
   document.querySelectorAll('#ribbon [data-tool]').forEach(b => b.onclick = () => {
     armedClick = false; const k = b.dataset.tool;
     if (k === 'rect') return newItemFlow();
@@ -4108,6 +4183,7 @@ function bindDesign(it) {
     if (k === 'skyDir') { if (it.sky && it.sky.type === 'flat') { const o = ['down', 'left', 'up', 'right'], i = o.indexOf(it.sky.dir || 'down'); snap(it); redo.length = 0; it.sky.dir = o[(i + 1) % 4]; if (it.sky.dir === 'down') delete it.sky.dir; save(); } return render(); }
     if (k === 'skyAll') { if (it.sky && (it.sky.del || []).length) { snap(it); redo.length = 0; delete it.sky.del; save(); } return render(); }
     if (k === 'gaSet') return gaGroupsDialog();
+    if (k === 'pdoor') return pdItemDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'pivot') return pivotDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'plise') return pliseDialog(null, n => { P.items.push(n); cur = P.items.length - 1; selC = null; selM = null; tool = 'sel'; save(); render(); });
     if (k === 'sky' || k === 'skyEdit') { const last = P.items[cur] || {}; return skyDialog(k === 'skyEdit' ? it : { color: last.color, glass: last.glass }, n => { if (k === 'skyEdit') { snap(it); Object.assign(it, n); } else { P.items.push(n); cur = P.items.length - 1; } selC = null; selM = null; tool = 'sel'; save(); render(); }); }
@@ -4171,7 +4247,7 @@ function bindDesign(it) {
   $('#bSort').onclick = () => { // smallest number first
     const curId = it.id; snap(it); P.items.sort((a, b) => (parseFloat(a.num) || 0) - (parseFloat(b.num) || 0)); cur = Math.max(0, P.items.findIndex(x => x.id === curId)); upd(); };
   if (it.pivot) { ['#iShadeC', '#iRal'].forEach(q => { const e = $(q); if (e) e.remove(); }); ['#iSys', '#iG', '#iFrP', '#iMuP', '#iM2', '#iShade'].forEach(q => { const e = $(q); if (!e) return; const l = e.previousElementSibling; if (l && l.tagName === 'LABEL') l.remove(); e.remove(); });
-    const pp = document.querySelector('#main .pp:last-of-type') || document.querySelector('#main .pp'); if (pp) pp.insertAdjacentHTML('afterbegin', `<b style="color:#7a4b00;white-space:nowrap" title="${esc(pivotSum(it))}">🚪 ${esc(pvName(it))}</b> <button type="button" id="pvEd" title="${esc(pivotSum(it))}" style="white-space:nowrap">تعديل المقاس والتلبيس</button>`); if ($('#pvEd')) $('#pvEd').onclick = () => $('#bEdit').click(); }
+    const pp = document.querySelector('#main .pp:last-of-type') || document.querySelector('#main .pp'); if (pp) pp.insertAdjacentHTML('afterbegin', `<b style="color:#7a4b00;white-space:nowrap" title="${esc(pivotSum(it))}">🚪 ${esc(pvName(it))}</b> <button type="button" id="pvEd" title="${esc(pivotSum(it))}" style="white-space:nowrap">${isPDI(it) ? 'تعديل الباب' : 'تعديل المقاس والتلبيس'}</button>`); if ($('#pvEd')) $('#pvEd').onclick = () => $('#bEdit').click(); }
   const bind = (id, f) => { const e = $(id); if (e) e.onchange = () => { snap(it); f(e.value); upd(); }; };
   bind('#iHS', v => { const nd = nodeAt(it.tree, pathOf(selC)); if (nd) nd.hside = v; });
   bind('#iHst', v => { const nd = nodeAt(it.tree, pathOf(selC)); if (nd) { if (v) nd.hstyle = v; else delete nd.hstyle; } });
@@ -4784,7 +4860,7 @@ function renderShapes() {
     return `<div class="shc">
       <div class="shh"><span class="shn">${esc(it.num || i + 1)}</span><div class="sht"><b>${esc(s.name || it.sys || '')}</b><small>${esc(it.name || '')}</small></div><span class="shq">العدد <b>${it.qty || 1}</b></span></div>
       <div class="shd">${draw(it, { noguide: true, sky3d: false, uid: 'p' + i + '_' + (uidN++) })}</div>
-      <div class="shm">${it.pivot ? `<span><i>المقاس (الطول × العرض)</i><b dir="ltr">${it.H} × ${it.W}</b></span>${pvLvTxt(it.pivot) ? `<span><i>الدرف</i><b>${pvLvTxt(it.pivot)}</b></span>` : ''}<span><i>المسكة</i><b>${esc(pvHandle(it.pivot))}</b></span><span><i>المفصلة</i><b>${esc(pvHinge(it.pivot))}</b></span>${pvExTxt(it.pivot) ? `<span><i>الإضافات</i><b>${esc(pvExTxt(it.pivot))}</b></span>` : ''}${(it.pivot.fix || []).length ? `<span><i>الثابت</i><b dir="ltr">${it.pivot.fix.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}${(it.pivot.clad || []).length ? `<span><i>التلبيس</i><b dir="ltr">${it.pivot.clad.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}<span style="flex-basis:100%"><b style="color:#1f3d99">${PV_LATER}</b></span>` : `<span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span>${it.plise ? `<span><i>التول</i><b>${(it.plise || {}).mesh === 'black' ? 'أسود' : 'رمادي'}</b></span>` : `<span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span>`}`}</div>${ioNeed(it) ? `<div class="shnt" style="background:#e8f0fe;border-color:#90caf9;color:#0d47a1;display:flex;align-items:center;gap:8px">${ioPlan(it, 120)}<b>${esc(ioTxt(it))}</b></div>` : ''}${it.curve ? `<div class="shnt" style="background:#e8f4fd;border-color:#90caf9;color:#0d47a1">◠ كيرف على جدار دائري — الوتر ${it.curve.chord} · عمق القوس ${it.curve.depth} · نصف القطر ${it.curve.R} · العرض المفرود ${it.W}</div>` : ''}${it.note ? `<div class="shnt">📝 ${esc(it.note)}</div>` : ''}</div>`;
+      <div class="shm">${isPDI(it) ? pdiShm(it) : it.pivot ? `<span><i>المقاس (الطول × العرض)</i><b dir="ltr">${it.H} × ${it.W}</b></span>${pvLvTxt(it.pivot) ? `<span><i>الدرف</i><b>${pvLvTxt(it.pivot)}</b></span>` : ''}<span><i>المسكة</i><b>${esc(pvHandle(it.pivot))}</b></span><span><i>المفصلة</i><b>${esc(pvHinge(it.pivot))}</b></span>${pvExTxt(it.pivot) ? `<span><i>الإضافات</i><b>${esc(pvExTxt(it.pivot))}</b></span>` : ''}${(it.pivot.fix || []).length ? `<span><i>الثابت</i><b dir="ltr">${it.pivot.fix.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}${(it.pivot.clad || []).length ? `<span><i>التلبيس</i><b dir="ltr">${it.pivot.clad.map(x => x.H + ' × ' + x.W).join(' · ')}</b></span>` : ''}<span style="flex-basis:100%"><b style="color:#1f3d99">${PV_LATER}</b></span>` : `<span><i>المقاس</i><b dir="ltr">${it.W} × ${it.H}</b></span><span><i>اللون</i><b>${esc(colName(it))}</b></span>${it.plise ? `<span><i>التول</i><b>${(it.plise || {}).mesh === 'black' ? 'أسود' : 'رمادي'}</b></span>` : `<span><i>الزجاج</i><b dir="ltr">${esc(it.glass || '')}</b></span>`}`}</div>${ioNeed(it) ? `<div class="shnt" style="background:#e8f0fe;border-color:#90caf9;color:#0d47a1;display:flex;align-items:center;gap:8px">${ioPlan(it, 120)}<b>${esc(ioTxt(it))}</b></div>` : ''}${it.curve ? `<div class="shnt" style="background:#e8f4fd;border-color:#90caf9;color:#0d47a1">◠ كيرف على جدار دائري — الوتر ${it.curve.chord} · عمق القوس ${it.curve.depth} · نصف القطر ${it.curve.R} · العرض المفرود ${it.W}</div>` : ''}${it.note ? `<div class="shnt">📝 ${esc(it.note)}</div>` : ''}</div>`;
   };
   $('#main').innerHTML = `<style>
     .shp{width:min(100%,794px);height:1123px;margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 2px 14px #0003;padding:28px 34px 18px;display:flex;flex-direction:column;font:12.5px/1.35 Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl}
@@ -4980,11 +5056,12 @@ function bindMoneyTools(id) {
   if (!can('discount')) document.querySelectorAll(`#${id}Oh,#${id}Tax,#${id}More`).forEach(e => e.disabled = true);
 }
 // quantities by kind for the quotation/contract: windows and doors as a total, the rest with their sizes
-const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت'], ['plise', 'منخل بليسيه', 'منخل'], ['box', 'الصناديق', 'صندوق'], ['pivot', 'الأبواب المحورية والرئيسية', 'باب']];
+const ITEM_CATS = [['win', 'الشبابيك', 'شباك'], ['door', 'الأبواب', 'باب'], ['slide', 'السحاب', 'واجهة'], ['cw', 'الكيرتن وول', 'واجهة'], ['fold', 'الفولدنق', 'واجهة'], ['fl', 'الفريم ليس', 'واجهة'], ['pipe', 'البايبات', 'واجهة'], ['sky', 'السكاي لايت', 'سكاي لايت'], ['plise', 'منخل بليسيه', 'منخل'], ['box', 'الصناديق', 'صندوق'], ['pivot', 'الأبواب المحورية والرئيسية', 'باب'], ['pdoor', 'أبواب القواطع', 'باب']];
 function itemCat(it) {
   if (it.box) return 'box'; // a box (صندوق) is its own kind — not curtain wall, even when drawn on a curtain-wall system
   if (it.sky) return 'sky';
   if (it.plise) return 'plise';
+  if (isPDI(it)) return 'pdoor';
   if (it.pivot) return 'pivot';
   const t = (lib.sys[it.sys] || {}).type;
   if (t === 'CurtainWall') return 'cw'; if (t === 'Folding') return 'fold'; if (t === 'Frameless') return 'fl'; if (t === 'Pipes') return 'pipe';
@@ -4995,7 +5072,7 @@ function itemCat(it) {
 function catRows(withSizes) {
   const g = {};
   for (const it of activeItems()) {
-    const c = itemCat(it), r = g[c] = g[c] || { n: 0, sys: new Set(), sz: {}, col: new Set(), gl: new Set() }; r.n += it.cornerG && it.cornerSide === 'B' ? 0 : +it.qty || 1; if (c !== 'sky') r.sys.add((lib.sys[it.sys] || {}).name || ''); if (!it.pivot) r.col.add(shadeName(it.shade) || 'فضي'); if (!it.plise && !it.pivot && it.glass && !/^(-|None Glass|Other)$/.test(it.glass)) r.gl.add(it.glass); // a pleated screen / special door has no glass
+    const c = itemCat(it), r = g[c] = g[c] || { n: 0, sys: new Set(), sz: {}, col: new Set(), gl: new Set() }; r.n += it.cornerG && it.cornerSide === 'B' ? 0 : +it.qty || 1; if (c === 'pdoor') { r.sys.add(pdiDesign(it.pivot || {})); if (it.pivot.color) r.col.add(it.pivot.color); } else { if (c !== 'sky') r.sys.add((lib.sys[it.sys] || {}).name || ''); if (!it.pivot) r.col.add(shadeName(it.shade) || 'فضي'); } if (!it.plise && !it.pivot && it.glass && !/^(-|None Glass|Other)$/.test(it.glass)) r.gl.add(it.glass); // a pleated screen / special door has no glass
     const sk = it.sky, k = sk ? `${(SKY_T.find(x => x[0] === (sk.poly ? 'poly' : sk.type)) || [, ''])[1]}|${sk.L} × ${sk.W}` : `${it.W} × ${it.H}`; r.sz[k] = (r.sz[k] || 0) + (+it.qty || 1);
   }
   return ITEM_CATS.filter(([c]) => g[c]).map(([c, name, unit]) => ({ c, name, unit, n: g[c].n, sys: [...g[c].sys].filter(Boolean).join('، '), col: [...g[c].col].join('، '), gl: [...g[c].gl].join('، '),
@@ -5810,6 +5887,7 @@ function quickContract(o = {}) {
   if (NEED_FILE.includes('عقد') && !P.fileNo) return toDlg('قبل العقد: اكتب رقم ملف العميل واضغط «حفظ»');
   P.status = 'عقد'; P.stT = P.stT || {}; P.stT['عقد'] = Date.now(); if (P.homeSame === true) P.homeAddr = P.address || '';
   if (!P.contract) P.contract = { t: Date.now(), by: ME ? (ME.name || ME.username) : '', saleRules: ruleSnap(), net: quoteCalc().net, items: JSON.stringify(P.items || []), money: JSON.stringify(moneyOf(P)) };
+  try { pdFromItems(); } catch (e) {}
   save(); render(); amkToast('✓ صار المشروع «عقد»' + (SRV.on && SRV.ssoUser ? ' — يوصل نظام المبيعات' : ''), 'ok');
   if (!o.noPrint) setTimeout(() => doPrint({ only: 1 }), 600); }
 function doPrint(o = {}) {
@@ -5924,7 +6002,7 @@ function projTotals() {
     const b = byCat[ck] = byCat[ck] || { m2: 0, n: 0 }; b.m2 += a; b.n += +it.qty; sale += r.sale.total * it.qty; glass += r.glass.reduce((a, g) => a + g.area, 0) * it.qty; prof += r.pieces.filter(p => lib.prof[p.prof].type !== 'Gasket').reduce((a, p) => a + p.len * p.n / 1000, 0) * it.qty; }
   return { glass, prof, sale, n, m2, byCat };
 }
-const M2_CAT = [['win', 'الشبابيك'], ['door', 'الأبواب'], ['slide', 'السحاب'], ['cw', 'الكيرتن وول'], ['fold', 'الفولدنج'], ['fl', 'الفريم ليس'], ['sky', 'السكاي لايت'], ['plise', 'منخل بليسيه'], ['pivot', 'الأبواب المحورية والرئيسية'], ['pipe', 'البايبات'], ['box', 'الصناديق']];
+const M2_CAT = [['win', 'الشبابيك'], ['door', 'الأبواب'], ['slide', 'السحاب'], ['cw', 'الكيرتن وول'], ['fold', 'الفولدنج'], ['fl', 'الفريم ليس'], ['sky', 'السكاي لايت'], ['plise', 'منخل بليسيه'], ['pivot', 'الأبواب المحورية والرئيسية'], ['pdoor', 'أبواب القواطع'], ['pipe', 'البايبات'], ['box', 'الصناديق']];
 const STATUS = ['طلب تسعير', 'عقد', 'قياسات الفني', 'التصميم', 'الاعتماد', 'التنفيذ النهائي', 'التسليم', 'خسرنا العميل']; // after the contract the stages follow the measurement request in the sales system
 const ST_OLD = { 'تصميم نهائي': 'الاعتماد', 'قيد التنفيذ': 'التنفيذ النهائي', 'منتهي': 'التسليم' }, DONE_ST = 'التسليم';
 const stNorm = p => { if (p && ST_OLD[p.status]) p.status = ST_OLD[p.status]; return p; };
@@ -6585,8 +6663,8 @@ function draftData() {
   }
   return { cats, xs, sky, lv, sub };
 }
-const pvDraftTitle = () => { const a = activeItems(), d = a.filter(x => x.pivot); if (!a.length || d.length !== a.length) return 'مسودة التسعير'; const k = [...new Set(d.map(x => pvName(x)))]; return 'مسودة ' + (k.length === 1 ? k[0] : 'الأبواب المحورية والرئيسية'); };
-function pvDraftRows() { const d = activeItems().filter(x => x.pivot); if (!d.length) return '';
+const pvDraftTitle = () => { const a = activeItems(), d = a.filter(x => x.pivot && !isPDI(x)); if (!a.length || d.length !== a.length) return 'مسودة التسعير'; const k = [...new Set(d.map(x => pvName(x)))]; return 'مسودة ' + (k.length === 1 ? k[0] : 'الأبواب المحورية والرئيسية'); };
+function pvDraftRows() { const d = activeItems().filter(x => x.pivot && !isPDI(x)); if (!d.length) return '';
   return `<h2>الأبواب المحورية والرئيسية (كل باب)</h2><table><thead><tr><th>البند</th><th>النوع</th><th>القياس</th><th>م²</th><th>سعر المتر</th><th>الثابت م²</th><th>التلبيس م²</th><th>السعر</th><th>الخصم</th><th>الصافي للباب</th><th>العدد</th><th>الإجمالي</th></tr></thead><tbody>${d.map(it => { const s = pivotSale(it), m = pivotM2(it), q = +it.qty || 1;
     return `<tr${s.low ? ' style="background:#fff3d6"' : ''}><td><b>${esc(inum(it))}</b> ${esc(it.name || '')}<br><small>${esc(pvHandle(it.pivot))} · ${esc(pvHinge(it.pivot))}${pvExTxt(it.pivot) ? ' · ' + esc(pvExTxt(it.pivot)) : ''}</small><br><small style="color:#1f3d99">${PV_LATER}</small></td><td>${esc(pvName(it))}${pvLvTxt(it.pivot) ? '<br><small>' + pvLvTxt(it.pivot) + '</small>' : ''}</td><td class="n">${it.H} × ${it.W}</td><td class="n">${m.d.toFixed(2)}</td><td class="n">${kdw(s.rate)}</td><td class="n">${m.f ? m.f.toFixed(2) : '—'}</td><td class="n">${m.c ? m.c.toFixed(2) : '—'}</td><td class="n">${kdw(s.gross)}${s.minUp ? '<br><small>أقل سعر</small>' : ''}</td><td class="n">${s.disc ? '-' + kdw(s.disc) : '—'}</td><td class="n"><b>${kdw(s.total)}</b>${s.low ? `<br><small style="color:#8a5a00">أقل من ${kdw(s.min)} — موافقة ${esc(it.pivot.lowOk)}</small>` : ''}</td><td class="n">${q}</td><td class="n"><b>${kdw(s.total * q)}</b></td></tr>`; }).join('')}</tbody></table>`; }
 function renderDraft() {
@@ -6801,7 +6879,7 @@ function renderErp() {
 }
 // ======================= قواعد أسعار البيع: every fixed sale rule on one page for the manager — with defaults, reset, and who changed what =======================
 // a signed contract keeps the rules of the day it was signed (contract.saleRules), so a price change here never moves a signed price
-const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'pivot', 'cornerAdd', 'archAdd', 'meshMin', 'curveGlass'];
+const RULE_KEYS = ['sale', 'areaSale', 'pushSale', 'pipeLeafMin', 'boxSale', 'pipeFillRate', 'meshRate', 'doorSale', 'areaSmall', 'decoRate', 'areaMin', 'plise', 'pivot', 'pdoor', 'cornerAdd', 'archAdd', 'meshMin', 'curveGlass'];
 const ruleSnap = () => { const o = { _t: Date.now() }; RULE_KEYS.forEach(k => { if (overrides[k] !== undefined) o[k] = JSON.parse(JSON.stringify(overrides[k])); }); o.priceMode = overrides.priceMode || 'iwin'; o.doorMin = 1; if (overrides.iwMeter != null) o.iwMeter = overrides.iwMeter; return o; };
 const SR_SALE_X = [['x:x24', 'قفل باب ثلاثي (زيادة على سعر الباب)'], ['x:x9', 'مسكة عادية مع مفتاح'], ['x:x10', 'مسكة مربعة'], ['x:x11', 'مسكة مربعة مع مفتاح'], ['x:x7', 'دفاش خارجي'], ['x:x8', 'دفاش داخلي'], ['x:x22', 'دفاش مخفي'], ['x:x25', 'قفل مركزي — لكل درفة باب'], ['x:x27', 'مسكة مركزية — لكل درفة شباك'], ['x:x23', 'قفل لسان عادي'], ['glass:10mm سيكوريت مفرد', 'زجاج 10 ملم سيكوريت مفرد (د.ك / م²)']];
 function srRules() { /* [group, id, label, unit, default, read, write] */
@@ -6821,6 +6899,8 @@ function srRules() { /* [group, id, label, unit, default, read, write] */
   for (const [k, t, , , h, w] of PV_KINDS) {
     R.push(['الأبواب المحورية والرئيسية — حدود المقاسات', 'pivot:h_' + k, t + ' — أقصى طول (0 = بدون حد)', 'ملم', h, () => num(ov('pivot', 'h_' + k)), setOv('pivot', 'h_' + k)]);
     R.push(['الأبواب المحورية والرئيسية — حدود المقاسات', 'pivot:w_' + k, t + ' — أقصى عرض للدرفة (0 = بدون حد)', 'ملم', w, () => num(ov('pivot', 'w_' + k)), setOv('pivot', 'w_' + k)]); }
+  for (const [k, t] of PDI_TYPES) R.push(['أبواب القواطع (كل الموديلات سعر واحد)', 'pdoor:p_' + k, t, 'د.ك للباب', PDI_DEF['p_' + k], () => num(ov('pdoor', 'p_' + k)), setOv('pdoor', 'p_' + k)]);
+  R.push(['أبواب القواطع (كل الموديلات سعر واحد)', 'pdoor:p_fix', 'ثابت فوق الباب', 'د.ك', PDI_DEF.p_fix, () => num(ov('pdoor', 'p_fix')), setOv('pdoor', 'p_fix')]);
   R.push(['الأبواب المحورية والرئيسية (بالمتر)', 'pivot:clad', 'سعر متر التلبيس', 'د.ك / م²', 150, () => num(ov('pivot', 'clad')), setOv('pivot', 'clad')]);
   for (const [k, t, d] of [['x_hid', 'دفاش مخفي (واحد للباب) — الاقتصادي والرئيسي والمخفي', 100], ['x_out', 'دفاش ظاهر (واحد للباب)', 35], ['x_lock', 'قفل ثلاثي (لكل باب)', 100]]) R.push(['الأبواب المحورية والرئيسية (بالمتر)', 'pivot:' + k, t, 'د.ك', d, () => num(ov('pivot', k)), setOv('pivot', k)]);
   R.push(['الصندوق', 'box:small', 'صندوق أقل من 1 م²', 'د.ك', 35, () => num(ov('boxSale', 'small')), setOv('boxSale', 'small')]);
