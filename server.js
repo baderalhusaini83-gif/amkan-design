@@ -253,7 +253,7 @@ async function apiRoute(req, res, route) {
   if (route === 'pdf' && req.method === 'POST') { // «طباعة / PDF»: the print page → a real PDF made by the sales system (Chromium), sent back as base64
     if (!DJ_ON) return send(res, 409, { error: 'نظام المبيعات مو مربوط' });
     const b = await body(req); const html = String(b.html || ''); if (html.length < 50 || html.length > 15000000) return send(res, 400, { error: 'صفحة الطباعة فاضية أو كبيرة' });
-    const r = await djCall(req, 'pdf/', { method: 'POST', timeout: 120000, body: { html, name: String(b.name || '').slice(0, 200) } });
+    const r = await djCall(req, 'pdf/', { method: 'POST', timeout: 120000, body: Object.assign({ html, name: String(b.name || '').slice(0, 200) }, b.kind === 'quote' && b.project_id ? { kind: 'quote', project_id: String(b.project_id).slice(0, 64) } : {}) });
     return send(res, r ? r.status : 502, (r && r.json) || { error: 'نظام المبيعات ما رد' }); }
   if (route === 'dj/customers' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams.get('q') || ''; const r = await djCall(req, 'customers/?q=' + encodeURIComponent(q)); return send(res, r ? r.status : 404, r ? r.json || { error: 'نظام المبيعات ما رد' } : { error: 'sso off' }); }
   m0 = /^dj\/customers\/([^/]+)$/.exec(route);
