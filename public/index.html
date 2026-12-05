@@ -6643,7 +6643,10 @@ let setView = 'lib';
 // --- drawing rules (أساسيات الرسم): limits checked on every item; stored in overrides.rules ---
 const RULE_WHAT = [['door', 'درفة باب'], ['win', 'درفة شباك'], ['slide', 'ضلفة سحاب'], ['fix', 'ثابت'], ['item', 'المادة كاملة']];
 const RULE_DIM = [['W', 'العرض (مم)'], ['H', 'الارتفاع (مم)'], ['A', 'المساحة (م²)']];
-const DEF_RULES = [{ what: 'door', dim: 'W', op: 'max', v: 1140, sys: '*', lvl: 'warn', on: true }]; // a door leaf up to 1140 wide is normal (with a normal lock under 2500 high)
+const DEF_RULES = [{ what: 'door', dim: 'W', op: 'max', v: 1140, sys: '*', lvl: 'warn', on: true, unless: 'central' }];
+// «إلا إذا»: the rule does not apply to a leaf that has this lock / handle — the manager sets it per rule in أساسيات الرسم
+const RULE_UNLESS = [['', '—'], ['central', 'قفل مركزي / مسكة مركزية'], ['triple', 'قفل ثلاثي'], ['latch', 'قفل لسان'], ['fan', 'قفل مروحة']];
+if (Array.isArray(overrides.rules) && !overrides.rulesUnless) { overrides.rules.forEach(u => { if (u.what === 'door' && u.dim === 'W' && u.op === 'max' && !u.sysType && u.unless == null) u.unless = 'central'; }); overrides.rulesUnless = 1; store.set('amkan.over', overrides); } // a door leaf up to 1140 wide is normal (with a normal lock under 2500 high)
 const migDoorW = () => { if (Array.isArray(overrides.rules) && !overrides.doorW1140) { overrides.rules.forEach(u => { if (u.what === 'door' && u.dim === 'W' && !u.sysType && +u.v === 1000) u.v = 1140; }); overrides.doorW1140 = 1; store.set('amkan.over', overrides, { sys: 1 }); } }; migDoorW();
 const PIPE_DOOR_RULE = { what: 'door', dim: 'W', op: 'max', v: 1200, sys: '*', sysType: 'Pipes', lvl: 'warn', on: true }; // pipe gates: a leaf may be up to 1200 wide
 // the door width limit moved from 950 to 1000: carry saved rules over once
@@ -6688,8 +6691,7 @@ function checkRules(it, r) {
     if (u.what === 'item') { test(+it.W, +it.H, null, 'المادة'); continue; }
     for (const c of r.cells || []) {
       if (kindOf(c) !== u.what) continue;
-      // a door leaf wider than the normal limit is fine once it has the central lock (قفل مركزي)
-      if (u.what === 'door' && u.dim === 'W' && u.op !== 'min') { let nd = null; try { nd = nodeAt(it.tree, c.path); } catch (e) {} if ((c.lock || (nd && nd.lock)) === 'central') continue; }
+      if (u.unless) { let nd = null; try { nd = nodeAt(it.tree, c.path); } catch (e) {} if ((c.lock || (nd && nd.lock) || '') === u.unless) continue; } // «إلا إذا»: this leaf has the lock that lifts the limit
       const w = c.lw || (c.r.x1 - c.r.x0), h = c.lh || (c.r.y1 - c.r.y0);
       test(w, h, c.path.join('.') + '|' + (c.half || ''), (RULE_WHAT.find(x => x[0] === u.what) || [])[1] + (u.dim === 'H' ? ' ارتفاعها' : u.dim === 'A' ? ' مساحتها' : ' عرضها'));
     }
@@ -6704,9 +6706,9 @@ function renderRules() {
     <p class="muted">كل سطر قاعدة: البرنامج يفحص كل مادة وأي درفة أو ثابت يطلع برا الحد يتلون أحمر ويطلع تحذير تحت الرسم. «منع» يطلع رسالة تنبيه بعد الرسم مباشرة.</p>
     <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;padding:8px 10px"><b>قلاب بمسكة كاتش</b> أقصى ارتفاع درفة <input id="rCatch" type="number" value="${catchMax()}" style="width:80px"> ملم <span class="hint">— أطول من جذي البرنامج يرفض الرسمة ويرجعها، والموظف لازم يختار قلاب بمسكة جانبية.</span></p>
     <p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;padding:8px 10px"><b>درفة الباب</b> قفل عادي إذا الارتفاع أقل من <input id="rDC" type="number" value="${doorCentralMax()}" style="width:80px"> ملم والعرض لين <input id="rDW" type="number" value="${doorCentralW()}" style="width:80px"> ملم · <b>درفة الشباك</b> أقصى ارتفاع بدون مسكة مركزية <input id="rWC" type="number" value="${winCentralMax()}" style="width:80px"> ملم <span class="hint">— أطول من جذي يطلع تنبيه وتنصبغ الدرفة بالأحمر لين يختار المركزي.</span></p>
-    <div class="scroll"><table class="stack"><thead><tr><th>شغال</th><th>على</th><th>المقاس</th><th>الحد</th><th>القيمة</th><th>النظام</th><th>النوع</th><th>رسالة خاصة (اختياري)</th><th></th></tr></thead><tbody>
+    <div class="scroll"><table class="stack"><thead><tr><th>شغال</th><th>على</th><th>المقاس</th><th>الحد</th><th>القيمة</th><th>النظام</th><th>النوع</th><th>إلا إذا اختار</th><th>رسالة خاصة (اختياري)</th><th></th></tr></thead><tbody>
     ${rules.map((u, i) => `<tr data-i="${i}"><td><input type="checkbox" data-f="on" ${u.on !== false ? 'checked' : ''}></td><td>${sel(RULE_WHAT, u.what, 'what')}</td><td>${sel(RULE_DIM, u.dim, 'dim')}</td><td>${sel([['max', 'أقصى'], ['min', 'أقل']], u.op, 'op')}</td>
-      <td><input type="number" step="any" data-f="v" value="${u.v}" style="width:90px"></td><td><select data-f="sys">${sysOpts(u.sys)}</select></td><td>${sel([['warn', 'تحذير'], ['stop', 'منع']], u.lvl || 'warn', 'lvl')}</td>
+      <td><input type="number" step="any" data-f="v" value="${u.v}" style="width:90px"></td><td><select data-f="sys">${sysOpts(u.sys)}</select></td><td>${sel([['warn', 'تحذير'], ['stop', 'منع']], u.lvl || 'warn', 'lvl')}</td><td>${sel(RULE_UNLESS, u.unless || '', 'unless')}</td>
       <td><input data-f="msg" value="${esc(u.msg || '')}" style="min-width:180px"></td><td><button data-del="${i}" title="حذف">✕</button></td></tr>`).join('')}
     </tbody></table></div>
     <div class="tools" style="margin-top:10px"><button id="rAdd">+ قاعدة جديدة</button><button id="rDef">رجّع الافتراضي</button></div></section>`;
