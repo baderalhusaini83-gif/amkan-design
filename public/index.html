@@ -909,7 +909,7 @@ function iwSale(it, r, oh) {
   r.iw = { meters: m, profile: pr, corners: cj, gaskets: gs, perMetre: m * iwMeter(), glass: gl, acc: ac };
   return { profile: P2, glass: G2, acc: A2 + xs, total: P2 + G2 + A2 + xs };
 }
-const priced = it => { if (it.pivot) { const r = calc(it); r.sale = pivotSale(it); return r; } if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh); saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
+const priced = it => { if (it.pivot) { const r = calc(it); r.sale = pivotSale(it); return r; } if (it.plise) { const r = calc(it); r.sale = pliseSale(it); return r; } const r = calc(it); cornerAngle(it, r); khfCostAdjust(it, r); r.sale = Eng.price(r.cost, P.oh || { profile: 0, glass: 0, acc: 0 }); /* a project without a price table (imported) must not stop the whole screen */ saleAdjust(it, r); decoSale(it, r); dummySale(it, r); areaSale(it, r); boxSale(it, r); doorSale(it, r); pipeFillSale(it, r); meshSale(it, r);
   if (priceMode() === 'iwin' && !it.sky && !r.areaSale && !r.box) { const ds = r.doorSale; delete r.doorSale; r.sale = iwSale(it, r, P.oh || {}); meshSale(it, r);
     // the door price on «قواعد أسعار البيع» is the least a door sells for (double = twice, bigger = by the m²) — also when priced like iWinDoor; a contract signed before this keeps its price
     if (ds && (OVR() === overrides || OVR().doorMin) && r.sale.total < ds.v + ds.extras) { r.doorSale = Object.assign(ds, { min: 1 }); r.sale = { profile: ds.v, glass: 0, acc: ds.extras, total: ds.v + ds.extras }; } }
