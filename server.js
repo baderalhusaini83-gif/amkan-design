@@ -312,7 +312,7 @@ async function apiRoute(req, res, route) {
     return send(res, 200, { projects: list, ids: vis.map(c => c.p.id), locks: locksV, now });
   }
   // ---------- project locks: one person works on a project at a time ----------
-  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend|gasend|gstate|gapay)$/.exec(route);
+  let lk = /^projects\/([^/]+)\/(lock|po|fu|pay|designer|glassreq|djauto|djpull|pdsend|gasend|gstate|gapay|qwa|qsave)$/.exec(route);
   if (lk) {
     const id = safeId(decodeURIComponent(lk[1])); if (!id) return send(res, 400, { error: 'رقم مشروع غلط' });
     let p = readJSON(projFile(id), null); if (!p) return send(res, 404, { error: 'المشروع مو موجود' });
