@@ -6688,6 +6688,8 @@ function checkRules(it, r) {
     if (u.what === 'item') { test(+it.W, +it.H, null, 'المادة'); continue; }
     for (const c of r.cells || []) {
       if (kindOf(c) !== u.what) continue;
+      // a door leaf wider than the normal limit is fine once it has the central lock (قفل مركزي)
+      if (u.what === 'door' && u.dim === 'W' && u.op !== 'min') { let nd = null; try { nd = nodeAt(it.tree, c.path); } catch (e) {} if ((c.lock || (nd && nd.lock)) === 'central') continue; }
       const w = c.lw || (c.r.x1 - c.r.x0), h = c.lh || (c.r.y1 - c.r.y0);
       test(w, h, c.path.join('.') + '|' + (c.half || ''), (RULE_WHAT.find(x => x[0] === u.what) || [])[1] + (u.dim === 'H' ? ' ارتفاعها' : u.dim === 'A' ? ' مساحتها' : ' عرضها'));
     }
@@ -7334,7 +7336,7 @@ function addDeco(L) {
 (() => { let q = 0; const fit = () => { q = 0; if (innerWidth > 760) return; const PW = { sheet: 820, fhp: 1123 }; document.querySelectorAll('.sheet,.dq,.drpg,.gap,.grp,.iopg,.iq,.ltp,.shp,.fhp').forEach(s => { const w = (s.parentElement && s.parentElement.clientWidth) || innerWidth, n = s.classList.contains('sheet') ? PW.sheet : s.classList.contains('fhp') ? PW.fhp : 794; s.style.setProperty('--fz', Math.min(1, Math.max(.25, (w - 8) / n)).toFixed(3)); }); };
   const go = () => { if (!q) q = requestAnimationFrame(fit); }; addEventListener('resize', go); try { new MutationObserver(go).observe(document.getElementById('main'), { childList: true, subtree: true }); } catch (e) {} })();
 document.getElementById('fPrint').onclick = () => doPrint();
-window.__amk = () => ({ P, cur, SRV, ov: () => overrides, gaRows, payDialog, gaBeforeEdit, gaAfterEdit, gaLogDiffs, gaDiffs, glassCharge, glassPaid, gaContractItems, GS, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
+window.__amk = () => ({ checkRules, P, cur, SRV, ov: () => overrides, gaRows, payDialog, gaBeforeEdit, gaAfterEdit, gaLogDiffs, gaDiffs, glassCharge, glassPaid, gaContractItems, GS, setApi: f => { api = f; }, getApi: () => api, glassGap, calc, priced, lib, L, alertsList, visibleProjects, qExpiry, ME, hAllAt, nodeAt, moveMullion, draw, shrinkFile, setCur: i => { cur = i; render(); }, nextNum, defName, save, quoteCalc, projTotals, ioMissing, itemCat, draftData, saveIdle: () => !SAVE.pend.size && !SAVE.busy, saveErr: () => SAVE.err || null, openProject, payDialog, projectDialog, gaDiffs, glassCharge, glassDue, glassPaid, gaLogDiffs, glassRate, render: () => render() });
 async function boot() {
   await detectServer();
   if (!SRV.on) await LDB.loadLocal();
